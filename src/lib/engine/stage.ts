@@ -1,0 +1,139 @@
+/**
+ * stage.ts — THE AURUM STAGE WORLD.
+ *
+ * The old film's empty light field became "the desk". This film's field
+ * becomes THE PRIVATE OFFICE AT DUSK — a three-plane stage world that every
+ * scene inherits (called from paintBg, so it is structural, not per-scene):
+ *
+ *   1. THE FLOOR PLANE — the room's floor: a warm-dark plane below the
+ *      horizon with a champagne horizon crest and perspective board lines
+ *      (gold whisper). Figures STAND ON a ground; the frame gains depth.
+ *   2. THE ARCHITECTURE BAND — tall wall paneling silhouettes in the upper
+ *      field with champagne edge highlights: the office wall behind every
+ *      scene. Tuned per family (data rooms quieter than host rooms).
+ *   3. THE DESK EDGE — a soft foreground rail at the frame's foot with a
+ *      gold rim: the camera looks over a desk edge.
+ *
+ * VALUE DISCIPLINE: on the dark field the furniture draws as LIGHT (gold /
+ * ivory strokes at 4-10% alpha over the navy) — structure, never a competing
+ * mass. Scrub-safe: every position is a pure function of (W, H) and a
+ * family-seeded hash.
+ */
+
+import { rgba, PALETTE } from './theme';
+import { hash01 } from './easing';
+import { frameContext, type FrameFamily } from './composition';
+
+/** per-family stage tuning: [horizonY, panelCount, panelAlpha, floorAlpha] */
+const STAGE_TABLE: Record<FrameFamily, {
+  horizonY: number;      // fraction of H where the floor begins
+  panels: number;        // how many wall panels
+  panelAlpha: number;    // the wall band's alpha ceiling
+  floorAlpha: number;    // the floor plane's lightening
+  floorLines: number;    // perspective lines on the floor
+}> = {
+  host:      { horizonY: 0.70, panels: 4, panelAlpha: 0.11, floorAlpha: 0.085, floorLines: 4 },
+  data:      { horizonY: 0.72, panels: 3, panelAlpha: 0.085, floorAlpha: 0.060, floorLines: 3 },
+  statement: { horizonY: 0.74, panels: 2, panelAlpha: 0.060, floorAlpha: 0.070, floorLines: 2 },
+};
+
+/** scenes that own their own ground keep the atmosphere, yield the lines */
+const STAGE_SCENE_OVERRIDES: Record<string, Partial<{ floorLines: number; floorAlpha: number; horizonY: number }>> = {
+  balanceScale: { floorLines: 2, floorAlpha: 0.04 },
+  stackDiagram: { floorLines: 0, floorAlpha: 0.03 },
+  trioColumns: { floorLines: 0, floorAlpha: 0.03 },
+  scorecard: { floorLines: 0, floorAlpha: 0.03 },
+  stateMap: { floorLines: 0, floorAlpha: 0.03 },
+};
+
+export function drawStageWorld(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  t: number
+): void {
+  const family = frameContext().family;
+  const sceneType = frameContext().sceneType;
+  const ov = STAGE_SCENE_OVERRIDES[sceneType] ?? {};
+  const base = STAGE_TABLE[family];
+  const st = {
+    horizonY: ov.horizonY ?? base.horizonY,
+    panels: base.panels,
+    panelAlpha: base.panelAlpha,
+    floorAlpha: ov.floorAlpha ?? base.floorAlpha,
+    floorLines: ov.floorLines ?? base.floorLines,
+  };
+  const horizonY = H * st.horizonY;
+
+  // ── 1. THE FLOOR PLANE ────────────────────────────────────────────────
+  // the floor LIGHTENS gently below the horizon (a lit plane in a dark room)
+  let g = ctx.createLinearGradient(0, horizonY - H * 0.02, 0, H);
+  g.addColorStop(0, rgba('#3A4763', 0));
+  g.addColorStop(0.28, rgba('#3A4763', st.floorAlpha));
+  g.addColorStop(1, rgba('#2E3A54', st.floorAlpha * 0.9));
+  ctx.fillStyle = g;
+  ctx.fillRect(0, horizonY - H * 0.02, W, H - horizonY + H * 0.02);
+  // the horizon crest — a champagne line the room is lit by (18px band,
+  // never a hard 1px rule: a band is a PLANE)
+  g = ctx.createLinearGradient(0, horizonY - H * 0.014, 0, horizonY + H * 0.004);
+  g.addColorStop(0, rgba(PALETTE.gold, 0));
+  g.addColorStop(0.6, rgba(PALETTE.gold, 0.16));
+  g.addColorStop(1, rgba(PALETTE.gold, 0));
+  ctx.fillStyle = g;
+  ctx.fillRect(0, horizonY - H * 0.014, W, H * 0.018);
+  // perspective floor lines — champagne whisper, converging under frame centre
+  const vpx = W * 0.5;
+  const vpy = horizonY;
+  ctx.strokeStyle = rgba(PALETTE.gold, st.floorAlpha * 0.9);
+  ctx.lineWidth = Math.max(3, W * 0.0022);
+  for (let i = 0; i < st.floorLines; i++) {
+    const spread = 0.28 + hash01(i * 7.3 + 11) * 0.9;
+    const footX = W * (0.06 + spread * 0.88);
+    ctx.beginPath();
+    ctx.moveTo(vpx + (footX - vpx) * 0.18, vpy + H * 0.008);
+    ctx.lineTo(footX, H);
+    ctx.stroke();
+  }
+
+  // ── 2. THE ARCHITECTURE BAND ──────────────────────────────────────────
+  // the office wall behind every scene: tall panel silhouettes with a lit
+  // champagne edge. Deterministic placement, sub-contention alphas.
+  const bandTop = H * 0.10;
+  const bandBottom = horizonY - H * 0.03;
+  for (let i = 0; i < st.panels; i++) {
+    const u = hash01(i * 13.7 + 3);
+    const wBand = W * (0.05 + hash01(i * 5.1 + 29) * 0.035);
+    const x = W * (0.10 + u * 0.80) - wBand / 2;
+    const a = st.panelAlpha * (0.75 + hash01(i * 3.3) * 0.5);
+    const breathe = Math.sin(t / 7000 + i * 2.1) * 0.010;
+    // the panel mass
+    g = ctx.createLinearGradient(0, bandTop, 0, bandBottom);
+    g.addColorStop(0, rgba('#2E3A54', 0));
+    g.addColorStop(0.35, rgba('#2E3A54', Math.max(0, a + breathe)));
+    g.addColorStop(0.85, rgba('#26314A', a * 0.5));
+    g.addColorStop(1, rgba('#26314A', 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(x, bandTop, wBand, bandBottom - bandTop);
+    // the lit edge — one champagne hairline on the panel's left
+    ctx.strokeStyle = rgba(PALETTE.gold, a * 0.5);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + 1, bandTop + (bandBottom - bandTop) * 0.12);
+    ctx.lineTo(x + 1, bandBottom - (bandBottom - bandTop) * 0.10);
+    ctx.stroke();
+  }
+
+  // ── 3. THE DESK EDGE ──────────────────────────────────────────────────
+  // the frame's foot: a foreground rail with a gold rim
+  g = ctx.createLinearGradient(0, H - H * 0.075, 0, H);
+  g.addColorStop(0, rgba(PALETTE.shadow, 0));
+  g.addColorStop(1, rgba(PALETTE.shadow, 0.42));
+  ctx.fillStyle = g;
+  ctx.fillRect(0, H - H * 0.075, W, H * 0.075);
+  ctx.strokeStyle = rgba(PALETTE.gold, 0.10);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, H - H * 0.072);
+  ctx.lineTo(W, H - H * 0.072);
+  ctx.stroke();
+}

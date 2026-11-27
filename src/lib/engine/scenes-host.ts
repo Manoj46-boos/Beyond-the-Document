@@ -1,0 +1,693 @@
+/**
+ * AURUM host scenes: the Steward (the ivory-and-gold presenter), the
+ * twin-numbers set piece (the film's signature), takeaways, the comment
+ * prompt, and the end screen. Every scene sits in the private office —
+ * the AURUM field with gold dust, one warm key light, dark glass plates.
+ */
+
+import { clamp01, easeOutCubic, easeOutQuad, easeInOutSine, lerp, stagger } from './easing';
+import {
+  PALETTE, rgba, roundRect, setFont, card,
+  FONT_DISPLAY, FONT_UI, LABEL_FLOOR,
+} from './theme';
+import { subjectHalo, impactRing, sparkles, microShake, slideUp, popIn, camState, drawEmblem3D } from './effects';
+import { sourceTag, wrapText } from './charts';
+import { Stickman, walkIn, POSES, blendPose, type Pose } from './stickman';
+import { drawStickmanV2, talkAt } from './stickman-v2';
+import { registerText } from './collision';
+import { registerFigure } from './scale-law';
+import { declareOnScreenHeadline, reactionAt, type SceneCtx } from './scene-context';
+import { paintBg, scenePlate, chapterFamily } from './theme';
+
+export { sourceTag, slideUp, lerp, easeOutQuad };
+
+// ── the shared room ───────────────────────────────────────────────────────────
+function bg(
+  g: SceneCtx,
+  opts: { furniture?: boolean } = {}
+): void {
+  const { ctx, W, H, t, chapterTone } = g;
+  const tone = chapterTone ?? 'neutral';
+  paintBg(ctx, W, H, t, tone);
+  scenePlate(ctx, W, H, tone, 0.8, chapterFamily(g.chapterIdx), { furniture: opts.furniture !== false });
+}
+
+// ── staging constants ─────────────────────────────────────────────────────────
+export const HOST_SCALE = 2.55;
+export const HOST_GROUND = (H: number): number => H * 0.66;
+const HOST_X = (W: number, side: 'left' | 'right'): number => (side === 'left' ? W * 0.215 : W * 0.775);
+
+/** The Steward — the film's presenter, staged with halo, entrance and talk. */
+function drawSteward(
+  g: SceneCtx,
+  side: 'left' | 'right',
+  opts: {
+    gesture?: string;
+    expression?: string;
+    entrance?: string;
+    walkMs?: number;
+    look?: number;
+    faceScale?: number;
+    seed?: number;
+    scale?: number;
+  } = {}
+): void {
+  const { ctx, W, H, t, beatT, speaking, wordTimes, wordTexts, s } = g;
+  const seed = opts.seed ?? 3;
+  const groundY = HOST_GROUND(H);
+  const scale = opts.scale ?? HOST_SCALE;
+  const faceBoost = opts.faceScale ?? (reactionAt(g.beat.scene.sceneKey, t, g.d) > 0.2 ? 1.45 : 1.12);
+
+  // entrance — a real walk (eased distance, feet planted) or a rise
+  let x = HOST_X(W, side);
+  let pose: Pose;
+  let walkPhase: number | undefined;
+  const enterMs = opts.entrance === 'walk' ? (opts.walkMs ?? 1100) : 0;
+  if (enterMs > 0 && beatT < enterMs + 260) {
+    const arrived = Stickman.poseAt(beatT, { gesture: opts.gesture ?? 'idle', speaking: false, seed });
+    const w = walkIn(beatT, side === 'left' ? -140 : W + 140, x, enterMs, arrived, scale, seed);
+    x = w.x;
+    pose = w.pose;
+    walkPhase = w.phase;
+  } else {
+    pose = Stickman.poseAt(beatT, {
+      gesture: opts.gesture ?? 'present',
+      speaking,
+      seed,
+      sentenceId: g.sentenceId,
+      prevSentenceId: g.prevSentenceId,
+      sentenceT: g.sentenceT,
+      wordTimes,
+      words: wordTexts,
+    });
+    if (opts.expression === 'serious') pose = blendPose(pose, POSES.serious, 0.6);
+    if (opts.expression === 'warm') pose = blendPose(pose, POSES.warm, 0.6);
+  }
+
+  // the character exit (the director's exit-style 3): the Steward walks out
+  const exitP = camState.exitCharP;
+  if (exitP > 0) {
+    x += exitP * (side === 'left' ? 460 : -460);
+    walkPhase = (walkPhase ?? 0) + exitP * 2.4;
+    pose = Stickman.walkPose((walkPhase ?? 0) % 1, 1);
+  }
+
+  // the lit halo — the figure reads as lit in a room, not pasted on the field
+  subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 240 * scale * 0.62, 0.5);
+
+  drawStickmanV2(ctx, x, groundY, scale, t, {
+    pose,
+    walkPhase,
+    look: opts.look ?? (side === 'left' ? 0.72 : -0.72),
+    talk: speaking ? talkAt(beatT, wordTimes) : 0,
+    nod: g.speaking ? 1 : 0,
+    scarf: true,
+    faceScale: faceBoost,
+    wordTimes,
+    wordTexts,
+    beatT,
+    hostBody: true,
+    subject: true,
+    figureTag: 'steward',
+    subjectGroup: g.beat.scene.sceneKey,
+  }, seed);
+  registerFigure(g.beat.scene.sceneKey, 'steward', 'subject', scale, H, false);
+}
+
+/** The kicker — a gold hairline + champagne caps label, the AURUM eyebrow. */
+function kicker(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  t: number,
+  alpha = 1
+): number {
+  ctx.save();
+  ctx.globalAlpha = alpha * clamp01(t / 320);
+  setFont(ctx, LABEL_FLOOR, 700, FONT_UI);
+  ctx.fillStyle = PALETTE.goldInk;
+  const tx = x + 34;
+  ctx.textAlign = 'left';
+  ctx.fillText(text.toUpperCase(), tx, y);
+  // the gold hairline + tip
+  ctx.fillStyle = rgba(PALETTE.gold, 0.9);
+  roundRect(ctx, x, y - 18, 22, 5, 2.5);
+  ctx.fill();
+  ctx.restore();
+  return tx + ctx.measureText(text.toUpperCase()).width;
+}
+
+/** Serif headline with auto-wrap; second line rides champagne gold. */
+function serifHeadline(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  maxW: number,
+  size: number,
+  p: number
+): number {
+  const lines = wrapText(ctx, text, maxW, size, 700);
+  const lh = size * 1.14;
+  const shown = Math.max(1, Math.round(lines.length * clamp01(p * 1.6)));
+  let yy = y;
+  for (let i = 0; i < shown; i++) {
+    const lp = clamp01((p * 1.6 - i) * 2.2);
+    ctx.save();
+    ctx.globalAlpha = lp;
+    const slide = (1 - easeOutCubic(lp)) * 26;
+    setFont(ctx, size, 700, FONT_DISPLAY);
+    ctx.fillStyle = i === 1 ? PALETTE.goldDisplay : PALETTE.inkDeep;
+    ctx.textAlign = 'left';
+    ctx.fillText(lines[i], x, yy + slide);
+    registerText(`headline:${i}`, x, yy - size, Math.min(maxW, ctx.measureText(lines[i]).width), size * 1.2);
+    ctx.restore();
+    yy += lh;
+  }
+  declareOnScreenHeadline(lines.slice(0, shown).join(' '));
+  return yy;
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// THE EDITORIAL HOST — the Steward briefing the room
+// ══════════════════════════════════════════════════════════════════════════════
+export function hostScene(g: SceneCtx): void {
+  const { ctx, W, H, t, s } = g;
+  bg(g);
+  const side = 'left';
+  drawSteward(g, side, {
+    gesture: (s.gesture as string) ?? 'present',
+    expression: (s.expression as string) ?? undefined,
+    entrance: (s.entrance as string) ?? 'walk',
+    walkMs: (s.walkMs as number) ?? undefined,
+  });
+
+  // the right two-thirds — the reading column
+  const colX = W * 0.42;
+  const colW = W * 0.52;
+  const headY = H * 0.30;
+
+  if (s.kicker) {
+    kicker(ctx, String(s.kicker), colX, headY - 64, t, slideUp(t, 560, 24).a);
+  }
+  if (s.headline) {
+    const sup = slideUp(t, 620, 40);
+    ctx.save();
+    ctx.translate(0, sup.dy);
+    serifHeadline(ctx, String(s.headline), colX, headY + 34, colW, 84, clamp01(t / 900));
+    ctx.restore();
+    // the gold rule under the headline
+    const rw = Math.min(colW * 0.42, 420) * easeOutCubic(clamp01((t - 500) / 700));
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.85);
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(colX + 2, headY + 130);
+    ctx.lineTo(colX + 2 + rw, headY + 130);
+    ctx.stroke();
+  }
+  if (s.sub) {
+    const sa = clamp01((t - 700) / 500);
+    if (sa > 0) {
+      ctx.save();
+      ctx.globalAlpha = sa;
+      setFont(ctx, 42, 400, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      const lines = wrapText(ctx, String(s.sub), colW - 60, 42, 400);
+      lines.forEach((ln, i) => ctx.fillText(ln, colX, headY + 186 + i * 56));
+      registerText('hostSub', colX, headY + 150, colW, lines.length * 56 + 20);
+      ctx.restore();
+    }
+  }
+  // the stage furniture — the desk silhouette when staged at the desk
+  if (s.stage === 'desk') {
+    ctx.save();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.16);
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    const dy = H * 0.86, dx0 = W * 0.06, dw = W * 0.26;
+    ctx.beginPath();
+    ctx.moveTo(dx0, dy);
+    ctx.lineTo(dx0 + dw, dy);
+    ctx.moveTo(dx0 + dw * 0.1, dy);
+    ctx.lineTo(dx0 + dw * 0.1, dy + H * 0.05);
+    ctx.moveTo(dx0 + dw * 0.9, dy);
+    ctx.lineTo(dx0 + dw * 0.9, dy + H * 0.05);
+    ctx.stroke();
+    // the ledger on the desk
+    ctx.fillStyle = rgba('#3A4763', 0.5);
+    roundRect(ctx, dx0 + dw * 0.34, dy - 26, dw * 0.3, 26, 4);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.3);
+    ctx.lineWidth = 2;
+    roundRect(ctx, dx0 + dw * 0.34, dy - 26, dw * 0.3, 26, 4);
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (s.stage === 'shelf') {
+    ctx.save();
+    // the library shelf — two hairlines with book spines, behind the steward
+    const sx0 = W * 0.055, sx1 = W * 0.30, sy1 = H * 0.24, sy2 = H * 0.40;
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.18);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(sx0, sy1); ctx.lineTo(sx1, sy1);
+    ctx.moveTo(sx0, sy2); ctx.lineTo(sx1, sy2);
+    ctx.stroke();
+    const heights = [44, 32, 38, 28, 36, 30, 40];
+    heights.forEach((bh, i) => {
+      const bx = sx0 + 16 + i * ((sx1 - sx0 - 40) / 7);
+      ctx.fillStyle = rgba('#2E3A54', 0.55);
+      ctx.fillRect(bx, sy1 - bh, 13, bh);
+      ctx.fillStyle = rgba(PALETTE.gold, 0.30);
+      ctx.fillRect(bx + 2, sy1 - bh + 7, 9, 4);
+    });
+    ctx.restore();
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// THE TWIN NUMBERS — the film's signature set piece (67% vs 53%)
+// ══════════════════════════════════════════════════════════════════════════════
+export function twinNumbersScene(g: SceneCtx): void {
+  const { ctx, W, H, t, s } = g;
+  bg(g, { furniture: false });
+  const phase = String(s.phase ?? 'intro');
+  const cy = H * 0.40;
+  const noteA = { big: '67%', label: 'highly confident their plan', tone: 'gold' as const };
+  const noteB = { big: '53%', label: 'admit the plan is unfinished', tone: 'down' as const };
+
+  // the survey plate — the source carries the frame's authority
+  const corner = String(s.cornerNote ?? '');
+  if (corner && phase === 'intro') {
+    const ia = clamp01(t / 500);
+    ctx.save();
+    ctx.globalAlpha = ia;
+    setFont(ctx, 34, 600, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    ctx.textAlign = 'center';
+    ctx.fillText(corner, W / 2, H * 0.615);
+    // the hairline frame
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.35);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - 330, H * 0.645);
+    ctx.lineTo(W / 2 + 330, H * 0.645);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const numeral = (
+    n: { big: string; label: string; tone: 'gold' | 'down' },
+    x: number,
+    showAt: number,
+    big = 218
+  ): void => {
+    const a = clamp01((t - showAt) / 420);
+    if (a <= 0) return;
+    const pop = popIn(t - showAt, 560);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.translate(x, cy);
+    ctx.scale(pop.s, pop.s);
+    ctx.textAlign = 'center';
+    // the numeral — Playfair, champagne gold
+    setFont(ctx, big, 800, FONT_DISPLAY);
+    ctx.fillStyle = n.tone === 'gold' ? PALETTE.goldDisplay : PALETTE.downVivid;
+    ctx.fillText(n.big, 0, big * 0.34);
+    registerText(`twin:${n.big}`, x - big, cy - big * 0.2, big * 2, big * 0.9);
+    // the label beneath
+    setFont(ctx, 36, 600, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    ctx.fillText(n.label, 0, big * 0.34 + 66);
+    ctx.restore();
+    // the landing event
+    if (t - showAt < 900 && t - showAt > 0) {
+      impactRing(ctx, x, cy, t, showAt, 210, 1, n.tone === 'gold' ? PALETTE.gold : PALETTE.down);
+      sparkles(ctx, x, cy - 60, t, showAt, { count: 9, radius: 150 });
+    }
+  };
+
+  // positions by phase
+  let ax = W * 0.36, bx = W * 0.64;
+  let aAt = -1, bAt = -1;
+  if (phase === 'intro') { ax = W / 2; bx = W / 2; }
+  if (phase === 'beside') { aAt = 200; bAt = 700; }
+  if (phase === 'revealA') { aAt = 120; bAt = -1; }
+  if (phase === 'revealB') { aAt = -400; bAt = 120; }
+  if (phase === 'collide' || phase === 'verdict' || phase === 'reprise') { aAt = -600; bAt = -500; }
+
+  // the collide convergence — the numerals close in but never overlap
+  if (phase === 'collide') {
+    const cp = easeInOutSine(clamp01(t / 1100));
+    ax = lerp(W * 0.36, W * 0.395, cp);
+    bx = lerp(W * 0.64, W * 0.605, cp);
+    aAt = -800; bAt = -800;
+  }
+  if (phase === 'verdict' || phase === 'reprise') {
+    ax = W * 0.37; bx = W * 0.63;
+    aAt = -800; bAt = -800;
+  }
+
+  if (phase !== 'intro') {
+    numeral(noteA, ax, aAt);
+    numeral(noteB, bx, bAt);
+  }
+
+  // the collide payoff — "CONFIDENT. AND UNFINISHED."
+  if (phase === 'collide' && t > 900) {
+    const a = clamp01((t - 900) / 400);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.textAlign = 'center';
+    setFont(ctx, 66, 800, FONT_DISPLAY);
+    ctx.fillStyle = PALETTE.inkDeep;
+    ctx.fillText('Confident.', W / 2, H * 0.685);
+    ctx.fillStyle = PALETTE.goldDisplay;
+    ctx.fillText('And unfinished.', W / 2, H * 0.685 + 74);
+    ctx.restore();
+    if (t < 1500) microShake(t, 900);
+  }
+  // the verdict statement
+  if (phase === 'verdict') {
+    const a = clamp01((t - 300) / 500);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.textAlign = 'center';
+    setFont(ctx, 54, 700, FONT_DISPLAY);
+    ctx.fillStyle = PALETTE.inkDeep;
+    ctx.fillText('Not a documentation problem.', W / 2, H * 0.70);
+    ctx.fillStyle = PALETTE.goldDisplay;
+    ctx.fillText('A perception problem.', W / 2, H * 0.70 + 64);
+    // the rule
+    const rw = 360 * easeOutCubic(clamp01((t - 600) / 600));
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - rw / 2, H * 0.70 + 106);
+    ctx.lineTo(W / 2 + rw / 2, H * 0.70 + 106);
+    ctx.stroke();
+    ctx.restore();
+    declareOnScreenHeadline('not a documentation problem — a perception problem');
+  }
+  // the reprise — the two numbers + the bridge labels
+  if (phase === 'reprise') {
+    const a = clamp01((t - 400) / 500);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.textAlign = 'center';
+    setFont(ctx, 34, 600, FONT_UI);
+    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.fillText('where we started', W / 2, H * 0.175);
+    ctx.restore();
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// TAKEAWAYS — the numbered 1·2·3 with the medallion card
+// ══════════════════════════════════════════════════════════════════════════════
+const TAKE_TITLES = [
+  'Run the scorecard with your attorney',
+  'Tell me your weakest layer',
+  'Send it to the family with the binder',
+];
+
+export function takeawaysScene(g: SceneCtx): void {
+  const { ctx, W, H, t, s } = g;
+  bg(g);
+  const focus = typeof s.focus === 'number' ? (s.focus as number) : -1;
+
+  // the rail — three gold numerals, the completed ones filled
+  const railY = H * 0.185;
+  const railX0 = W * 0.10;
+  ctx.save();
+  setFont(ctx, 46, 800, FONT_DISPLAY);
+  for (let i = 0; i < 3; i++) {
+    const x = railX0 + i * 92;
+    const done = focus >= 0 ? i < focus : false;
+    const active = i === focus;
+    ctx.fillStyle = active ? PALETTE.goldDisplay : done ? rgba(PALETTE.gold, 0.75) : rgba(PALETTE.inkFaint, 0.55);
+    ctx.fillText(String(i + 1), x, railY);
+    if (i < 2) {
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.3);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x + 34, railY - 14);
+      ctx.lineTo(x + 74, railY - 14);
+      ctx.stroke();
+    }
+  }
+  ctx.fillStyle = PALETTE.goldInk;
+  setFont(ctx, LABEL_FLOOR, 700, FONT_UI);
+  ctx.fillText('THREE THINGS BEFORE YOU GO', railX0 + 300, railY);
+  ctx.restore();
+
+  if (focus < 0) {
+    // the preview — three floating cards
+    TAKE_TITLES.forEach((title, i) => {
+      const st = stagger(t, i, 160, 620);
+      if (st <= 0) return;
+      const sup = slideUp(t - i * 160, 620, 36);
+      const cw = W * 0.24, chh = 250;
+      const cx = W * (0.14 + i * 0.29), cy = H * 0.36;
+      ctx.save();
+      ctx.globalAlpha = sup.a;
+      ctx.translate(0, sup.dy);
+      card(ctx, cx, cy, cw, chh, { r: 22 });
+      // the medallion numeral
+      ctx.beginPath();
+      ctx.arc(cx + 74, cy + 74, 40, 0, Math.PI * 2);
+      ctx.fillStyle = rgba(PALETTE.gold, 0.16);
+      ctx.fill();
+      ctx.strokeStyle = PALETTE.gold;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      setFont(ctx, 40, 800, FONT_DISPLAY);
+      ctx.fillStyle = PALETTE.goldDisplay;
+      ctx.textAlign = 'center';
+      ctx.fillText(String(i + 1), cx + 74, cy + 88);
+      // the title
+      setFont(ctx, 34, 600, FONT_UI);
+      ctx.fillStyle = PALETTE.ink;
+      ctx.textAlign = 'left';
+      const lines = wrapText(ctx, title, cw - 64, 34, 600);
+      lines.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, cx + 34, cy + 150 + li * 40));
+      ctx.restore();
+    });
+    return;
+  }
+
+  // the focused card — one big medallion card
+  const i = focus;
+  const sup = slideUp(t, 620, 40);
+  const cw = W * 0.60, chh = 440;
+  const cx = W * 0.155, cy = H * 0.30;
+  ctx.save();
+  ctx.globalAlpha = sup.a;
+  ctx.translate(0, sup.dy);
+  card(ctx, cx, cy, cw, chh, { r: 28, glow: rgba(PALETTE.gold, 0.10) });
+  // the medallion
+  ctx.beginPath();
+  ctx.arc(cx + 120, cy + 130, 66, 0, Math.PI * 2);
+  ctx.fillStyle = rgba(PALETTE.gold, 0.14);
+  ctx.fill();
+  ctx.strokeStyle = PALETTE.gold;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  setFont(ctx, 64, 800, FONT_DISPLAY);
+  ctx.fillStyle = PALETTE.goldDisplay;
+  ctx.textAlign = 'center';
+  ctx.fillText(String(i + 1), cx + 120, cy + 152);
+  // the title
+  const title = (s.title as string) ?? TAKE_TITLES[i] ?? '';
+  setFont(ctx, 52, 700, FONT_DISPLAY);
+  ctx.fillStyle = PALETTE.inkDeep;
+  ctx.textAlign = 'left';
+  const tl = wrapText(ctx, title, cw - 260, 52, 700);
+  tl.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, cx + 220, cy + 96 + li * 62));
+  registerText('takeTitle', cx + 220, cy + 40, cw - 260, tl.length * 62 + 20);
+  // the bullets build per sentence
+  const points = (s.points as string[]) ?? [];
+  points.forEach((pt, pi) => {
+    const pa = clamp01((t - 700 - pi * 900) / 420);
+    if (pa <= 0) return;
+    const py = cy + 250 + pi * 58;
+    ctx.save();
+    ctx.globalAlpha = pa;
+    // the gold tick
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx + 60, py - 10);
+    ctx.lineTo(cx + 72, py + 2);
+    ctx.lineTo(cx + 94, py - 22);
+    ctx.stroke();
+    setFont(ctx, 34, 400, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    ctx.fillText(pt, cx + 118, py);
+    ctx.restore();
+  });
+  ctx.restore();
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// COMMENT PROMPT — the question + the floating reply bubbles
+// ══════════════════════════════════════════════════════════════════════════════
+const BUBBLES = [
+  { text: 'documents — titling is our gap', dot: PALETTE.up },
+  { text: 'governance. we have no council', dot: PALETTE.gold },
+  { text: 'rhythm — nothing on the calendar', dot: PALETTE.down },
+  { text: 'people — the heirs are not ready', dot: PALETTE.up },
+];
+
+export function commentPromptScene(g: SceneCtx): void {
+  const { ctx, W, H, t, s } = g;
+  bg(g);
+  const q = String(s.question ?? '');
+  const sub = String(s.sub ?? '');
+
+  // the YOUR TURN chip
+  kicker(ctx, 'YOUR TURN', W * 0.30, H * 0.20, t);
+
+  // the question — the biggest serif on screen
+  ctx.save();
+  const sup = slideUp(t, 620, 34);
+  ctx.translate(0, sup.dy);
+  ctx.globalAlpha = sup.a;
+  ctx.textAlign = 'left';
+  const size = 72;
+  setFont(ctx, size, 800, FONT_DISPLAY);
+  ctx.fillStyle = PALETTE.inkDeep;
+  const lines = wrapText(ctx, q, W * 0.62, size, 800);
+  lines.slice(0, 2).forEach((ln, i) => ctx.fillText(ln, W * 0.115, H * 0.30 + i * 86));
+  ctx.restore();
+  declareOnScreenHeadline(q);
+  registerText('commentQ', W * 0.115, H * 0.22, W * 0.62, lines.length * 86 + 30);
+
+  // the sub — the five layers
+  if (sub) {
+    const a = clamp01((t - 500) / 450);
+    ctx.save();
+    ctx.globalAlpha = a;
+    setFont(ctx, 34, 600, FONT_UI);
+    ctx.fillStyle = PALETTE.goldInk;
+    ctx.fillText(sub, W * 0.115, H * 0.30 + lines.length * 86 + 40);
+    ctx.restore();
+  }
+
+  // the floating reply bubbles — measured rows on the right
+  BUBBLES.forEach((b, i) => {
+    const bt = t - 900 - i * 420;
+    if (bt <= 0) return;
+    const sup2 = slideUp(bt, 560, 30);
+    const bw = 520, bh = 86;
+    const bx = W * 0.60, by = H * 0.42 + i * 108;
+    ctx.save();
+    ctx.globalAlpha = sup2.a;
+    ctx.translate(0, sup2.dy);
+    card(ctx, bx, by, bw, bh, { r: 18 });
+    // the avatar dot + tail
+    ctx.beginPath();
+    ctx.arc(bx + 44, by + bh / 2, 16, 0, Math.PI * 2);
+    ctx.fillStyle = rgba(b.dot, 0.8);
+    ctx.fill();
+    setFont(ctx, 30, 500, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    ctx.textAlign = 'left';
+    ctx.fillText(b.text, bx + 78, by + bh / 2 + 10);
+    // the bubble tail pointing at the question
+    ctx.fillStyle = PALETTE.card;
+    ctx.beginPath();
+    ctx.moveTo(bx, by + 30);
+    ctx.lineTo(bx - 18, by + 40);
+    ctx.lineTo(bx, by + 52);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  });
+
+  drawSteward(g, 'right', { gesture: 'pointL', entrance: 'none', scale: 2.0, look: -0.85 });
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// END SCREEN — the farewell with the WATCH NEXT click target
+// ══════════════════════════════════════════════════════════════════════════════
+export function endScreenScene(g: SceneCtx): void {
+  const { ctx, W, H, t, s } = g;
+  bg(g, { furniture: false });
+
+  // the channel lockup band
+  const name = g.channelName || 'BEYOND THE DOCUMENT';
+  kicker(ctx, name, W * 0.075, H * 0.135, t, 0.9);
+
+  // the teaser card — all art in the left 55%
+  const cx = W * 0.065, cy = H * 0.20, cw = W * 0.46, chh = H * 0.52;
+  const sup = slideUp(t, 680, 44);
+  ctx.save();
+  ctx.globalAlpha = sup.a;
+  ctx.translate(0, sup.dy);
+  card(ctx, cx, cy, cw, chh, { r: 26, glow: rgba(PALETTE.gold, 0.12) });
+  // the emblem — the column rising inside the card
+  ctx.save();
+  ctx.translate(cx + cw * 0.5, cy + chh * 0.34);
+  drawEmblem3D(ctx, 0, 0, 92, clamp01(t / 900), t, false);
+  ctx.restore();
+  // WATCH NEXT chip + the next title
+  const wt = clamp01((t - 500) / 400);
+  if (wt > 0) {
+    ctx.save();
+    ctx.globalAlpha = wt;
+    setFont(ctx, LABEL_FLOOR, 800, FONT_UI);
+    ctx.fillStyle = PALETTE.goldInk;
+    ctx.textAlign = 'left';
+    ctx.fillText('WATCH NEXT', cx + 48, cy + chh * 0.62);
+    setFont(ctx, 44, 700, FONT_DISPLAY);
+    ctx.fillStyle = PALETTE.inkDeep;
+    const nx = String(s.nextTitle ?? g.nextVideoTitle ?? '');
+    const nls = wrapText(ctx, nx, cw - 96, 44, 700);
+    nls.slice(0, 2).forEach((ln, i) => ctx.fillText(ln, cx + 48, cy + chh * 0.62 + 56 + i * 52));
+    // the bouncing chevron
+    const bounce = Math.sin(t / 320) * 6;
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx + cw - 88, cy + chh * 0.56 + bounce);
+    ctx.lineTo(cx + cw - 64, cy + chh * 0.56 + 18 + bounce);
+    ctx.lineTo(cx + cw - 88, cy + chh * 0.56 + 36 + bounce);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // the subscribe strip — the channel + the sourcing promise
+  const sa = clamp01((t - 700) / 450);
+  if (sa > 0) {
+    ctx.save();
+    ctx.globalAlpha = sa;
+    const sx = W * 0.065, sy = H * 0.78, sw = W * 0.46, sh = 92;
+    card(ctx, sx, sy, sw, sh, { r: 18 });
+    // the avatar mark
+    ctx.fillStyle = rgba(PALETTE.gold, 0.2);
+    ctx.beginPath();
+    ctx.arc(sx + 52, sy + sh / 2, 28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.gold;
+    ctx.fillRect(sx + 49, sy + sh / 2 - 14, 6, 28);
+    ctx.fillRect(sx + 42, sy + sh / 2 - 17, 20, 5);
+    ctx.fillRect(sx + 41, sy + sh / 2 + 12, 22, 5);
+    setFont(ctx, 34, 700, FONT_UI);
+    ctx.fillStyle = PALETTE.ink;
+    ctx.textAlign = 'left';
+    ctx.fillText('SUBSCRIBE — sourced, both sides, no hype', sx + 96, sy + sh / 2 + 12);
+    ctx.restore();
+  }
+
+  // the Steward presents the card (mid plane, palm on the card edge)
+  drawSteward(g, 'right', { gesture: 'present', entrance: 'none', scale: 1.9, look: -0.8 });
+}

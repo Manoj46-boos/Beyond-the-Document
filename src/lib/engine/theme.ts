@@ -1,0 +1,931 @@
+import { settleSquash } from './easing';
+/**
+ * Design system — "AURUM ESTATE": a deep, warm-dark, private-banking look.
+ *
+ * THE DEPARTURE FROM THE PREVIOUS FILM: the K-shaped economy video lived on a
+ * light ivory canvas with dark ink. This film is its opposite in every register
+ * — a deep ink-navy world (NEVER pure black: the base gradient sits at
+ * luminance 22-38 with visible marble grain, warm gold light pools and a lit
+ * floor plane) where the drawing ink is warm ivory and the accent metal is
+ * champagne gold. Private office at dusk, not a whiteboard at noon.
+ *
+ * Value structure (the law this module enforces):
+ *   ONE dark mass (the field itself, textured) + ONE bright mass per frame
+ *   (a gold hero object, an ivory figure, or a serif headline block).
+ *   Data ink: emerald for "present/positive", muted crimson for "risk/down",
+ *   champagne gold for the estate/wealth register.
+ */
+
+// v9 (report P0-1): card()/chip()/fitText feed the collision guard when the
+// harness enables it.
+import { registerRect, registerFixed, declareHostContact } from './collision';
+// The per-family stage world (floor plane, architecture band, desk edge)
+// paints inside paintBg so EVERY scene inherits the depth system.
+import { drawStageWorld } from './stage';
+
+export interface Palette {
+  bgTop: string;
+  bgBottom: string;
+  bgSoft: string;
+  /** THE drawing ink — warm ivory on the dark field (was dark slate-teal). */
+  ink: string;
+  inkSoft: string;
+  inkFaint: string;
+  /** Dark glass card plate. */
+  card: string;
+  cardBorder: string;
+  /** The ONE shadow color — near-black navy. */
+  shadow: string;
+  /** chart grids / dashed hairlines */
+  grid: string;
+  /** bar tracks / inactive segments */
+  track: string;
+  /** pie REMAINDER register — a visible slate-sage that reads against gold. */
+  sage: string;
+  goldNumeral: string;
+  gold: string;
+  goldDeep: string;
+  /** Small-text gold — a LIGHT champagne (4.6:1+ on the dark field). */
+  goldInk: string;
+  goldWash: string;
+  /** Display gold for large fills, wedges and hero numerals. */
+  goldDisplay: string;
+  /** "present / positive" — emerald. */
+  up: string;
+  upSoft: string;
+  /** "risk / down" — muted crimson. */
+  down: string;
+  downSoft: string;
+  /** Vivid data-ink ramp — non-text strokes only. */
+  upVivid: string;
+  downVivid: string;
+  /** Display headline ink — the brightest ivory, 60px+ lines only. */
+  inkDeep: string;
+  muted: string;
+  chipBg: string;
+  white: string;
+}
+
+export const PALETTE: Palette = {
+  // The field — deep ink-navy, deliberately NOT black: a two-stop gradient
+  // with marble grain, warm pools and a lit floor keeps the world alive.
+  bgTop: '#0E1420',
+  bgBottom: '#1C2536',
+  bgSoft: '#243044',
+  // Drawing ink — warm ivory.
+  ink: '#EFE8D8',
+  inkSoft: '#C3C9D4',
+  inkFaint: '#8B95A8',
+  card: '#1A2334',
+  cardBorder: '#3D495E',
+  shadow: '#070B12',
+  grid: '#39445A',
+  track: '#2B3549',
+  sage: '#5E7266',
+  goldNumeral: '#B3944E',
+  gold: '#C9A25E',
+  goldDeep: '#96763B',
+  // light champagne for small text on the dark field
+  goldInk: '#DCBB78',
+  goldWash: '#2C3145',
+  goldDisplay: '#E4C47E',
+  up: '#4E9C7F',
+  upSoft: '#1F3A31',
+  down: '#C4594F',
+  downSoft: '#3B2527',
+  upVivid: '#6FCBA4',
+  downVivid: '#E3766B',
+  inkDeep: '#F8F4E9',
+  muted: '#46536B',
+  chipBg: '#222C3F',
+  white: '#F6F3EA',
+};
+
+/** Minimum type size (design px, 1920×1080 grid). */
+export const TYPE_FLOOR = 40;
+
+/** The LABEL floor — legends, axis tags, kickers, source tags, chip text. */
+export const LABEL_FLOOR = 34;
+
+/** Dev-mode warning sink for floor violations. */
+export function typeFloorWarn(site: string, size: number): void {
+  if (process.env.NODE_ENV !== 'production' && typeof console !== 'undefined') {
+    console.warn(`[theme] TYPE_FLOOR clamp at ${site}: text wanted <${size}px>`);
+  }
+}
+
+// ── Typography ────────────────────────────────────────────────────────────────
+// Playfair Display (SIL OFL) — a high-contrast luxury display serif, clearly
+// distinct from the previous film's Fraunces. Inter stays the UI face (already
+// bundled). Both ship in /public/fonts and are @font-face'd in globals.css.
+export const FONT_DISPLAY =
+  '"Playfair Display", "Fraunces", Georgia, "Times New Roman", serif';
+// node-canvas rejects font stacks containing system-ui — Inter resolves first.
+export const FONT_UI =
+  '"Inter", "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+export const FONT_UI_SEMI =
+  '"Inter", "Segoe UI Variable Display", "Segoe UI Semibold", "Segoe UI", Roboto, sans-serif';
+
+export const TONE = (tone?: string): { main: string; soft: string; vivid?: string } => {
+  switch (tone) {
+    case 'up':
+      return { main: PALETTE.up, soft: PALETTE.upSoft, vivid: PALETTE.upVivid };
+    case 'down':
+      return { main: PALETTE.down, soft: PALETTE.downSoft, vivid: PALETTE.downVivid };
+    case 'gold':
+      return { main: PALETTE.goldDisplay, soft: PALETTE.goldWash, vivid: PALETTE.goldDisplay };
+    case 'muted':
+      return { main: PALETTE.sage, soft: rgba(PALETTE.sage, 0.16) };
+    default:
+      return { main: PALETTE.ink, soft: PALETTE.bgSoft };
+  }
+};
+
+// ── Layout metrics (1920×1080 design grid) ────────────────────────────────────
+export const M = {
+  marginX: 110,
+  marginTop: 96,
+  titleY: 150,
+  sourceY: 1012,
+  captionY: 952,
+  chapterLabelY: 74,
+};
+
+/**
+ * Everything below this Y belongs to the caption pill + progress bar.
+ * Scene content stays above it.
+ */
+export const CAPTION_ZONE_TOP = 800;
+
+/** rgba() helper: pass a #rrggbb color and alpha. */
+export function rgba(hex: string, a: number): string {
+  const h = hex.replace('#', '');
+  const r = parseInt(h.slice(0, 2), 16);
+  const g = parseInt(h.slice(2, 4), 16);
+  const b = parseInt(h.slice(4, 6), 16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+export function hexLerp(a: string, b: string, t: number): string {
+  const pa = a.replace('#', '');
+  const pb = b.replace('#', '');
+  const ch = (i: number) =>
+    Math.round(
+      lerpH(parseInt(pa.slice(i, i + 2), 16), parseInt(pb.slice(i, i + 2), 16), t)
+    );
+  return `#${ch(0).toString(16).padStart(2, '0')}${ch(2).toString(16).padStart(2, '0')}${ch(4)
+    .toString(16)
+    .padStart(2, '0')}`;
+}
+const lerpH = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+// ── Canvas drawing helpers ────────────────────────────────────────────────────
+export function roundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+): void {
+  // node-canvas renders arcTo on sub-10px rects with visible artifacts.
+  if (w < 10 || h < 10) {
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.closePath();
+    return;
+  }
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr); // top-right corner
+  ctx.arcTo(x + w, y + h, x, y + h, rr); // bottom-right corner
+  ctx.arcTo(x, y + h, x, y, rr); // bottom-left corner
+  ctx.arcTo(x, y, x + w, y, rr); // top-left corner
+  ctx.closePath();
+}
+
+/**
+ * AURUM glass card — a dark plate floating over the navy field with a
+ * champagne hairline, a lit top edge, and a deep drop mass. The premium read:
+ * a glass panel in a dark room, lit from above.
+ */
+export function card(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  opts: { r?: number; alpha?: number; border?: boolean; glow?: string; tint?: string; settle?: { t: number; landT: number } } = {}
+): void {
+  const { r = 26, alpha = 1, border = true, glow } = opts;
+  registerRect(`card@${Math.round(x)},${Math.round(y)}`, x, y, w, h);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  if (opts.settle) {
+    const sq = settleSquash(opts.settle.t - opts.settle.landT);
+    if (sq.sy !== 1) {
+      ctx.translate(x + w / 2, y + h / 2);
+      ctx.scale(sq.sx, sq.sy);
+      ctx.translate(-(x + w / 2), -(y + h / 2));
+    }
+  }
+  // the deep drop — a near-black mass under the plate (the room's depth cue)
+  ctx.fillStyle = rgba(PALETTE.shadow, 0.55);
+  roundRect(ctx, x - 4, y + 16, w, h, r + 4);
+  ctx.fill();
+  ctx.fillStyle = rgba(PALETTE.shadow, 0.35);
+  roundRect(ctx, x - 2, y + 9, w, h, r + 2);
+  ctx.fill();
+  if (glow) {
+    ctx.fillStyle = glow;
+    roundRect(ctx, x - 3, y - 3, w + 6, h + 6, r + 3);
+    ctx.fill();
+  }
+  // the glass face
+  ctx.fillStyle = PALETTE.card;
+  roundRect(ctx, x, y, w, h, r);
+  ctx.fill();
+  // the lit top edge — a whisper of light falling on the panel from above
+  const lit = ctx.createLinearGradient(0, y, 0, y + Math.min(64, h));
+  lit.addColorStop(0, rgba('#FFFFFF', 0.07));
+  lit.addColorStop(1, rgba('#FFFFFF', 0));
+  ctx.fillStyle = lit;
+  roundRect(ctx, x, y, w, Math.min(64, h), r);
+  ctx.fill();
+  if (border) {
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = PALETTE.cardBorder;
+    roundRect(ctx, x, y, w, h, r);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function setFont(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  weight: 300 | 400 | 500 | 600 | 700 | 800 | 900 = 400,
+  family = FONT_UI
+): void {
+  const s = Math.max(size, 22);
+  if (s !== size) typeFloorWarn('setFont', size);
+  ctx.font = `${weight} ${s}px ${family}`;
+}
+
+/** Text that auto-shrinks to fit maxW. Returns the final size used. */
+export function fitText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  maxW: number,
+  size: number,
+  weight: 300 | 400 | 600 | 700 | 800 = 400,
+  family = FONT_UI,
+  fill = PALETTE.ink
+): number {
+  let s = size;
+  setFont(ctx, s, weight, family);
+  while (ctx.measureText(text).width > maxW && s > TYPE_FLOOR) {
+    s -= 2;
+    setFont(ctx, s, weight, family);
+  }
+  if (ctx.measureText(text).width > maxW && s <= TYPE_FLOOR) {
+    typeFloorWarn(`fitText("${text.slice(0, 24)}…")`, s);
+  }
+  ctx.fillStyle = fill;
+  ctx.fillText(text, x, y);
+  registerRect(`fitText:${text.slice(0, 18)}`, x, y - s, ctx.measureText(text).width, s * 1.2);
+  return s;
+}
+
+/** Draws a small pill chip; returns total width. */
+export function chip(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  opts: {
+    size?: number;
+    padX?: number;
+    padY?: number;
+    bg?: string;
+    fg?: string;
+    border?: string;
+    weight?: 300 | 400 | 600 | 700 | 800;
+    alpha?: number;
+    iconDot?: string;
+    settle?: { t: number; landT: number };
+  } = {}
+): number {
+  const {
+    size = 32,
+    padX = 22,
+    padY = 13,
+    bg = PALETTE.chipBg,
+    fg = PALETTE.inkSoft,
+    border = PALETTE.cardBorder,
+    weight = 600,
+    alpha = 1,
+    iconDot,
+  } = opts;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  setFont(ctx, size, weight);
+  const tw = ctx.measureText(text).width;
+  const dotW = iconDot ? size * 0.9 + 10 : 0;
+  const w = tw + padX * 2 + dotW;
+  const h = size + padY * 2;
+  registerRect(`chip:${text.slice(0, 14)}`, x, y, w, h);
+  if (opts.settle) {
+    const sq = settleSquash(opts.settle.t - opts.settle.landT);
+    if (sq.sy !== 1) {
+      ctx.translate(x + w / 2, y + h / 2);
+      ctx.scale(sq.sx, sq.sy);
+      ctx.translate(-(x + w / 2), -(y + h / 2));
+    }
+  }
+  // the pill's drop + gold hairline read as a metal-tag on dark
+  ctx.fillStyle = rgba(PALETTE.shadow, 0.4);
+  roundRect(ctx, x - 3, y + 6, w, h, h / 2);
+  ctx.fill();
+  ctx.fillStyle = bg;
+  roundRect(ctx, x, y, w, h, h / 2);
+  ctx.fill();
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = border;
+  roundRect(ctx, x, y, w, h, h / 2);
+  ctx.stroke();
+  if (iconDot) {
+    ctx.fillStyle = iconDot;
+    ctx.beginPath();
+    ctx.arc(x + padX + size * 0.45, y + h / 2, size * 0.32, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = fg;
+  ctx.fillText(text, x + padX + dotW, y + h / 2 + size * 0.36);
+  ctx.restore();
+  return w;
+}
+
+/** Measures a chip's width without drawing. */
+export function chipWidth(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  opts: { size?: number; padX?: number; iconDot?: boolean } = {}
+): number {
+  const { size = 28, padX = 22, iconDot } = opts;
+  setFont(ctx, size, 600);
+  return ctx.measureText(text).width + padX * 2 + (iconDot ? size * 0.9 + 10 : 0);
+}
+
+// ── THE VALUE-PLANE SYSTEM ────────────────────────────────────────────────────
+// Three materials rotate by chapter so value blocks never sit on the same
+// plate twice in a row: 'card' (glass), 'room' (tone slab), 'desk' (bare
+// ledger rule). Geometry never changes — only the material.
+export type ValuePlane = 'card' | 'room' | 'desk';
+
+export function valuePlaneFor(chapterIdx: number): ValuePlane {
+  const rot: ValuePlane[] = ['card', 'room', 'desk'];
+  return rot[((chapterIdx % 3) + 3) % 3];
+}
+
+/** The ROOM plane's field color — a tone-deepened dark panel. */
+export function roomFill(tone: string): string {
+  const tn = TONE(tone);
+  if (tone === 'gold') return mixHex(PALETTE.goldWash, PALETTE.goldDeep, 0.28);
+  return mixHex(PALETTE.bgSoft, tn.main, 0.16);
+}
+
+/** The ROOM plane slab — architecturally sharp dark panel with a gold rule. */
+export function toneRoom(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  tone: string,
+  opts: { ruleX?: number; ruleY?: number; ruleW?: number; ruleH?: number; grow?: number; alpha?: number;
+          heroMaterial?: boolean } = {}
+): void {
+  const { ruleX = x + 34, ruleY = y + 26, ruleW = 64, ruleH = 8, grow = 1, alpha = 1,
+          heroMaterial = false } = opts;
+  registerRect(`toneRoom@${Math.round(x)},${Math.round(y)}`, x, y, w, h);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  if (heroMaterial) {
+    ctx.fillStyle = rgba(PALETTE.shadow, 0.5);
+    roundRect(ctx, x - 5, y + 12, w, h, 12);
+    ctx.fill();
+  }
+  ctx.fillStyle = roomFill(tone);
+  roundRect(ctx, x, y, w, h, heroMaterial ? 12 : 6);
+  ctx.fill();
+  // the metal edge — a champagne hairline on the room material
+  ctx.strokeStyle = heroMaterial ? rgba(PALETTE.gold, 0.6) : rgba(PALETTE.gold, 0.28);
+  ctx.lineWidth = heroMaterial ? 2.5 : 1.6;
+  roundRect(ctx, x, y, w, h, heroMaterial ? 12 : 6);
+  ctx.stroke();
+  ctx.fillStyle = PALETTE.goldInk;
+  if (grow > 0) roundRect(ctx, ruleX, ruleY, Math.max(2, ruleW * grow), ruleH, ruleH / 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** The DESK plane rule — one champagne hairline the value sits on. */
+export function deskRule(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  grow = 1,
+  alpha = 1
+): void {
+  if (grow <= 0) return;
+  registerRect(`deskRule@${Math.round(x)},${Math.round(y)}`, x, y, Math.max(2, w * grow), 4);
+  declareHostContact(`deskRule@${Math.round(x)},${Math.round(y)}`);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = rgba(PALETTE.gold, 0.55);
+  ctx.lineWidth = LINE_WEIGHTS.rule;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + w * grow, y);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Soft radial glow blob. */
+export function glowBlob(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  color: string,
+  alpha: number
+): void {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, rgba(color, alpha));
+  g.addColorStop(0.6, rgba(color, alpha * 0.35));
+  g.addColorStop(1, rgba(color, 0));
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** Linear hex lerp. */
+export function mixHex(a: string, b: string, t: number): string {
+  const pa = parseInt(a.slice(1), 16);
+  const pb = parseInt(b.slice(1), 16);
+  const ch = (sa: number, sb: number) => Math.round(sa + (sb - sa) * t);
+  const r = ch((pa >> 16) & 255, (pb >> 16) & 255);
+  const g = ch((pa >> 8) & 255, (pb >> 8) & 255);
+  const bl = ch(pa & 255, pb & 255);
+  return '#' + ((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1);
+}
+
+// ── ROOM LOOKS ────────────────────────────────────────────────────────────────
+// Two committed looks: the STUDY (host + statement beats — the warm private
+// office) and the VAULT (data beats — a deeper, cooler room where the numbers
+// are kept). Both are dark; the VAULT is measurably deeper and cooler.
+export type RoomLook = 'studio' | 'lab';
+let roomLook: RoomLook = 'studio';
+export function setRoomLook(look: RoomLook): void { roomLook = look; }
+export function roomLookNow(): RoomLook { return roomLook; }
+/** The VAULT plate tone — a deeper cool navy for data rooms. */
+export const LAB_PLATE = '#0B111B';
+export const LAB_PLATE_STRENGTH = 0.42;
+/** Ink per look: the field is dark everywhere, so the reading ink is ivory
+ *  in both rooms — the VAULT runs it a touch cooler. */
+export function roomInk(): { ink: string; inkSoft: string; inkFaint: string } {
+  if (roomLook !== 'lab') {
+    return { ink: PALETTE.ink, inkSoft: PALETTE.inkSoft, inkFaint: PALETTE.inkFaint };
+  }
+  return { ink: '#E6E9F2', inkSoft: 'rgba(230, 233, 242, 0.8)', inkFaint: 'rgba(230, 233, 242, 0.52)' };
+}
+
+// ── THE FILM'S LINE-WEIGHT TABLE (one law, every frame) ──────────────────────
+export const LINE_WEIGHTS = {
+  hairline: 1.5,   // grids, plate borders, guides
+  rule: 3,         // desk rule, room rails, dividers
+  chart: 8,        // chart series strokes (the hero ink)
+  headContour: 4.5 // the figure's head outline (screen px at rig 1.0)
+} as const;
+
+/**
+ * The AURUM scene plate — the room each scene lives in.
+ * A whisper-bright veil (screen composite) lifts the field; the tone rides
+ * as warm/cool light pools; the floor band grounds the frame. Never pure
+ * black, never busy — three committed layers, nothing else.
+ */
+export function scenePlate(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  tone: 'up' | 'down' | 'gold' | 'neutral' = 'neutral',
+  strength = 0.8,
+  family: string | null = null,
+  opts: { furniture?: boolean } = {}
+): void {
+  ctx.save();
+  // 1. THE GLASS LIFT — a faint ivory screen that raises the room one step
+  //    off the base field (content floats ABOVE the world, not in a void).
+  ctx.globalCompositeOperation = 'screen';
+  const lift = strength * 0.05;
+  ctx.fillStyle = rgba('#3A4258', lift);
+  ctx.fillRect(-96, -96, W + 192, H + 192);
+  // 2. THE TONE VEIL — the chapter's accent wash, one perceptible step.
+  const toneMain =
+    tone === 'up' ? PALETTE.up
+    : tone === 'down' ? PALETTE.down
+    : tone === 'gold' ? PALETTE.gold
+    : '#5A6C8C';
+  const veilA = (tone === 'neutral' ? 0.10 : 0.13) * (strength / 0.8);
+  glowBlob(ctx, W * 0.84, H * 0.14, W * 0.42, toneMain, veilA);
+  glowBlob(ctx, W * 0.10, H * 0.88, W * 0.34, toneMain, veilA * 0.55);
+  ctx.globalCompositeOperation = 'source-over';
+  // 3. THE FLOOR BAND — below the stage horizon the room darkens (the one
+  //    large dark mass; content sits on it, never inside it).
+  {
+    const bandTop = H * 0.66;
+    const fg = ctx.createLinearGradient(0, bandTop, 0, H);
+    fg.addColorStop(0, rgba(PALETTE.shadow, 0));
+    fg.addColorStop(0.45, rgba(PALETTE.shadow, 0.20));
+    fg.addColorStop(1, rgba(PALETTE.shadow, 0.34));
+    ctx.fillStyle = fg;
+    ctx.fillRect(0, bandTop, W, H - bandTop);
+  }
+  // 4. FURNITURE (landscape only, skipped on statement typography frames):
+  //    the coffered WALL PANELS — tall vertical moldings in the upper field,
+  //    each with a champagne edge highlight: the private-office wall.
+  if (H > W) {
+    // portrait: architecture-free
+  } else if (opts.furniture !== false) {
+    const panelTop = H * 0.10;
+    const panelBottom = H * 0.60;
+    const panels = 5;
+    for (let i = 0; i < panels; i++) {
+      const u = hashPanel(i);
+      const pw = W * (0.075 + hashPanel(i + 40) * 0.045);
+      const px = W * (0.08 + u * 0.84) - pw / 2;
+      ctx.fillStyle = rgba('#2A3550', 0.10);
+      roundRect(ctx, px, panelTop, pw, panelBottom - panelTop, 8);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.10);
+      ctx.lineWidth = 1.6;
+      roundRect(ctx, px, panelTop, pw, panelBottom - panelTop, 8);
+      ctx.stroke();
+    }
+    // the console table — a low silhouette on the left floor edge
+    const py = H * 0.72, px0 = W * 0.045, pw = W * 0.068;
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.16);
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(px0, py);
+    ctx.lineTo(px0 + pw, py);
+    ctx.moveTo(px0 + pw * 0.12, py);
+    ctx.lineTo(px0 + pw * 0.12, py + H * 0.05);
+    ctx.moveTo(px0 + pw * 0.88, py);
+    ctx.lineTo(px0 + pw * 0.88, py + H * 0.05);
+    ctx.stroke();
+    // a ledger book + lamp on the console (the room's warm light source)
+    glowBlob(ctx, px0 + pw * 0.5, py - H * 0.05, W * 0.05, PALETTE.gold, 0.10);
+  }
+  setRoomFamily(family ?? null);
+  ctx.restore();
+}
+
+/** deterministic panel placement (stable across scrubs) */
+function hashPanel(i: number): number {
+  const s = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+// ── THE ROOM RAIL — fixed screen-space architecture per family ───────────────
+// Drawn by the director AFTER the scene, BEFORE captions, so its relationship
+// to the watermark is permanent. Each family gets ONE quiet signature object.
+export function drawRoomRail(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  family: string,
+  channelName?: string
+): void {
+  ctx.save();
+  ctx.lineCap = 'round';
+  let startX = W * 0.17;
+  if (channelName) {
+    ctx.font = '600 ' + TYPE_FLOOR + 'px Inter, sans-serif';
+    startX = Math.min(W * 0.62, Math.max(startX, 82 + ctx.measureText(channelName.toUpperCase()).width + 30));
+  }
+  const span0 = W * 0.94 - W * 0.17;
+  const span1 = W - 56 - startX;
+  ctx.translate(startX - W * 0.17, 0);
+  ctx.scale(span1 / span0, 1);
+  const fy = 34; // the rail's FIXED centreline (screen space, 1080 grid)
+
+  if (family === 'evidence') {
+    // THE MEASURE RAIL — five descending brass tick marks with percent tags
+    const marks: [number, string, string][] = [
+      [0.17, '71%', PALETTE.gold], [0.31, '50%', PALETTE.inkSoft],
+      [0.45, '44%', PALETTE.down], [0.59, '31%', PALETTE.down],
+      [0.73, 'n=501', PALETTE.inkFaint],
+    ];
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.30);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.17, fy + 16);
+    ctx.lineTo(W * 0.94, fy + 16);
+    ctx.stroke();
+    marks.forEach(([fx, label, col]) => {
+      const tx = W * fx;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(tx, fy - 4, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(tx, fy + 2);
+      ctx.lineTo(tx, fy + 16);
+      ctx.stroke();
+      setFont(ctx, 24, 600, FONT_UI);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = rgba(col, 0.85);
+      ctx.fillText(label, tx, fy + 40);
+    });
+  } else if (family === 'people') {
+    // THE LINEAGE RAIL — three generations of seal-dots joined by a line
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.30);
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.17, fy + 12);
+    ctx.bezierCurveTo(W * 0.35, fy - 6, W * 0.55, fy + 26, W * 0.75, fy + 10);
+    ctx.stroke();
+    for (let i = 0; i < 5; i++) {
+      const tx = W * (0.17 + i * 0.145);
+      ctx.fillStyle = i % 2 === 0 ? rgba(PALETTE.gold, 0.55) : rgba(PALETTE.inkSoft, 0.45);
+      ctx.beginPath();
+      ctx.arc(tx, fy + 12 + (i % 2 === 0 ? -4 : 6), i === 2 ? 8 : 5.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (family === 'system') {
+    // THE ARCHITECTURE RAIL — three stacked layer plates (why/how/what)
+    const layers: [number, string][] = [
+      [0.17, 'WHY'], [0.36, 'HOW'], [0.55, 'WHAT'],
+    ];
+    layers.forEach(([fx, label], i) => {
+      const tx = W * fx;
+      ctx.fillStyle = rgba(PALETTE.gold, 0.16 + i * 0.06);
+      roundRect(ctx, tx, fy - 8, 96, 30, 6);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.42);
+      ctx.lineWidth = 1.8;
+      roundRect(ctx, tx, fy - 8, 96, 30, 6);
+      ctx.stroke();
+      setFont(ctx, 22, 700, FONT_UI);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = rgba(PALETTE.goldInk, 0.9);
+      ctx.fillText(label, tx + 48, fy + 14);
+    });
+  } else if (family === 'tech') {
+    // THE CLAUSE RAIL — a legal-document rule with two seal stamps
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.32);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.17, fy + 16);
+    ctx.lineTo(W * 0.94, fy + 16);
+    ctx.stroke();
+    for (const fx of [0.2, 0.78]) {
+      const tx = W * fx;
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(tx, fy + 16, 11, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(tx, fy + 16, 5.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // a § glyph between the stamps
+    setFont(ctx, 26, 600, FONT_DISPLAY);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = rgba(PALETTE.goldInk, 0.6);
+    ctx.fillText('§', W * 0.5, fy + 26);
+  } else if (family === 'rhythm') {
+    // THE CALENDAR RAIL — twelve tick marks, one gold (the annual review)
+    for (let i = 0; i < 12; i++) {
+      const tx = W * (0.17 + i * 0.064);
+      const isGold = i === 8;
+      ctx.strokeStyle = isGold ? rgba(PALETTE.goldDisplay, 0.75) : rgba(PALETTE.inkFaint, 0.4);
+      ctx.lineWidth = isGold ? 4 : 2.6;
+      ctx.beginPath();
+      ctx.moveTo(tx, fy + 2);
+      ctx.lineTo(tx, fy + (isGold ? 22 : 14));
+      ctx.stroke();
+    }
+  }
+
+  registerFixed('roomrail', Math.round(startX), 12, Math.max(120, Math.round(W * 0.94) - Math.round(startX)), 46);
+  ctx.restore();
+}
+
+/** The family the CURRENT frame's scenePlate drew with. */
+let roomFamily: string | null = null;
+export function setRoomFamily(f: string | null): void { roomFamily = f; }
+export function getRoomFamily(): string | null { return roomFamily; }
+
+/** The chapter index -> its room-architecture family. */
+export function chapterFamily(chapterIdx: number): string | null {
+  return ([
+    null,       // c0 — the cold open: clean stage (the numbers own the frame)
+    'evidence', // c1 — the data chapter
+    'people',   // c2 — the people chapter
+    'system',   // c3 — the governance chapter
+    'tech',     // c4 — the technical chapter
+    'rhythm',   // c5 — the review rhythm
+    null,       // c6 — the scorecard: full-bleed composition
+    null,       // c7 — the close: clean stage
+  ] as (string | null)[])[chapterIdx] ?? null;
+}
+
+/**
+ * paintBg — the AURUM field: a deep navy two-stop gradient (never pure
+ * black), warm gold light pools, cool counter-pool, the key light, marble
+ * grain, then the stage world (floor plane + architecture + desk edge).
+ */
+export function paintBg(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  t = 0,
+  chapterTone: 'up' | 'down' | 'gold' | 'neutral' = 'neutral'
+): void {
+  // the base gradient — bleeds past the canvas to absorb camera drift
+  const base = ctx.createLinearGradient(0, -96, 0, H + 96);
+  base.addColorStop(0, PALETTE.bgTop);
+  base.addColorStop(0.62, mixHex(PALETTE.bgTop, PALETTE.bgBottom, 0.7));
+  base.addColorStop(1, PALETTE.bgBottom);
+  ctx.fillStyle = base;
+  ctx.fillRect(-96, -96, W + 192, H + 192);
+
+  // THE LIGHT — one warm key pool (upper right), one cool counter pool
+  // (lower left), breathing on a slow 7.5s clock. Screen composite: light
+  // ADDED to the field, the dark register untouched.
+  const pulse = 0.5 + 0.5 * Math.sin(t / 7500);
+  const wash =
+    chapterTone === 'up' ? PALETTE.up
+    : chapterTone === 'down' ? PALETTE.down
+    : chapterTone === 'gold' ? PALETTE.gold
+    : '#6B7B99';
+  const strength =
+    chapterTone === 'neutral' ? 0.13
+    : chapterTone === 'gold' ? 0.155
+    : chapterTone === 'down' ? 0.12
+    : 0.14;
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  glowBlob(ctx, W * 0.82, H * 0.16 + driftY(t), W * 0.52, wash, strength + 0.012 * pulse);
+  glowBlob(ctx, W * 0.09, H * 0.88, W * 0.44, '#3E4E6E', 0.10 + 0.008 * (1 - pulse));
+  // the key light — a warm diagonal from the upper-left window
+  const key = ctx.createLinearGradient(0, 0, W * 0.55, H * 0.85);
+  key.addColorStop(0, rgba(PALETTE.gold, 0.06));
+  key.addColorStop(1, rgba(PALETTE.gold, 0));
+  ctx.fillStyle = key;
+  ctx.fillRect(-96, -96, W + 192, H + 192);
+  ctx.restore();
+
+  // THE MARBLE GRAIN — five deterministic long veins, ivory at 3.5% and two
+  // champagne at 3%: texture that makes the field read as a material, not a
+  // void. Pure f(W,H,seed).
+  drawMarbleVeins(ctx, W, H, t);
+
+  // THE STAGE WORLD — floor plane, architecture band, desk edge (stage.ts)
+  drawStageWorld(ctx, W, H, t);
+}
+
+const driftY = (t: number): number => Math.sin(t / 5200) * 26;
+
+/** The marble veins — deterministic, slow-shifting, whisper register. */
+function drawMarbleVeins(ctx: CanvasRenderingContext2D, W: number, H: number, t: number): void {
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 6; i++) {
+    const gold = i >= 4;
+    const yBase = H * (0.12 + hash01(i * 3.7) * 0.7);
+    const amp = H * (0.05 + hash01(i * 9.1) * 0.06);
+    const drift = Math.sin(t / 9000 + i * 2.4) * 8;
+    ctx.beginPath();
+    ctx.moveTo(-40, yBase + drift);
+    for (let x = 0; x <= W + 40; x += W / 6) {
+      ctx.lineTo(x, yBase + Math.sin(x / (W / 3.2) + i * 1.7) * amp + drift);
+    }
+    ctx.strokeStyle = gold
+      ? rgba(PALETTE.gold, 0.028)
+      : rgba('#E8E2D2', 0.032);
+    ctx.lineWidth = gold ? 2.2 : 3;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function hash01(n: number): number {
+  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+/** Rounded line helper for strokes. */
+export function inkStroke(
+  ctx: CanvasRenderingContext2D,
+  color: string,
+  width: number
+): void {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+}
+
+/** The chapter room's furniture in SCREEN space (called by the director). */
+export function drawChapterRoom(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  family: string
+): void {
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  // the desk surface — a perspective trapezoid plane, the room's foreground
+  {
+    const hy = H * 0.640;
+    const fy = H * 0.80;
+    const g = ctx.createLinearGradient(0, hy, 0, fy);
+    g.addColorStop(0, rgba('#2E3A54', 0.16));
+    g.addColorStop(1, rgba('#141B2B', 0.30));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.03, fy);
+    ctx.lineTo(W * 0.115, hy);
+    ctx.lineTo(W * 0.885, hy);
+    ctx.lineTo(W * 0.97, fy);
+    ctx.closePath();
+    ctx.fill();
+    // the planed seams converging to the vanishing band
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.07);
+    ctx.lineWidth = 2;
+    for (const u of [0.28, 0.58, 0.84]) {
+      const y0 = hy + (fy - hy) * u;
+      const half = W * (0.425 - 0.085 * u);
+      ctx.beginPath();
+      ctx.moveTo(W * 0.5 - half, y0);
+      ctx.lineTo(W * 0.5 + half, y0);
+      ctx.stroke();
+    }
+    // the front edge — the one champagne line a desk gets
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.22);
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.03, fy);
+    ctx.lineTo(W * 0.97, fy);
+    ctx.stroke();
+  }
+  // the horizon prop — a low console with a brass instrument, left floor
+  {
+    const py = H * 0.672, px0 = W * 0.05, pw = W * 0.07;
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.20);
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(px0, py);
+    ctx.lineTo(px0 + pw, py);
+    ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(px0 + pw * 0.14, py);
+    ctx.lineTo(px0 + pw * 0.14, py + H * 0.048);
+    ctx.moveTo(px0 + pw * 0.86, py);
+    ctx.lineTo(px0 + pw * 0.86, py + H * 0.048);
+    ctx.stroke();
+    // the instrument — a low box with a dial
+    ctx.fillStyle = rgba('#2A3550', 0.30);
+    ctx.beginPath();
+    ctx.roundRect(px0 + pw * 0.22, py - H * 0.046, pw * 0.4, H * 0.046, 5);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.30);
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(px0 + pw * 0.42, py - H * 0.023, H * 0.013, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+  void family;
+}
+
+/** B15 chapter-wash key — the AURUM plate reads the tone directly; the
+ *  director still calls this per frame, so it stays a no-op sink. */
+let washChapter = -1;
+export function setWashChapter(i: number): void { washChapter = i; }
+export function washChapterNow(): number { return washChapter; }

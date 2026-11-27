@@ -1,0 +1,90 @@
+t=   0s mean= 22.7 rms=22.1
+t=  15s mean= 42.4 rms=26.6
+t=  30s mean= 50.5 rms=27.7
+t=  45s mean= 44.0 rms=31.0
+t=  60s mean= 54.9 rms=46.4
+t=  75s mean= 50.7 rms=40.5
+t=  90s mean= 54.5 rms=42.6
+t= 105s mean= 43.8 rms=30.8
+t= 120s mean= 45.6 rms=28.4
+t= 135s mean= 53.0 rms=37.8
+t= 150s mean= 53.4 rms=46.3
+t= 165s mean= 44.3 rms=33.3
+t= 180s mean= 47.1 rms=29.4
+t= 195s mean= 47.8 rms=33.9
+t= 210s mean= 45.5 rms=33.5
+t= 225s mean= 41.6 rms=24.2
+t= 240s mean= 42.0 rms=17.6
+t= 255s mean= 50.7 rms=38.7
+t= 270s mean= 59.2 rms=51.4
+t= 285s mean= 62.4 rms=54.6
+t= 300s mean= 46.3 rms=36.9
+t= 315s mean= 44.7 rms=33.7
+t= 330s mean= 48.7 rms=29.4
+t= 345s mean= 49.0 rms=29.9
+t= 360s mean= 53.1 rms=38.8
+t= 375s mean= 47.5 rms=25.3
+t= 390s mean= 44.3 rms=32.9
+t= 405s mean= 43.3 rms=27.8
+t= 420s mean= 56.9 rms=43.8
+t= 435s mean= 51.3 rms=37.0
+t= 450s mean= 44.9 rms=29.7
+t= 465s mean= 60.2 rms=48.6
+t= 480s mean= 53.5 rms=42.2
+t= 495s mean= 41.4 rms=22.4
+t= 510s mean= 48.1 rms=35.1
+t= 525s mean= 55.4 rms=42.8
+t= 540s mean= 49.8 rms=33.1
+t= 555s mean= 50.7 rms=37.9
+t= 570s mean= 52.0 rms=40.5
+t= 585s mean= 51.1 rms=38.9
+t= 600s mean= 46.8 rms=30.0
+t= 615s mean= 53.2 rms=39.3
+t= 630s mean= 44.2 rms=34.1
+t= 645s mean= 43.5 rms=31.5
+t= 660s mean= 42.4 rms=29.8
+t= 675s mean= 49.1 rms=38.5
+t= 690s mean= 42.0 rms=26.4
+t= 705s mean= 42.6 rms=24.6
+t= 720s mean= 40.4 rms=17.1
+t= 735s mean= 41.9 rms=22.5
+t= 750s mean= 42.6 rms=27.1
+t= 765s mean= 49.8 rms=42.1
+t= 780s mean= 43.6 rms=31.8
+t= 795s mean= 49.7 rms=39.6
+t= 810s mean= 40.6 rms=20.0
+t= 825s mean= 40.9 rms=21.7
+t= 840s mean= 40.6 rms=20.2
+t= 855s mean= 38.4 rms=18.1
+t= 870s mean= 44.7 rms=37.0
+t= 885s mean= 41.6 rms=24.0
+t= 900s mean= 42.5 rms=26.0
+t= 915s mean= 42.1 rms=24.6
+t= 930s mean= 41.0 rms=23.7
+t= 945s mean= 52.7 rms=43.6
+t= 960s mean= 40.4 rms=22.9
+t= 975s mean= 40.3 rms=24.5
+t= 990s mean= 40.3 rms=22.5
+t=1005s mean= 47.0 rms=35.8
+t=1020s mean= 47.9 rms=35.5
+t=1035s mean= 47.4 rms=38.3
+t=1050s mean= 53.3 rms=40.4
+t=1065s mean= 48.3 rms=34.0
+t=1080s mean= 47.5 rms=30.9
+t=1095s mean= 57.3 rms=48.7
+t=1110s mean= 51.6 rms=37.2
+t=1125s mean= 51.4 rms=34.1
+t=1140s mean= 53.4 rms=36.2
+t=1155s mean= 53.4 rms=34.5
+t=1170s mean= 52.9 rms=35.8
+t=1185s mean= 50.9 rms=35.1
+t=1200s mean= 58.6 rms=44.9
+t=1215s mean= 46.2 rms=26.2
+t=1230s mean= 57.4 rms=43.1
+t=1245s mean= 45.8 rms=30.3
+t=1260s mean= 52.8 rms=40.6
+t=1275s mean= 44.9 rms=25.9
+t=1290s mean= 59.3 rms=46.4
+t=1305s mean= 49.1 rms=36.9
+
+sweep done: 88 frames · 0 flagged

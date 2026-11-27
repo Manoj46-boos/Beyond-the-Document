@@ -1,0 +1,950 @@
+/**
+ * AURUM data scenes: the vault rooms. Stat cards, comparison bars, split
+ * numbers, the donut, the dot field, the governance stack, the balance
+ * scale, the state regimes map, and the three-structure board. Every scene
+ * sits on the AURUM field with its source line on screen — the citation IS
+ * the design.
+ */
+
+import { clamp01, easeOutCubic, easeOutQuad, easeInOutSine, lerp, springTo, stagger, fmtCountUp } from './easing';
+import {
+  PALETTE, rgba, roundRect, setFont, card, chip, hexLerp, mixHex,
+  CAPTION_ZONE_TOP, LABEL_FLOOR, FONT_DISPLAY, FONT_UI,
+} from './theme';
+import { impactRing, sparkles, microShake, slideUp, popIn, camState, depthShift } from './effects';
+import { sourceTag, sceneTitle, wrapText, barRow, pieChart, dotGrid as dotField, statCard } from './charts';
+import { Stickman, walkIn, POSES, blendPose, type Pose } from './stickman';
+import { drawStickmanV2, talkAt } from './stickman-v2';
+import { registerRect as registerRectSafe, registerText } from './collision';
+import { declareOnScreenHeadline, type SceneCtx } from './scene-context';
+import { paintBg, scenePlate, chapterFamily, setRoomLook } from './theme';
+
+export { sourceTag };
+
+// ── the shared data room ──────────────────────────────────────────────────────
+function bg(
+  g: SceneCtx,
+  opts: { furniture?: boolean; vault?: boolean } = {}
+): void {
+  const { ctx, W, H, t, chapterTone } = g;
+  const tone = chapterTone ?? 'neutral';
+  setRoomLook(opts.vault ? 'lab' : 'studio');
+  paintBg(ctx, W, H, t, tone);
+  scenePlate(ctx, W, H, tone, 0.8, chapterFamily(g.chapterIdx), { furniture: opts.furniture !== false });
+}
+
+/** The AURUM scene title — Playfair ivory, gold underline sweep. */
+function title(
+  g: SceneCtx,
+  text: string,
+  x: number,
+  y: number,
+  maxW = 1500
+): void {
+  const { ctx, t } = g;
+  const a = clamp01(t / 420);
+  ctx.save();
+  ctx.globalAlpha = a;
+  setFont(ctx, 54, 700, FONT_DISPLAY);
+  ctx.fillStyle = PALETTE.inkDeep;
+  ctx.textAlign = 'left';
+  const size = fitShrink(ctx, text, maxW, 54, FONT_DISPLAY);
+  ctx.font = `700 ${size}px ${FONT_DISPLAY}`;
+  ctx.fillText(text, x, y);
+  registerText('sceneTitle', x, y - size, Math.min(maxW, ctx.measureText(text).width), size * 1.2);
+  // the gold underline — one sweep, deterministic variant by hash
+  const vw = ctx.measureText(text).width;
+  const rw = vw * 0.42 * easeOutCubic(clamp01((t - 260) / 620));
+  ctx.strokeStyle = rgba(PALETTE.gold, 0.9);
+  ctx.lineWidth = 4.5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x + 2, y + 22);
+  ctx.lineTo(x + 2 + rw, y + 22);
+  ctx.stroke();
+  ctx.restore();
+  declareOnScreenHeadline(text);
+}
+
+function fitShrink(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxW: number,
+  size: number,
+  family: string
+): number {
+  let s = size;
+  setFont(ctx, s, 700, family);
+  while (ctx.measureText(text).width > maxW && s > 30) {
+    s -= 2;
+    setFont(ctx, s, 700, family);
+  }
+  return s;
+}
+
+/** A small side Steward for the data rooms (2.0 rig, participant register). */
+function steward(
+  g: SceneCtx,
+  x: number,
+  opts: {
+    gesture?: string;
+    scale?: number;
+    groundY?: number;
+    look?: number;
+    reactionPose?: string;
+    seed?: number;
+  } = {}
+): void {
+  const { ctx, H, t, beatT, speaking, wordTimes, wordTexts } = g;
+  const seed = opts.seed ?? 5;
+  const scale = opts.scale ?? 2.0;
+  const groundY = opts.groundY ?? H * 0.68;
+  const pose = Stickman.poseAt(beatT, {
+    gesture: opts.gesture ?? 'present',
+    speaking,
+    seed,
+    sentenceId: g.sentenceId,
+    prevSentenceId: g.prevSentenceId,
+    sentenceT: g.sentenceT,
+    wordTimes,
+    words: wordTexts,
+  });
+  const exitP = camState.exitCharP;
+  let ex = x;
+  let walkPhase: number | undefined;
+  let p2 = pose;
+  if (exitP > 0) {
+    ex += exitP * 420;
+    walkPhase = exitP * 2.2;
+    p2 = Stickman.walkPose(walkPhase % 1, 1);
+  }
+  drawStickmanV2(ctx, ex, groundY, scale, t, {
+    pose: p2,
+    walkPhase,
+    look: opts.look ?? -0.7,
+    talk: speaking ? talkAt(beatT, wordTimes) : 0,
+    scarf: true,
+    faceScale: 1.1,
+    wordTimes,
+    wordTexts,
+    beatT,
+    hostBody: true,
+    subject: true,
+    figureTag: 'steward-side',
+    subjectGroup: g.beat.scene.sceneKey,
+  }, seed);
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// STAT CARDS — the hero number(s) on the value planes
+// ══════════════════════════════════════════════════════════════════════════════
+export function statCardsScene(g: SceneCtx): void {
+  const { ctx, W, H, t, s } = g;
+  bg(g);
+  const cards = (s.cards as Array<{ big: string; label: string; tag?: string; tone?: string }>) ?? [];
+  const n = cards.length;
+  const heroW = n === 1 ? 900 : 700;
+  const gap = 80;
+  const totalW = n * heroW + (n - 1) * gap;
+  const x0 = (W - totalW) / 2;
+  const cy = H * 0.36;
+  const ch = 380;
+
+  cards.forEach((c, i) => {
+    const st = stagger(t, i, 220, 680);
+    if (st <= 0) return;
+    const sup = slideUp(t - i * 220, 680, 42);
+    const x = x0 + i * (heroW + gap);
+    ctx.save();
+    ctx.globalAlpha = sup.a;
+    ctx.translate(0, sup.dy);
+    card(ctx, x, cy, heroW, ch, { r: 30, glow: c.tone === 'gold' ? rgba(PALETTE.gold, 0.14) : undefined });
+    // the accent bar — the tone's metal edge, drawing on
+    const barW = 120 * easeOutCubic(clamp01((t - 400 - i * 220) / 500));
+    ctx.fillStyle = c.tone === 'down' ? PALETTE.down : c.tone === 'gold' ? PALETTE.gold : PALETTE.up;
+    roundRect(ctx, x + 44, cy + 44, barW, 8, 4);
+    ctx.fill();
+    // the big numeral — count-up when numeric
+    const numA = clamp01((t - 260 - i * 220) / 520);
+    const num = /^\d+$/.test(c.big)
+      ? fmtCountUp(parseInt(c.big, 10), numA, {})
+      : c.big;
+    const bigSize = c.big.length > 5 ? 110 : 150;
+    setFont(ctx, bigSize, 800, FONT_DISPLAY);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = c.tone === 'down' ? PALETTE.downVivid : c.tone === 'gold' ? PALETTE.goldDisplay : PALETTE.inkDeep;
+    ctx.fillText(num, x + 44, cy + 44 + 8 + bigSize);
+    registerText(`statBig:${i}`, x + 44, cy + 44, heroW - 88, bigSize * 1.15);
+    // the label — wrapped beneath
+    setFont(ctx, 36, 500, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    const ls = wrapText(ctx, c.label, heroW - 88, 36, 500);
+    ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, x + 44, cy + 44 + bigSize + 58 + li * 46));
+    // the tag chip
+    if (c.tag) {
+      const ta = clamp01((t - 800 - i * 220) / 420);
+      if (ta > 0) chip(ctx, c.tag.toUpperCase(), x + 44, cy + ch - 78, { size: 28, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45), alpha: ta });
+    }
+    ctx.restore();
+    // the landing event
+    const landT = 420 + i * 220;
+    if (t - landT > 0 && t - landT < 700) {
+      impactRing(ctx, x + heroW / 2, cy + ch / 2, t, landT, 260, 1, PALETTE.gold);
+      sparkles(ctx, x + heroW - 90, cy + 120, t, landT, { count: 8, radius: 130 });
+    }
+  });
+
+  if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// BARS COMPARE — the completion curve / the readiness gap
+// ══════════════════════════════════════════════════════════════════════════════
+export function barsCompareScene(g: SceneCtx): void {
+  const { ctx, W, H, t, s } = g;
+  bg(g);
+  const bars = (s.bars as Array<{ label: string; value: number; big?: string; tag?: string; tone?: string }>) ?? [];
+  const yMax = (s.yMax as number) ?? 100;
+  const x0 = W * 0.085;
+  const chartW = W * 0.80;
+  const topY = H * 0.26;
+  const rowH = Math.min(108, (H * 0.44) / Math.max(1, bars.length));
+
+  if (s.title) title(g, String(s.title), x0, H * 0.165);
+
+  bars.forEach((b, i) => {
+    const bt = t - 500 - i * 320;
+    if (bt <= 0) return;
+    const p = clamp01(bt / 900);
+    const y = topY + i * rowH;
+    // the track
+    ctx.fillStyle = rgba(PALETTE.track, 0.36);
+    roundRect(ctx, x0, y, chartW, 30, 15);
+    ctx.fill();
+    // the fill
+    const growE = easeOutQuad(p);
+    const bw = Math.max(8, (b.value / yMax) * chartW * growE);
+    const col = b.tone === 'down' ? PALETTE.downVivid : b.tone === 'gold' ? PALETTE.gold : PALETTE.upVivid;
+    const grad = ctx.createLinearGradient(x0, 0, x0 + bw, 0);
+    grad.addColorStop(0, hexLerp(col, PALETTE.bgTop, 0.35));
+    grad.addColorStop(1, col);
+    ctx.fillStyle = grad;
+    roundRect(ctx, x0, y, bw, 30, 15);
+    ctx.fill();
+    // the crisp edge
+    ctx.strokeStyle = rgba(PALETTE.ink, 0.5);
+    ctx.lineWidth = 2;
+    roundRect(ctx, x0, y, bw, 30, 15);
+    ctx.stroke();
+    // the value numeral — the big override or the count
+    const va = clamp01((bt - 380) / 380);
+    if (va > 0) {
+      ctx.save();
+      ctx.globalAlpha = va;
+      setFont(ctx, 42, 800, FONT_DISPLAY);
+      ctx.textAlign = 'left';
+      const label = b.big ?? `${b.value}%`;
+      const vx = Math.max(x0 + bw + 20, x0 + 130);
+      ctx.fillStyle = col;
+      ctx.fillText(label, Math.min(vx, x0 + chartW - 60), y + 27);
+      ctx.restore();
+    }
+    // the tag chip (right-aligned inside the track)
+    if (b.tag && p > 0.8) {
+      ctx.save();
+      ctx.globalAlpha = clamp01((bt - 780) / 300);
+      chip(ctx, b.tag, x0 + chartW - 300, y - 6, { size: 26, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.4) });
+      ctx.restore();
+    }
+    // the label — above the row
+    setFont(ctx, 32, 500, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    ctx.textAlign = 'left';
+    ctx.fillText(b.label, x0 + 4, y - 12);
+    // the landing event
+    const landT = 500 + i * 320 + 480;
+    if (t - landT > 0 && t - landT < 500) {
+      microShake(t, landT, 5);
+      impactRing(ctx, x0 + bw, y + 15, t, landT, 66, 1, col);
+    }
+  });
+  // the axis baseline
+  ctx.strokeStyle = rgba(PALETTE.grid, 0.6);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x0, topY + bars.length * rowH + 8);
+  ctx.lineTo(x0 + chartW, topY + bars.length * rowH + 8);
+  ctx.stroke();
+
+  if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// SPLIT NUMBERS — the two-panel comparison (72% vs 56%, 96% vs 35%)
+// ══════════════════════════════════════════════════════════════════════════════
+export function splitNumbersScene(g: SceneCtx): void {
+  const { ctx, W, H, t, s } = g;
+  bg(g);
+  const stats = (s.stats as Array<{ big: string; label: string; tone?: string }>) ?? [];
+  const mode = String(s.mode ?? 'vs');
+  const panelW = W * 0.37, panelH = H * 0.42;
+  const py = H * 0.30;
+  const px1 = W * 0.075, px2 = W * 0.555;
+
+  if (mode !== 'vs-punch') {
+    stats.slice(0, 2).forEach((st, i) => {
+      const sup = slideUp(t - i * 260, 660, 40);
+      if (sup.a <= 0) return;
+      const x = i === 0 ? px1 : px2;
+      ctx.save();
+      ctx.globalAlpha = sup.a;
+      ctx.translate(0, sup.dy);
+      card(ctx, x, py, panelW, panelH, { r: 30, glow: st.tone === 'gold' ? rgba(PALETTE.gold, 0.12) : undefined });
+      setFont(ctx, 128, 800, FONT_DISPLAY);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = st.tone === 'down' ? PALETTE.downVivid : st.tone === 'gold' ? PALETTE.goldDisplay : PALETTE.inkDeep;
+      ctx.fillText(st.big, x + panelW / 2, py + 190);
+      registerText(`split:${i}`, x + 40, py + 60, panelW - 80, 150);
+      setFont(ctx, 34, 500, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      const ls = wrapText(ctx, st.label, panelW - 100, 34, 500);
+      ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, x + panelW / 2, py + 248 + li * 44));
+      ctx.restore();
+      const landT = 420 + i * 260;
+      if (t - landT > 0 && t - landT < 600) impactRing(ctx, x + panelW / 2, py + 150, t, landT, 220, 1, st.tone === 'down' ? PALETTE.down : PALETTE.gold);
+    });
+    // the center divider — a champagne seam with the VS lozenge
+    const da = clamp01((t - 500) / 400);
+    ctx.save();
+    ctx.globalAlpha = da;
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([2, 10]);
+    ctx.beginPath();
+    ctx.moveTo(W / 2, py + 30);
+    ctx.lineTo(W / 2, py + panelH - 30);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(W / 2, py + panelH / 2, 40, 0, Math.PI * 2);
+    ctx.fillStyle = PALETTE.chipBg;
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    setFont(ctx, 30, 800, FONT_UI);
+    ctx.fillStyle = PALETTE.goldInk;
+    ctx.textAlign = 'center';
+    ctx.fillText('VS', W / 2, py + panelH / 2 + 11);
+    ctx.restore();
+  }
+
+  // the corner note
+  if (s.cornerNote) {
+    const a = clamp01((t - 900) / 400);
+    if (a > 0) {
+      ctx.save();
+      ctx.globalAlpha = a;
+      setFont(ctx, 30, 500, FONT_UI);
+      ctx.fillStyle = PALETTE.inkFaint;
+      ctx.textAlign = 'center';
+      ctx.fillText(String(s.cornerNote), W / 2, H * 0.225);
+      ctx.restore();
+    }
+  }
+
+  // the vs-punch — the gap line
+  if (mode === 'vs-punch' && stats.length === 0) {
+    const a = clamp01((t - 200) / 450);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.textAlign = 'center';
+    setFont(ctx, 96, 800, FONT_DISPLAY);
+    ctx.fillStyle = PALETTE.inkDeep;
+    ctx.fillText('The gap is the thesis.', W / 2, H * 0.46);
+    setFont(ctx, 46, 600, FONT_UI);
+    ctx.fillStyle = PALETTE.goldInk;
+    ctx.fillText('who receives is solved — who runs is not', W / 2, H * 0.55);
+    ctx.restore();
+    declareOnScreenHeadline('the gap is the thesis');
+    if (t < 700) microShake(t, 200);
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// PIE CHART — the failure-attribution donut
+// ══════════════════════════════════════════════════════════════════════════════
+export function pieChartScene(g: SceneCtx): void {
+  const { ctx, W, H, t, s } = g;
+  bg(g);
+  const slices = (s.slices as Array<{ label: string; value: number; tone?: string }>) ?? [];
+  const cx = W * 0.28, cy = H * 0.46, r = H * 0.24;
+  const p = clamp01(t / 1500);
+
+  if (s.title) title(g, String(s.title), W * 0.085, H * 0.165);
+  pieChart(ctx, { cx, cy, r, slices, p, t, donut: s.donut as boolean, centerBig: s.centerBig as string });
+
+  // the legend — value-forward rows on the right
+  const lx = W * 0.50;
+  const total = slices.reduce((n, x) => n + x.value, 0);
+  slices.forEach((sl, i) => {
+    const la = clamp01((t - 600 - i * 340) / 420);
+    if (la <= 0) return;
+    const ly = H * 0.30 + i * 128;
+    ctx.save();
+    ctx.globalAlpha = la;
+    // the swatch
+    const col = sl.tone === 'gold' ? PALETTE.goldDisplay : sl.tone === 'sage' ? PALETTE.sage : sl.tone === 'down' ? PALETTE.down : PALETTE.ink;
+    roundRect(ctx, lx, ly - 30, 26, 26, 6);
+    ctx.fillStyle = col;
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.ink, 0.6);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // the value — big serif
+    setFont(ctx, 60, 800, FONT_DISPLAY);
+    ctx.fillStyle = PALETTE.inkDeep;
+    ctx.textAlign = 'left';
+    ctx.fillText(`${sl.value}%`, lx + 52, ly + 10);
+    // the label
+    setFont(ctx, 32, 500, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    const ls = wrapText(ctx, sl.label, W - 40 - (lx + 230), 32, 500);
+    ls.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, lx + 230, ly - 8 + li * 40));
+    ctx.restore();
+  });
+
+  if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// DOT GRID — the 100-household field, 55 gold (the delay)
+// ══════════════════════════════════════════════════════════════════════════════
+export function dotGridScene(g: SceneCtx): void {
+  const { ctx, W, H, t, s } = g;
+  bg(g, { vault: true });
+  const total = (s.total as number) ?? 100;
+  const highlight = (s.highlight as number) ?? 55;
+  const p = clamp01(t / 1800);
+
+  // the count-up caption — the frame's headline
+  const capA = clamp01((t - 400) / 500);
+  ctx.save();
+  ctx.globalAlpha = capA;
+  ctx.textAlign = 'center';
+  setFont(ctx, 92, 800, FONT_DISPLAY);
+  ctx.fillStyle = PALETTE.goldDisplay;
+  const shown = fmtCountUp(highlight, p, { suffix: '%' });
+  ctx.fillText(shown, W / 2, H * 0.225);
+  setFont(ctx, 40, 500, FONT_UI);
+  ctx.fillStyle = PALETTE.inkSoft;
+  ctx.fillText(String(s.caption ?? ''), W / 2, H * 0.285);
+  ctx.restore();
+  declareOnScreenHeadline(`${shown} ${String(s.caption ?? '')}`);
+
+  // the field — AURUM's own 100-dot renderer (the chart module's 2.2x
+  // highlight scale was tuned for a 500-dot field; at 100 dots it blooms)
+  {
+    const fx = W * 0.16, fy = H * 0.33, fw = W * 0.68, fh = H * 0.36;
+    registerRectSafe(`dotField@${Math.round(fx)}`, fx, fy, fw, fh);
+    const cols = 10;
+    const rows = Math.ceil(total / cols);
+    const cw = fw / cols, chh = fh / rows;
+    const dotR = Math.min(cw, chh) * 0.21;
+    for (let i = 0; i < total; i++) {
+      const col = i % cols, row = Math.floor(i / cols);
+      const idx = row * cols + col;
+      const appear = clamp01((p * total * 1.35 - idx) / 10);
+      if (appear <= 0) continue;
+      const cx = fx + col * cw + cw / 2;
+      const cy = fy + row * chh + chh / 2;
+      const isHi = idx < highlight;
+      const pulse = isHi ? 1 + 0.14 * Math.sin(t / 300 + idx * 1.7) : 1;
+      const r = dotR * (isHi ? 1.55 : 1) * pulse * appear;
+      ctx.fillStyle = isHi ? PALETTE.gold : rgba(PALETTE.inkSoft, 0.55);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      if (isHi && appear > 0.9) {
+        ctx.strokeStyle = rgba(PALETTE.ink, 0.4);
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r + 3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+  }
+
+  if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// STACK DIAGRAM — Constitution (why) → Charter (how) → Trusts (what)
+// ══════════════════════════════════════════════════════════════════════════════
+const STACK_TIERS = [
+  {
+    tag: 'WHY', name: 'The family constitution', tone: 'gold' as const,
+    desc: 'a moral instrument — why the wealth exists, the family\u2019s history, its values, the rights and responsibilities of members',
+  },
+  {
+    tag: 'HOW', name: 'The governance charter', tone: 'up' as const,
+    desc: 'the operating layer — the family council, trustee selection and replacement, the investment committee, mediation before litigation',
+  },
+  {
+    tag: 'WHAT', name: 'The trusts & entities', tone: 'neutral' as const,
+    desc: 'the legal instruments — the will, the trusts, the entities. The layer most families stop at.',
+  },
+];
+
+export function stackDiagramScene(g: SceneCtx): void {
+  const { ctx, W, H, t, s } = g;
+  bg(g, { furniture: false });
+  const tier = typeof s.tier === 'number' ? (s.tier as number) : 1;
+  const cw = W * 0.62;
+  const cx = W * 0.115;
+  const rowH = 190;
+  const topY = H * 0.24;
+
+  // the header
+  title(g, 'What sits above the will', cx, H * 0.155);
+
+  STACK_TIERS.forEach((tr, i) => {
+    // tier visibility: tier 0 shows constitution; tier 1 shows all three
+    const visible = i === 0 ? true : tier >= 1;
+    if (!visible) return;
+    const st = stagger(t - i * 500, 0, 0, 640);
+    const sup = slideUp(Math.max(120, t - i * 500), 640, 36);
+    const y = topY + i * (rowH + 34);
+    ctx.save();
+    ctx.globalAlpha = sup.a;
+    ctx.translate(0, sup.dy);
+    // the slab
+    const isGold = tr.tone === 'gold';
+    ctx.fillStyle = isGold ? mixHex(PALETTE.goldWash, PALETTE.goldDeep, 0.22) : i === 2 ? '#161F30' : '#1C2638';
+    roundRect(ctx, cx, y, cw, rowH, 14);
+    ctx.fill();
+    ctx.strokeStyle = i === 0 ? rgba(PALETTE.gold, 0.65) : rgba(PALETTE.gold, 0.30);
+    ctx.lineWidth = i === 0 ? 2.5 : 1.8;
+    roundRect(ctx, cx, y, cw, rowH, 14);
+    ctx.stroke();
+    // the tag
+    ctx.fillStyle = rgba(PALETTE.gold, 0.18);
+    roundRect(ctx, cx + 28, y + 28, 96, 42, 8);
+    ctx.fill();
+    setFont(ctx, 26, 800, FONT_UI);
+    ctx.fillStyle = PALETTE.goldInk;
+    ctx.textAlign = 'center';
+    ctx.fillText(tr.tag, cx + 76, y + 56);
+    // the name + desc
+    setFont(ctx, 42, 700, FONT_DISPLAY);
+    ctx.fillStyle = PALETTE.inkDeep;
+    ctx.textAlign = 'left';
+    ctx.fillText(tr.name, cx + 152, y + 62);
+    setFont(ctx, 30, 400, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    const ds = wrapText(ctx, tr.desc, cw - 200, 30, 400);
+    ds.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, cx + 152, y + 108 + li * 38));
+    registerText(`stack:${i}`, cx, y, cw, rowH);
+    ctx.restore();
+    // the connector flow to the next tier
+    if (i < 2 && tier >= 1) {
+      const fa = clamp01((t - (i + 1) * 500) / 400);
+      if (fa > 0) {
+        ctx.save();
+        ctx.globalAlpha = fa;
+        ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        const fy0 = y + rowH + 4;
+        const fy1 = fy0 + 26;
+        ctx.beginPath();
+        ctx.moveTo(cx + cw * 0.24, fy0);
+        ctx.lineTo(cx + cw * 0.24, fy1);
+        ctx.moveTo(cx + cw * 0.5, fy0);
+        ctx.lineTo(cx + cw * 0.5, fy1);
+        ctx.moveTo(cx + cw * 0.76, fy0);
+        ctx.lineTo(cx + cw * 0.76, fy1);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  });
+
+  // the side annotation — the constitution's question
+  if (tier >= 1) {
+    const a = clamp01((t - 1500) / 500);
+    if (a > 0) {
+      ctx.save();
+      ctx.globalAlpha = a;
+      setFont(ctx, 40, 700, FONT_DISPLAY);
+      ctx.fillStyle = PALETTE.goldDisplay;
+      ctx.textAlign = 'center';
+      ctx.fillText('\u201cWhat is this money for?\u201d', W * 0.72 + 40, H * 0.30);
+      setFont(ctx, 30, 400, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      const ls = wrapText(ctx, 'the question every heir eventually asks —\nanswered once, in writing, above the legal layer', 470, 30, 400);
+      ls.forEach((ln, li) => ctx.fillText(ln, W * 0.72 + 40, H * 0.355 + li * 42));
+      ctx.restore();
+      declareOnScreenHeadline('what is this money for');
+    }
+  }
+
+  if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// BALANCE SCALE — gift now vs hold until death (the central trade-off)
+// ══════════════════════════════════════════════════════════════════════════════
+export function balanceScaleScene(g: SceneCtx): void {
+  const { ctx, W, H, t, s } = g;
+  bg(g, { furniture: false });
+  const side = String(s.side ?? 'left');
+  const headline = String(s.headline ?? '');
+  const sub = String(s.sub ?? '');
+
+  if (headline) title(g, headline, W * 0.085, H * 0.155, 1300);
+
+  // THE SCALE — a drawn brass instrument, center frame
+  const pivot = { x: W / 2, y: H * 0.36 };
+  const armW = W * 0.30;
+  // the beam tilts to the active side (spring, ~4°)
+  const target = side === 'left' ? -1 : 1;
+  const tilt = springTo(0, target * 0.075, clamp01(t / 900) * 1100, 70, 9);
+  const baseY = H * 0.72;
+
+  // the pillar + base (the film's emblem rendered as furniture)
+  ctx.save();
+  ctx.fillStyle = '#232E44';
+  ctx.strokeStyle = rgba(PALETTE.gold, 0.55);
+  ctx.lineWidth = 2.5;
+  roundRect(ctx, pivot.x - 16, pivot.y, 32, baseY - pivot.y, 8);
+  ctx.fill();
+  ctx.stroke();
+  roundRect(ctx, pivot.x - 110, baseY, 220, 26, 8);
+  ctx.fill();
+  ctx.stroke();
+  roundRect(ctx, pivot.x - 70, baseY - 20, 140, 22, 6);
+  ctx.fill();
+  ctx.stroke();
+  // the capital
+  roundRect(ctx, pivot.x - 40, pivot.y - 18, 80, 18, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  // the beam — rotates about the pivot
+  ctx.translate(pivot.x, pivot.y);
+  ctx.rotate(tilt);
+  roundRect(ctx, -armW, -9, armW * 2, 18, 9);
+  ctx.fillStyle = '#2A364E';
+  ctx.fill();
+  ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  // the pivot finial
+  ctx.beginPath();
+  ctx.arc(0, -14, 10, 0, Math.PI * 2);
+  ctx.fillStyle = PALETTE.gold;
+  ctx.fill();
+
+  // the two pans (hang from the beam ends)
+  const pans = [
+    { x: -armW, label: 'GIFT NOW', tone: 'up' as const, notes: 'freeze the value · remove growth · heirs keep YOUR low basis' },
+    { x: armW, label: 'HOLD UNTIL DEATH', tone: 'gold' as const, notes: 'keep the step-up · the gain is erased · stay in the estate' },
+  ];
+  pans.forEach((p, i) => {
+    const active = (i === 0 && side === 'left') || (i === 1 && side === 'right');
+    // the chains
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
+    ctx.lineWidth = 2;
+    for (const dx of [-52, 52]) {
+      ctx.beginPath();
+      ctx.moveTo(p.x + dx * 0.4, 9);
+      ctx.lineTo(p.x + dx, 64);
+      ctx.stroke();
+    }
+    // the pan — a shallow arc dish
+    ctx.beginPath();
+    ctx.moveTo(p.x - 74, 64);
+    ctx.quadraticCurveTo(p.x, 108, p.x + 74, 64);
+    ctx.closePath();
+    ctx.fillStyle = active ? 'rgba(212,178,110,0.22)' : '#1E2838';
+    ctx.fill();
+    ctx.strokeStyle = active ? PALETTE.goldDisplay : rgba(PALETTE.gold, 0.4);
+    ctx.lineWidth = active ? 3.5 : 2.5;
+    ctx.stroke();
+    // the pan label
+    setFont(ctx, 30, 800, FONT_UI);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = active ? PALETTE.goldDisplay : PALETTE.inkSoft;
+    ctx.fillText(p.label, p.x, 148);
+    // the notes beneath (only the active side reads them)
+    if (active) {
+      const na = clamp01((t - 500) / 450);
+      ctx.save();
+      ctx.globalAlpha = na;
+      setFont(ctx, 28, 400, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      const ls = wrapText(ctx, p.notes, 520, 28, 400);
+      ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, p.x, 190 + li * 40));
+      ctx.restore();
+      // the active glow
+      impactRing(ctx, p.x, 64, t, 100, 120, 1, PALETTE.gold);
+    }
+  });
+  ctx.restore();
+
+  // the §1014 stamp — the ground rule
+  const sa = clamp01((t - 800) / 450);
+  if (sa > 0 && sub) {
+    ctx.save();
+    ctx.globalAlpha = sa;
+    setFont(ctx, 26, 600, FONT_UI);
+    const chipText = sub.toUpperCase().slice(0, Math.floor((W * 0.55) / (ctx.measureText('N').width || 14)));
+    chip(ctx, chipText, W * 0.085, H * 0.205, { size: 26, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.4) });
+    ctx.restore();
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// STATE MAP — the state estate-tax regimes (stylized mainland + pins)
+// ══════════════════════════════════════════════════════════════════════════════
+// A simplified, recognizable continental outline (hand-authored polygon —
+// pure geometry, no external assets).
+const US_OUTLINE: Array<[number, number]> = [
+  [0.04, 0.24], [0.055, 0.36], [0.04, 0.50], [0.075, 0.66], [0.11, 0.74],
+  [0.155, 0.82], [0.20, 0.80], [0.245, 0.74], [0.30, 0.76], [0.345, 0.84],
+  [0.395, 0.86], [0.44, 0.80], [0.48, 0.72], [0.52, 0.70], [0.545, 0.62],
+  [0.585, 0.60], [0.615, 0.52], [0.66, 0.48], [0.71, 0.46], [0.755, 0.40],
+  [0.795, 0.34], [0.845, 0.28], [0.875, 0.22], [0.90, 0.16], [0.935, 0.13],
+  [0.955, 0.19], [0.945, 0.27], [0.96, 0.33], [0.94, 0.40], [0.905, 0.44],
+  [0.875, 0.50], [0.83, 0.52], [0.78, 0.56], [0.73, 0.62], [0.68, 0.66],
+  [0.63, 0.70], [0.585, 0.74], [0.545, 0.78], [0.50, 0.82], [0.45, 0.84],
+  [0.40, 0.86], [0.35, 0.88], [0.30, 0.92], [0.245, 0.94], [0.19, 0.90],
+  [0.14, 0.86], [0.10, 0.80], [0.07, 0.72], [0.045, 0.60], [0.03, 0.44],
+];
+
+export function stateMapScene(g: SceneCtx): void {
+  const { ctx, W, H, t, s } = g;
+  bg(g);
+  const states = (s.states as Array<{ code: string; label: string; tone?: string }>) ?? [];
+  const caption = String(s.caption ?? '');
+
+  title(g, 'State law does not follow federal law', W * 0.085, H * 0.155, 1300);
+
+  // the regime caption chip — the factual frame (12 states + DC)
+  {
+    const a = clamp01((t - 300) / 400);
+    if (a > 0) {
+      ctx.save();
+      ctx.globalAlpha = a;
+      chip(ctx, caption.toUpperCase(), W * 0.085, H * 0.205, { size: 28, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45) });
+      ctx.restore();
+    }
+  }
+
+  // THE REGIME BOARD — four tall state plates, each a different rule.
+  // The federal number is not the only number; the states write their own.
+  const pw = W * 0.185, gap = W * 0.023;
+  const x0 = W * 0.085;
+  const py = H * 0.30, ph = H * 0.42;
+  states.slice(0, 4).forEach((st, i) => {
+    const delay = 500 + i * 280;
+    const sup = slideUp(t - delay, 620, 38);
+    if (sup.a <= 0) return;
+    const x = x0 + i * (pw + gap);
+    const code = st.label.slice(0, 2);
+    const rest = st.label.slice(5).trim();
+    ctx.save();
+    ctx.globalAlpha = sup.a;
+    ctx.translate(0, sup.dy);
+    card(ctx, x, py, pw, ph, { r: 22 });
+    // the state seal — code in a ring
+    ctx.beginPath();
+    ctx.arc(x + pw / 2, py + 108, 52, 0, Math.PI * 2);
+    ctx.fillStyle = rgba(PALETTE.down, 0.16);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.down, 0.75);
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    setFont(ctx, 44, 800, FONT_DISPLAY);
+    ctx.fillStyle = PALETTE.inkDeep;
+    ctx.textAlign = 'center';
+    ctx.fillText(code, x + pw / 2, py + 124);
+    // the rule — wrapped in the plate
+    setFont(ctx, 32, 600, FONT_UI);
+    ctx.fillStyle = PALETTE.ink;
+    const ls = wrapText(ctx, rest, pw - 56, 32, 600);
+    ls.slice(0, 4).forEach((ln, li) => ctx.fillText(ln, x + pw / 2, py + 224 + li * 42));
+    registerText(`regime:${i}`, x, py, pw, ph);
+    ctx.restore();
+    if (t - delay < 600 && t - delay > 0) {
+      impactRing(ctx, x + pw / 2, py + 108, t, delay, 110, 1, PALETTE.down);
+    }
+  });
+
+  // the footnote — the Manhattan ≠ Miami line rides the VO; the board carries
+  // the federal anchor for contrast
+  {
+    const a = clamp01((t - 1700) / 450);
+    if (a > 0) {
+      ctx.save();
+      ctx.globalAlpha = a;
+      setFont(ctx, 34, 600, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      ctx.textAlign = 'center';
+      ctx.fillText('federal exemption 2026: $15M per person — the states above start at $1M', W * 0.475, H * 0.80);
+      ctx.restore();
+    }
+  }
+
+  if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
+}
+
+const TRIO = [
+  {
+    code: 'SLAT', name: 'Spousal Lifetime Access Trust',
+    what: 'One spouse gifts into an irrevocable trust; the beneficiary spouse keeps indirect access. The workhorse of married UHNW planning.',
+    prices: ['no step-up on gifted assets', 'divorce or death can sever access', 'mirror SLATs \u2192 Estate of Grace risk'],
+  },
+  {
+    code: 'GRAT', name: 'Grantor Retained Annuity Trust',
+    what: 'Transfer an asset, take back annuity payments; growth above the \u00a77520 hurdle passes gift-tax-free. A bet on outperformance.',
+    prices: ['miss the hurdle \u2192 a zero', 'death in term \u2192 snaps back into the estate', 'the remainder carries no step-up'],
+  },
+  {
+    code: 'DAPT', name: 'Domestic Asset Protection Trust',
+    what: 'An irrevocable trust (AK \u00b7 NV \u00b7 SD \u00b7 WY) where you stay a discretionary beneficiary \u2014 shielded from future creditors, proactively.',
+    prices: ['only as strong as the court that respects it', 'In re Huber: Washington law voided an Alaska trust', 'post-claim transfers \u2192 fraudulent conveyance'],
+  },
+];
+
+export function trioColumnsScene(g: SceneCtx): void {
+  const { ctx, W, H, t, s } = g;
+  bg(g, { furniture: false });
+  const col = typeof s.col === 'number' ? (s.col as number) : -1;
+  const isPrice = s.price === true;
+  const isSummary = s.summary === true;
+  const chipProp = s.chip as { big: string; label: string } | undefined;
+
+  const cw = W * 0.27, gap = W * 0.025;
+  const x0 = W * 0.055;
+  const topY = H * 0.20;
+  const chh = H * 0.58;
+
+  TRIO.forEach((tr, i) => {
+    const x = x0 + i * (cw + gap);
+    const built = col < 0 ? isSummary || i <= 2 : i <= col;
+    if (!built) return;
+    const active = i === col || isSummary;
+    const delay = 260 + i * 260;
+    const sup = slideUp(t - delay + (col < 0 ? 600 : 0), 640, 36);
+    if (sup.a <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = sup.a;
+    ctx.translate(0, sup.dy);
+    // the slab — the active column lifts and brightens
+    const lift = active && !isSummary ? -14 : 0;
+    card(ctx, x, topY + lift, cw, chh, {
+      r: 24,
+      glow: active ? rgba(PALETTE.gold, 0.14) : undefined,
+    });
+    // the header band
+    ctx.fillStyle = active ? mixHex(PALETTE.goldWash, PALETTE.goldDeep, 0.24) : 'rgba(46,58,84,0.5)';
+    roundRect(ctx, x, topY + lift, cw, 96, 24);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.gold, active ? 0.6 : 0.25);
+    ctx.lineWidth = 2;
+    roundRect(ctx, x, topY + lift, cw, 96, 24);
+    ctx.stroke();
+    setFont(ctx, 52, 800, FONT_DISPLAY);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = active ? PALETTE.goldDisplay : PALETTE.inkSoft;
+    ctx.fillText(tr.code, x + cw / 2, topY + lift + 66);
+    // the name
+    setFont(ctx, 26, 600, FONT_UI);
+    ctx.fillStyle = PALETTE.inkFaint;
+    const nls = wrapText(ctx, tr.name, cw - 48, 26, 600);
+    nls.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, x + cw / 2, topY + lift + 132 + li * 32));
+    // WHAT block
+    const whatA = clamp01((t - delay - 300) / 420);
+    if (whatA > 0 && (active || isSummary)) {
+      ctx.save();
+      ctx.globalAlpha = whatA;
+      ctx.textAlign = 'left';
+      setFont(ctx, 24, 700, FONT_UI);
+      ctx.fillStyle = PALETTE.goldInk;
+      ctx.fillText('WHAT IT DOES', x + 30, topY + lift + 208);
+      setFont(ctx, 27, 400, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      const ws = wrapText(ctx, tr.what, cw - 60, 27, 400);
+      ws.slice(0, 5).forEach((ln, li) => ctx.fillText(ln, x + 30, topY + lift + 244 + li * 36));
+      ctx.restore();
+    }
+    // PRICE block (price mode or summary)
+    if (isPrice || isSummary) {
+      const prA = clamp01((t - delay - 600) / 420);
+      if (prA > 0 && active) {
+        ctx.save();
+        ctx.globalAlpha = prA;
+        ctx.textAlign = 'left';
+        setFont(ctx, 24, 700, FONT_UI);
+        ctx.fillStyle = PALETTE.downVivid;
+        ctx.fillText('WHAT IT COSTS', x + 30, topY + lift + 420);
+        tr.prices.forEach((pr, pi) => {
+          const pa = clamp01((t - delay - 700 - pi * 380) / 380);
+          if (pa <= 0) return;
+          ctx.save();
+          ctx.globalAlpha = pa;
+          // the price row — crimson tick + text
+          ctx.strokeStyle = PALETTE.down;
+          ctx.lineWidth = 3;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(x + 34, topY + lift + 462 + pi * 62 - 8);
+          ctx.lineTo(x + 46, topY + lift + 462 + pi * 62 + 4);
+          ctx.stroke();
+          setFont(ctx, 25, 500, FONT_UI);
+          ctx.fillStyle = PALETTE.inkSoft;
+          const pls = wrapText(ctx, pr, cw - 100, 25, 500);
+          pls.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, x + 62, topY + lift + 462 + pi * 62 + li * 30));
+          ctx.restore();
+        });
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+    // the active column's landing event
+    if (active && t - delay < 700 && t - delay > 0) {
+      impactRing(ctx, x + cw / 2, topY + 48, t, delay, 150, 1, PALETTE.gold);
+    }
+  });
+
+  // the §7520 chip (the GRAT hurdle)
+  if (chipProp && col === 1) {
+    const a = clamp01((t - 900) / 420);
+    if (a > 0) {
+      ctx.save();
+      ctx.globalAlpha = a;
+      chip(ctx, `${chipProp.big} — ${chipProp.label}`, x0 + cw * 2 + gap + 10, topY - 52, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.5) });
+      ctx.restore();
+    }
+  }
+  // the summary kicker
+  if (isSummary) {
+    const a = clamp01((t - 700) / 450);
+    if (a > 0) {
+      ctx.save();
+      ctx.globalAlpha = a;
+      setFont(ctx, 40, 700, FONT_DISPLAY);
+      ctx.fillStyle = PALETTE.inkDeep;
+      ctx.textAlign = 'center';
+      ctx.fillText('Every structure buys protection with a trade-off.', W / 2, H * 0.865);
+      ctx.restore();
+      declareOnScreenHeadline('every structure buys protection with a trade-off');
+    }
+  }
+}
+
+// chart re-exports for the sibling scene files
+export { sceneTitle, wrapText, statCard as statCardChart, barRow as barRowChart, pieChart as pieChartChart };
+void Stickman; void walkIn; void POSES; void blendPose; void easeInOutSine; void springTo; void depthShift; void microShake; void CAPTION_ZONE_TOP; void popIn; void camState;

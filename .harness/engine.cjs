@@ -1,0 +1,9654 @@
+"use strict";
+var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
+var __copyProps = (to, from, except, desc) => {
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (let key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key) && key !== except)
+        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+  }
+  return to;
+};
+var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+// tools/harness-entry.ts
+var harness_entry_exports = {};
+__export(harness_entry_exports, {
+  SCRIPT: () => SCRIPT,
+  beatAt: () => beatAt,
+  buildTimeline: () => buildTimeline,
+  chapterAt: () => chapterAt,
+  drawFrame: () => drawFrame,
+  drawIdleFrame: () => drawIdleFrame,
+  gapAfter: () => gapAfter,
+  renderMix: () => renderMix,
+  splitSentences: () => splitSentences,
+  youtubeChapters: () => youtubeChapters
+});
+module.exports = __toCommonJS(harness_entry_exports);
+
+// src/lib/engine/easing.ts
+var clamp = (v, min, max) => v < min ? min : v > max ? max : v;
+var lerp = (a, b, t) => a + (b - a) * t;
+var clamp01 = (v) => clamp(v, 0, 1);
+function seededRandom(seed) {
+  let s = seed * 2654435761 >>> 0 || 42;
+  return () => {
+    s = Math.imul(s, 1664525) + 1013904223 >>> 0;
+    return s / 4294967296;
+  };
+}
+var easeInQuad = (t) => t * t;
+var easeOutQuad = (t) => t * (2 - t);
+var easeOutCubic = (t) => {
+  const f = 1 - t;
+  return 1 - f * f * f;
+};
+var easeInOutCubic = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+var easeOutBack = (t) => {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  const f = 1 - t;
+  return 1 + c3 * f * f * f + c1 * f * f;
+};
+var easeInOutSine = (t) => -(Math.cos(Math.PI * t) - 1) / 2;
+function window4(t, a, b, c, d) {
+  if (t < a || t > d) return 0;
+  if (t >= b && t <= c) return 1;
+  if (t < b) return easeInOutSine(clamp01((t - a) / Math.max(1, b - a)));
+  return 1 - easeInOutSine(clamp01((t - c) / Math.max(1, d - c)));
+}
+function springTo(from, to, tMs, stiffness = 170, damping = 21) {
+  const w0 = Math.sqrt(stiffness);
+  const zeta = damping / (2 * w0);
+  const t = tMs / 1e3;
+  if (zeta < 1) {
+    const wd = w0 * Math.sqrt(1 - zeta * zeta);
+    const decay2 = Math.exp(-zeta * w0 * t);
+    return to + (from - to) * decay2 * (Math.cos(wd * t) + zeta * w0 / wd * Math.sin(wd * t));
+  }
+  const decay = Math.exp(-w0 * t);
+  return to + (from - to) * (1 + w0 * t) * decay;
+}
+function stagger(t, i, per = 90, dur = 520, start = 0, fn = easeOutCubic) {
+  return fn(clamp01((t - (start + i * per)) / dur));
+}
+function hash01(n) {
+  let x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  x -= Math.floor(x);
+  return x;
+}
+function hashStr(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) / 4294967296;
+}
+function drift(t, seed = 0) {
+  return Math.sin(t * 0.9 + seed * 12.9) * 0.5 + Math.sin(t * 0.31 + seed * 7.1 + 1.7) * 0.3 + Math.sin(t * 1.7 + seed * 3.3 + 4.2) * 0.2;
+}
+function fmtCountUp(target, p, opts = {}) {
+  if (typeof target === "string") return target;
+  const { decimals = 0, prefix = "", suffix = "" } = opts;
+  const eased = easeOutCubic(clamp01(p));
+  const v = target * eased;
+  const formatted = v.toFixed(decimals);
+  return `${prefix}${formatted}${suffix}`;
+}
+var ABBREV = [
+  "U.S.",
+  "Mr.",
+  "Ms.",
+  "Dr.",
+  "St.",
+  "vs.",
+  "e.g.",
+  "i.e.",
+  "a.m.",
+  "p.m.",
+  "No.",
+  "Co.",
+  "Inc.",
+  "Ltd.",
+  "J.P."
+];
+function splitSentences(text) {
+  let guarded = text;
+  for (let i = 0; i < ABBREV.length; i++) {
+    guarded = guarded.split(ABBREV[i]).join(`\u27E6A${i}\u27E7`);
+  }
+  const parts = guarded.split(/(?<=[.!?])\s+(?=[“"A-Z0-9])/).map((s) => s.trim()).filter(Boolean);
+  const restored = parts.map((p) => {
+    let r = p;
+    for (let i = 0; i < ABBREV.length; i++) {
+      r = r.split(`\u27E6A${i}\u27E7`).join(ABBREV[i]);
+    }
+    return r;
+  });
+  const out = [];
+  for (const s of restored) {
+    if (out.length > 0 && s.split(/\s+/).length < 3 && out[out.length - 1].length < 90) {
+      out[out.length - 1] += " " + s;
+    } else {
+      out.push(s);
+    }
+  }
+  return out.length ? out : [text];
+}
+function settleSquash(dt) {
+  const p = dt >= 0 && dt < 226 ? landPulse(dt) : 0;
+  return { sy: 1 - 0.06 * p, sx: 1 + 0.05 * p };
+}
+function landPulse(dt, riseMs = 66, decayMs = 160) {
+  if (dt < 0 || dt > riseMs + decayMs) return 0;
+  if (dt <= riseMs) return 1 - easeOutCubic(dt / riseMs) * 0.25;
+  return (1 - easeInOutSine((dt - riseMs) / decayMs)) * 0.75;
+}
+
+// src/lib/engine/collision.ts
+var CARD_TEXT_PAD_BOTTOM = 14;
+var collisionGuard = {
+  enabled: false,
+  frame: "",
+  content: [],
+  texts: [],
+  pill: null,
+  fixed: [],
+  overlay: false,
+  violations: [],
+  camera: null,
+  contactIds: /* @__PURE__ */ new Set()
+};
+function resetGuard(frame) {
+  if (!collisionGuard.enabled) return;
+  collisionGuard.frame = frame;
+  collisionGuard.content = [];
+  collisionGuard.texts = [];
+  collisionGuard.pill = null;
+  collisionGuard.fixed = [];
+  collisionGuard.overlay = false;
+  collisionGuard.violations = [];
+  collisionGuard.camera = null;
+  collisionGuard.contactIds = /* @__PURE__ */ new Set();
+}
+function setGuardCamera(dx, dy, scale) {
+  if (!collisionGuard.enabled) return;
+  collisionGuard.camera = { dx, dy, scale };
+}
+function setGuardOverlay(on) {
+  if (!collisionGuard.enabled) return;
+  collisionGuard.overlay = on;
+}
+function registerRect(id, x, y, w, h, cls = "content", opts = {}) {
+  const g = collisionGuard;
+  if (!g.enabled || w <= 0 || h <= 0) return;
+  if (x > 1920 || y > 1080 || x + w < 0 || y + h < 0) return;
+  g.content.push({ id, x, y, w, h, cls, noEdge: opts.edge === false });
+}
+function registerText(id, x, y, w, h, screen = false) {
+  const g = collisionGuard;
+  if (!g.enabled || w <= 0 || h <= 0) return;
+  if (x > 1920 || y > 1080 || x + w < 0 || y + h < 0) return;
+  const entry = { id, x, y, w, h, screen };
+  if (!screen) g.content.push({ id, x, y, w, h });
+  g.texts.push(entry);
+}
+function registerPill(x, y, w, h) {
+  const g = collisionGuard;
+  if (!g.enabled || w <= 0 || h <= 0) return;
+  g.pill = { x, y, w, h };
+}
+function registerFixed(id, x, y, w, h) {
+  const g = collisionGuard;
+  if (!g.enabled || w <= 0 || h <= 0) return;
+  g.fixed.push({ id, x, y, w, h });
+}
+var CAMERA_ENVELOPE = 20;
+var MIN_DEPTH = 10;
+var EDGE_PAD = 10;
+function registeredAreaFraction(W, H) {
+  let sum = 0;
+  for (const r of collisionGuard.content) {
+    const x0 = Math.max(0, r.x);
+    const y0 = Math.max(0, r.y);
+    const x1 = Math.min(W, r.x + r.w);
+    const y1 = Math.min(H, r.y + r.h);
+    if (x1 > x0 && y1 > y0) sum += (x1 - x0) * (y1 - y0);
+  }
+  return Math.min(1, sum / (W * H));
+}
+function collectViolations() {
+  const g = collisionGuard;
+  if (!g.enabled) return [];
+  const obstacles = [];
+  if (g.pill && !g.overlay) obstacles.push(g.pill);
+  for (const f of g.fixed) obstacles.push({ ...f, kind: "fixed" });
+  const cam = g.camera;
+  const out = [];
+  if (obstacles.length || cam) {
+    for (const r0 of g.content) {
+      let r = r0;
+      if (cam) {
+        const x2 = (r0.x - 960) * cam.scale + 960 + cam.dx;
+        const y2 = (r0.y - 540) * cam.scale + 540 + cam.dy;
+        r = { id: r0.id, x: x2, y: y2, w: r0.w * cam.scale, h: r0.h * cam.scale };
+      }
+      for (const ob of obstacles) {
+        if (ob.id === r0.id) continue;
+        if (g.contactIds.has(r0.id) || g.contactIds.has(ob.id)) continue;
+        const camSafe = cam ?? { dx: 0, dy: 0, scale: 1 };
+        const transitioning = Math.abs(camSafe.dy) > 30 || camSafe.scale > 1.08;
+        const isFigure = r0.cls === "host" || r0.id.startsWith("stickman@");
+        if (transitioning && isFigure && (ob.kind === "pill" || ob.kind === void 0)) continue;
+        if (isFigure && (ob.id === "roomrail" || ob.id === "watermark")) continue;
+        if (ob.id === "roomrail" && r0.cls === "contact") continue;
+        const eps = cam ? ob.kind === "pill" ? 4 : 0 : CAMERA_ENVELOPE;
+        const p = {
+          x: ob.x - eps,
+          y: ob.y - eps,
+          w: ob.w + eps * 2,
+          h: ob.h + eps * 2
+        };
+        const ox = Math.min(r.x + r.w, p.x + p.w) - Math.max(r.x, p.x);
+        const oy = Math.min(r.y + r.h, p.y + p.h) - Math.max(r.y, p.y);
+        if (ox > 0 && oy > 0 && Math.min(ox, oy) >= MIN_DEPTH) {
+          if (ox * oy >= 400) {
+            out.push({
+              frame: g.frame,
+              id: r.id,
+              rect: { x: r.x, y: r.y, w: r.w, h: r.h },
+              pill: p,
+              depth: Math.round(Math.min(ox, oy)),
+              kind: ob.kind
+            });
+          }
+        }
+      }
+      if (cam && !r0.noEdge && !(r0.id.startsWith("stickman@") && (r0.x < 0 || r0.x + r0.w > 1920))) {
+        const overL = EDGE_PAD - r.x;
+        const overR = r.x + r.w - (1920 - EDGE_PAD);
+        const diving = Math.abs(cam.dy) > 120 || cam.scale > 1.08;
+        const overT = r0.cls === "host" && !diving ? EDGE_PAD - r.y : 0;
+        const depth = Math.max(overL, overR, overT);
+        if (depth >= MIN_DEPTH) {
+          out.push({
+            frame: g.frame,
+            id: r.id,
+            rect: { x: r.x, y: r.y, w: r.w, h: r.h },
+            pill: { x: overL >= Math.max(overR, overT) ? 0 : 1920, y: overT > Math.max(overL, overR) ? 0 : r.y, w: 0, h: 0 },
+            depth: Math.round(depth),
+            kind: "edge"
+          });
+        }
+      }
+    }
+  }
+  if (g.pill && !g.overlay) {
+    const CLEAR = 40;
+    const zone = { x: g.pill.x, y: g.pill.y - CLEAR, w: g.pill.w, h: CLEAR };
+    const cam2 = g.camera;
+    for (const r0 of g.content) {
+      if (r0.cls === "host" || r0.id.startsWith("stickman@")) continue;
+      if (g.contactIds.has(r0.id)) continue;
+      if (r0.h > 200) continue;
+      let r = r0;
+      if (cam2) {
+        const x2 = (r0.x - 960) * cam2.scale + 960 + cam2.dx;
+        const y2 = (r0.y - 540) * cam2.scale + 540 + cam2.dy;
+        r = { ...r0, x: x2, y: y2, w: r0.w * cam2.scale, h: r0.h * cam2.scale };
+      }
+      const ox = Math.min(r.x + r.w, zone.x + zone.w) - Math.max(r.x, zone.x);
+      const oy = Math.min(r.y + r.h, zone.y + zone.h) - Math.max(r.y, zone.y);
+      if (ox > 20 && oy > 0) {
+        out.push({
+          frame: g.frame,
+          id: r.id,
+          rect: { x: r.x, y: r.y, w: r.w, h: r.h },
+          pill: { x: zone.x, y: zone.y, w: zone.w, h: zone.h },
+          depth: Math.round(oy),
+          kind: "captionClearance"
+        });
+      }
+    }
+  }
+  g.violations = out;
+  const hosts = g.content.filter((r) => r.cls === "host");
+  for (const hst of hosts) {
+    for (const c of g.content) {
+      if (c.cls === "host") continue;
+      if (c.cls === "contact" || g.contactIds.has(c.id)) continue;
+      if (c.id.startsWith("stickman@") && (c.id === `stickman@${hst.id.split("@")[1]}` || hst.x - 1 <= c.x && c.x + c.w <= hst.x + hst.w + 1 && hst.y - 1 <= c.y && c.y + c.h <= hst.y + hst.h + 1)) continue;
+      const ox = Math.min(hst.x + hst.w, c.x + c.w) - Math.max(hst.x, c.x);
+      const oy = Math.min(hst.y + hst.h, c.y + c.h) - Math.max(hst.y, c.y);
+      if (ox >= 12 && oy >= 12 && ox * oy >= 900) {
+        out.push({
+          frame: g.frame,
+          id: `${hst.id}\u21C4${c.id}`,
+          rect: { x: hst.x, y: hst.y, w: hst.w, h: hst.h },
+          pill: { x: c.x, y: c.y, w: c.w, h: c.h },
+          depth: Math.round(Math.min(ox, oy)),
+          kind: "host"
+        });
+      }
+    }
+  }
+  for (const t of g.texts) {
+    if (t.screen) continue;
+    for (const c of g.content) {
+      if (!c.id.startsWith("card@")) continue;
+      if (t.x < c.x - 2 || t.x + t.w > c.x + c.w + 2) continue;
+      const pad = c.y + c.h - (t.y + t.h);
+      if (pad < CARD_TEXT_PAD_BOTTOM - 1) {
+        out.push({
+          frame: g.frame,
+          id: t.id,
+          rect: { x: t.x, y: t.y, w: t.w, h: t.h },
+          pill: { x: c.x, y: c.y, w: c.w, h: c.h },
+          depth: Math.round(CARD_TEXT_PAD_BOTTOM - pad),
+          kind: "cardPad"
+        });
+      }
+    }
+  }
+  const texts = g.texts;
+  const toScreen = (r0) => cam && !r0.screen ? {
+    x: (r0.x - 960) * cam.scale + 960 + cam.dx,
+    y: (r0.y - 540) * cam.scale + 540 + cam.dy,
+    w: r0.w * cam.scale,
+    h: r0.h * cam.scale
+  } : { x: r0.x, y: r0.y, w: r0.w, h: r0.h };
+  for (let i = 0; i < texts.length; i++) {
+    for (let j = i + 1; j < texts.length; j++) {
+      const a = texts[i];
+      const b = texts[j];
+      if (a.id.split(":")[0] === b.id.split(":")[0]) continue;
+      const ra = toScreen(a);
+      const rb = toScreen(b);
+      const ox = Math.min(ra.x + ra.w, rb.x + rb.w) - Math.max(ra.x, rb.x);
+      const oy = Math.min(ra.y + ra.h, rb.y + rb.h) - Math.max(ra.y, rb.y);
+      if (ox > 0 && oy > 0 && Math.min(ox, oy) >= MIN_DEPTH && ox * oy >= 400) {
+        out.push({
+          frame: g.frame,
+          id: a.id,
+          rect: { x: ra.x, y: ra.y, w: ra.w, h: ra.h },
+          pill: { x: rb.x, y: rb.y, w: rb.w, h: rb.h },
+          depth: Math.round(Math.min(ox, oy)),
+          kind: "text"
+        });
+      }
+    }
+  }
+  const handRects = g.content.filter((r0) => r0.cls === "contact");
+  for (const hnd of handRects) {
+    for (const t of texts) {
+      if (g.contactIds.has(t.id)) continue;
+      const ts2 = toScreen(t);
+      const oxH = Math.min(hnd.x + hnd.w, ts2.x + ts2.w) - Math.max(hnd.x, ts2.x);
+      const oyH = Math.min(hnd.y + hnd.h, ts2.y + ts2.h) - Math.max(hnd.y, ts2.y);
+      if (oxH > 0 && oyH > 0 && Math.min(oxH, oyH) >= 8 && oxH * oyH >= 300) {
+        out.push({
+          frame: g.frame,
+          id: `${hnd.id}\u21C4${t.id}`,
+          rect: { x: hnd.x, y: hnd.y, w: hnd.w, h: hnd.h },
+          pill: { x: ts2.x, y: ts2.y, w: ts2.w, h: ts2.h },
+          depth: Math.round(Math.min(oxH, oyH)),
+          kind: "hand"
+        });
+      }
+    }
+  }
+  return out;
+}
+
+// src/lib/engine/composition.ts
+var AREA_FLOORS = {
+  /** figure bbox ≥ this % of frame area on host beats */
+  hostFigurePct: 10,
+  /** hero object bbox ≥ this % of frame area on data/statement beats */
+  dataHeroPct: 18
+};
+var HOST_FAMILY_TYPES = /* @__PURE__ */ new Set([
+  "host",
+  "endScreen",
+  "commentPrompt",
+  "takeaways"
+]);
+var STATEMENT_FAMILY_TYPES = /* @__PURE__ */ new Set([
+  "bigText",
+  "stampCard",
+  "quoteCard",
+  "twinNumbers",
+  "scorecard"
+]);
+function familyOf(sceneType) {
+  if (HOST_FAMILY_TYPES.has(sceneType)) return "host";
+  if (STATEMENT_FAMILY_TYPES.has(sceneType)) return "statement";
+  return "data";
+}
+var FAMILY_TEMPLATE = {
+  host: {
+    darkMass: "figure ink (the INK register \u2014 the presenter is the dark mass)",
+    brightMass: "one gold hero accent (scarf / K / gold prop) \u2014 never gold confetti",
+    figureFloorPct: AREA_FLOORS.hostFigurePct,
+    heroFloorPct: 0
+  },
+  data: {
+    darkMass: "chart ink + the hero numeral",
+    brightMass: "the hero data surface (cream panel, gold highlight)",
+    figureFloorPct: 0,
+    heroFloorPct: AREA_FLOORS.dataHeroPct
+  },
+  statement: {
+    darkMass: "the display headline (inkDeep serif)",
+    brightMass: "the gold kicker line",
+    figureFloorPct: 0,
+    heroFloorPct: AREA_FLOORS.dataHeroPct
+  }
+};
+var FRAME_CTX = {
+  W: 1920,
+  H: 1080,
+  sceneKey: "?",
+  sceneType: "?",
+  family: "data",
+  t: 0
+};
+function setFrameContext(ctx) {
+  FRAME_CTX = ctx;
+}
+function frameContext() {
+  return FRAME_CTX;
+}
+var AREA_REG = [];
+function resetOccupancy() {
+  AREA_REG.length = 0;
+}
+function figureAreaPct(wPx, hPx, frameW, frameH) {
+  if (frameW <= 0 || frameH <= 0 || wPx <= 0 || hPx <= 0) return 0;
+  return wPx * hPx / (frameW * frameH) * 100;
+}
+function registerFigureArea(sceneKey, label, x, y, wPx, hPx, frameW, frameH, group) {
+  AREA_REG.push({
+    sceneKey,
+    label,
+    kind: "figure",
+    family: FRAME_CTX.family,
+    x: Math.round(x),
+    y: Math.round(y),
+    wPx: Math.round(wPx),
+    hPx: Math.round(hPx),
+    pctArea: Math.round(figureAreaPct(wPx, hPx, frameW, frameH) * 10) / 10,
+    group
+  });
+}
+
+// src/lib/engine/stage.ts
+var STAGE_TABLE = {
+  host: { horizonY: 0.7, panels: 4, panelAlpha: 0.11, floorAlpha: 0.085, floorLines: 4 },
+  data: { horizonY: 0.72, panels: 3, panelAlpha: 0.085, floorAlpha: 0.06, floorLines: 3 },
+  statement: { horizonY: 0.74, panels: 2, panelAlpha: 0.06, floorAlpha: 0.07, floorLines: 2 }
+};
+var STAGE_SCENE_OVERRIDES = {
+  balanceScale: { floorLines: 2, floorAlpha: 0.04 },
+  stackDiagram: { floorLines: 0, floorAlpha: 0.03 },
+  trioColumns: { floorLines: 0, floorAlpha: 0.03 },
+  scorecard: { floorLines: 0, floorAlpha: 0.03 },
+  stateMap: { floorLines: 0, floorAlpha: 0.03 }
+};
+function drawStageWorld(ctx, W, H, t) {
+  const family = frameContext().family;
+  const sceneType = frameContext().sceneType;
+  const ov = STAGE_SCENE_OVERRIDES[sceneType] ?? {};
+  const base2 = STAGE_TABLE[family];
+  const st = {
+    horizonY: ov.horizonY ?? base2.horizonY,
+    panels: base2.panels,
+    panelAlpha: base2.panelAlpha,
+    floorAlpha: ov.floorAlpha ?? base2.floorAlpha,
+    floorLines: ov.floorLines ?? base2.floorLines
+  };
+  const horizonY = H * st.horizonY;
+  let g = ctx.createLinearGradient(0, horizonY - H * 0.02, 0, H);
+  g.addColorStop(0, rgba("#3A4763", 0));
+  g.addColorStop(0.28, rgba("#3A4763", st.floorAlpha));
+  g.addColorStop(1, rgba("#2E3A54", st.floorAlpha * 0.9));
+  ctx.fillStyle = g;
+  ctx.fillRect(0, horizonY - H * 0.02, W, H - horizonY + H * 0.02);
+  g = ctx.createLinearGradient(0, horizonY - H * 0.014, 0, horizonY + H * 4e-3);
+  g.addColorStop(0, rgba(PALETTE.gold, 0));
+  g.addColorStop(0.6, rgba(PALETTE.gold, 0.16));
+  g.addColorStop(1, rgba(PALETTE.gold, 0));
+  ctx.fillStyle = g;
+  ctx.fillRect(0, horizonY - H * 0.014, W, H * 0.018);
+  const vpx = W * 0.5;
+  const vpy = horizonY;
+  ctx.strokeStyle = rgba(PALETTE.gold, st.floorAlpha * 0.9);
+  ctx.lineWidth = Math.max(3, W * 22e-4);
+  for (let i = 0; i < st.floorLines; i++) {
+    const spread = 0.28 + hash01(i * 7.3 + 11) * 0.9;
+    const footX = W * (0.06 + spread * 0.88);
+    ctx.beginPath();
+    ctx.moveTo(vpx + (footX - vpx) * 0.18, vpy + H * 8e-3);
+    ctx.lineTo(footX, H);
+    ctx.stroke();
+  }
+  const bandTop = H * 0.1;
+  const bandBottom = horizonY - H * 0.03;
+  for (let i = 0; i < st.panels; i++) {
+    const u = hash01(i * 13.7 + 3);
+    const wBand = W * (0.05 + hash01(i * 5.1 + 29) * 0.035);
+    const x = W * (0.1 + u * 0.8) - wBand / 2;
+    const a = st.panelAlpha * (0.75 + hash01(i * 3.3) * 0.5);
+    const breathe = Math.sin(t / 7e3 + i * 2.1) * 0.01;
+    g = ctx.createLinearGradient(0, bandTop, 0, bandBottom);
+    g.addColorStop(0, rgba("#2E3A54", 0));
+    g.addColorStop(0.35, rgba("#2E3A54", Math.max(0, a + breathe)));
+    g.addColorStop(0.85, rgba("#26314A", a * 0.5));
+    g.addColorStop(1, rgba("#26314A", 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(x, bandTop, wBand, bandBottom - bandTop);
+    ctx.strokeStyle = rgba(PALETTE.gold, a * 0.5);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + 1, bandTop + (bandBottom - bandTop) * 0.12);
+    ctx.lineTo(x + 1, bandBottom - (bandBottom - bandTop) * 0.1);
+    ctx.stroke();
+  }
+  g = ctx.createLinearGradient(0, H - H * 0.075, 0, H);
+  g.addColorStop(0, rgba(PALETTE.shadow, 0));
+  g.addColorStop(1, rgba(PALETTE.shadow, 0.42));
+  ctx.fillStyle = g;
+  ctx.fillRect(0, H - H * 0.075, W, H * 0.075);
+  ctx.strokeStyle = rgba(PALETTE.gold, 0.1);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, H - H * 0.072);
+  ctx.lineTo(W, H - H * 0.072);
+  ctx.stroke();
+}
+
+// src/lib/engine/theme.ts
+var PALETTE = {
+  // The field — deep ink-navy, deliberately NOT black: a two-stop gradient
+  // with marble grain, warm pools and a lit floor keeps the world alive.
+  bgTop: "#0E1420",
+  bgBottom: "#1C2536",
+  bgSoft: "#243044",
+  // Drawing ink — warm ivory.
+  ink: "#EFE8D8",
+  inkSoft: "#C3C9D4",
+  inkFaint: "#8B95A8",
+  card: "#1A2334",
+  cardBorder: "#3D495E",
+  shadow: "#070B12",
+  grid: "#39445A",
+  track: "#2B3549",
+  sage: "#5E7266",
+  goldNumeral: "#B3944E",
+  gold: "#C9A25E",
+  goldDeep: "#96763B",
+  // light champagne for small text on the dark field
+  goldInk: "#DCBB78",
+  goldWash: "#2C3145",
+  goldDisplay: "#E4C47E",
+  up: "#4E9C7F",
+  upSoft: "#1F3A31",
+  down: "#C4594F",
+  downSoft: "#3B2527",
+  upVivid: "#6FCBA4",
+  downVivid: "#E3766B",
+  inkDeep: "#F8F4E9",
+  muted: "#46536B",
+  chipBg: "#222C3F",
+  white: "#F6F3EA"
+};
+var TYPE_FLOOR = 40;
+var LABEL_FLOOR = 34;
+function typeFloorWarn(site, size) {
+  if (process.env.NODE_ENV !== "production" && typeof console !== "undefined") {
+    console.warn(`[theme] TYPE_FLOOR clamp at ${site}: text wanted <${size}px>`);
+  }
+}
+var FONT_DISPLAY = '"Playfair Display", "Fraunces", Georgia, "Times New Roman", serif';
+var FONT_UI = '"Inter", "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+var TONE = (tone) => {
+  switch (tone) {
+    case "up":
+      return { main: PALETTE.up, soft: PALETTE.upSoft, vivid: PALETTE.upVivid };
+    case "down":
+      return { main: PALETTE.down, soft: PALETTE.downSoft, vivid: PALETTE.downVivid };
+    case "gold":
+      return { main: PALETTE.goldDisplay, soft: PALETTE.goldWash, vivid: PALETTE.goldDisplay };
+    case "muted":
+      return { main: PALETTE.sage, soft: rgba(PALETTE.sage, 0.16) };
+    default:
+      return { main: PALETTE.ink, soft: PALETTE.bgSoft };
+  }
+};
+function rgba(hex, a) {
+  const h = hex.replace("#", "");
+  const r = parseInt(h.slice(0, 2), 16);
+  const g = parseInt(h.slice(2, 4), 16);
+  const b = parseInt(h.slice(4, 6), 16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+function hexLerp(a, b, t) {
+  const pa = a.replace("#", "");
+  const pb = b.replace("#", "");
+  const ch = (i) => Math.round(
+    lerpH(parseInt(pa.slice(i, i + 2), 16), parseInt(pb.slice(i, i + 2), 16), t)
+  );
+  return `#${ch(0).toString(16).padStart(2, "0")}${ch(2).toString(16).padStart(2, "0")}${ch(4).toString(16).padStart(2, "0")}`;
+}
+var lerpH = (a, b, t) => a + (b - a) * t;
+function roundRect(ctx, x, y, w, h, r) {
+  if (w < 10 || h < 10) {
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.closePath();
+    return;
+  }
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+function card(ctx, x, y, w, h, opts = {}) {
+  const { r = 26, alpha = 1, border = true, glow } = opts;
+  registerRect(`card@${Math.round(x)},${Math.round(y)}`, x, y, w, h);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  if (opts.settle) {
+    const sq = settleSquash(opts.settle.t - opts.settle.landT);
+    if (sq.sy !== 1) {
+      ctx.translate(x + w / 2, y + h / 2);
+      ctx.scale(sq.sx, sq.sy);
+      ctx.translate(-(x + w / 2), -(y + h / 2));
+    }
+  }
+  ctx.fillStyle = rgba(PALETTE.shadow, 0.55);
+  roundRect(ctx, x - 4, y + 16, w, h, r + 4);
+  ctx.fill();
+  ctx.fillStyle = rgba(PALETTE.shadow, 0.35);
+  roundRect(ctx, x - 2, y + 9, w, h, r + 2);
+  ctx.fill();
+  if (glow) {
+    ctx.fillStyle = glow;
+    roundRect(ctx, x - 3, y - 3, w + 6, h + 6, r + 3);
+    ctx.fill();
+  }
+  ctx.fillStyle = PALETTE.card;
+  roundRect(ctx, x, y, w, h, r);
+  ctx.fill();
+  const lit = ctx.createLinearGradient(0, y, 0, y + Math.min(64, h));
+  lit.addColorStop(0, rgba("#FFFFFF", 0.07));
+  lit.addColorStop(1, rgba("#FFFFFF", 0));
+  ctx.fillStyle = lit;
+  roundRect(ctx, x, y, w, Math.min(64, h), r);
+  ctx.fill();
+  if (border) {
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = PALETTE.cardBorder;
+    roundRect(ctx, x, y, w, h, r);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+function setFont(ctx, size, weight = 400, family = FONT_UI) {
+  const s = Math.max(size, 22);
+  if (s !== size) typeFloorWarn("setFont", size);
+  ctx.font = `${weight} ${s}px ${family}`;
+}
+function chip(ctx, text, x, y, opts = {}) {
+  const {
+    size = 32,
+    padX = 22,
+    padY = 13,
+    bg: bg4 = PALETTE.chipBg,
+    fg = PALETTE.inkSoft,
+    border = PALETTE.cardBorder,
+    weight = 600,
+    alpha = 1,
+    iconDot
+  } = opts;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  setFont(ctx, size, weight);
+  const tw = ctx.measureText(text).width;
+  const dotW = iconDot ? size * 0.9 + 10 : 0;
+  const w = tw + padX * 2 + dotW;
+  const h = size + padY * 2;
+  registerRect(`chip:${text.slice(0, 14)}`, x, y, w, h);
+  if (opts.settle) {
+    const sq = settleSquash(opts.settle.t - opts.settle.landT);
+    if (sq.sy !== 1) {
+      ctx.translate(x + w / 2, y + h / 2);
+      ctx.scale(sq.sx, sq.sy);
+      ctx.translate(-(x + w / 2), -(y + h / 2));
+    }
+  }
+  ctx.fillStyle = rgba(PALETTE.shadow, 0.4);
+  roundRect(ctx, x - 3, y + 6, w, h, h / 2);
+  ctx.fill();
+  ctx.fillStyle = bg4;
+  roundRect(ctx, x, y, w, h, h / 2);
+  ctx.fill();
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = border;
+  roundRect(ctx, x, y, w, h, h / 2);
+  ctx.stroke();
+  if (iconDot) {
+    ctx.fillStyle = iconDot;
+    ctx.beginPath();
+    ctx.arc(x + padX + size * 0.45, y + h / 2, size * 0.32, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = fg;
+  ctx.fillText(text, x + padX + dotW, y + h / 2 + size * 0.36);
+  ctx.restore();
+  return w;
+}
+function glowBlob(ctx, x, y, r, color, alpha) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, rgba(color, alpha));
+  g.addColorStop(0.6, rgba(color, alpha * 0.35));
+  g.addColorStop(1, rgba(color, 0));
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+function mixHex(a, b, t) {
+  const pa = parseInt(a.slice(1), 16);
+  const pb = parseInt(b.slice(1), 16);
+  const ch = (sa, sb) => Math.round(sa + (sb - sa) * t);
+  const r = ch(pa >> 16 & 255, pb >> 16 & 255);
+  const g = ch(pa >> 8 & 255, pb >> 8 & 255);
+  const bl = ch(pa & 255, pb & 255);
+  return "#" + (1 << 24 | r << 16 | g << 8 | bl).toString(16).slice(1);
+}
+var roomLook = "studio";
+function setRoomLook(look) {
+  roomLook = look;
+}
+function scenePlate(ctx, W, H, tone = "neutral", strength = 0.8, family = null, opts = {}) {
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  const lift = strength * 0.05;
+  ctx.fillStyle = rgba("#3A4258", lift);
+  ctx.fillRect(-96, -96, W + 192, H + 192);
+  const toneMain = tone === "up" ? PALETTE.up : tone === "down" ? PALETTE.down : tone === "gold" ? PALETTE.gold : "#5A6C8C";
+  const veilA = (tone === "neutral" ? 0.1 : 0.13) * (strength / 0.8);
+  glowBlob(ctx, W * 0.84, H * 0.14, W * 0.42, toneMain, veilA);
+  glowBlob(ctx, W * 0.1, H * 0.88, W * 0.34, toneMain, veilA * 0.55);
+  ctx.globalCompositeOperation = "source-over";
+  {
+    const bandTop = H * 0.66;
+    const fg = ctx.createLinearGradient(0, bandTop, 0, H);
+    fg.addColorStop(0, rgba(PALETTE.shadow, 0));
+    fg.addColorStop(0.45, rgba(PALETTE.shadow, 0.2));
+    fg.addColorStop(1, rgba(PALETTE.shadow, 0.34));
+    ctx.fillStyle = fg;
+    ctx.fillRect(0, bandTop, W, H - bandTop);
+  }
+  if (H > W) {
+  } else if (opts.furniture !== false) {
+    const panelTop = H * 0.1;
+    const panelBottom = H * 0.6;
+    const panels = 5;
+    for (let i = 0; i < panels; i++) {
+      const u = hashPanel(i);
+      const pw2 = W * (0.075 + hashPanel(i + 40) * 0.045);
+      const px = W * (0.08 + u * 0.84) - pw2 / 2;
+      ctx.fillStyle = rgba("#2A3550", 0.1);
+      roundRect(ctx, px, panelTop, pw2, panelBottom - panelTop, 8);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.1);
+      ctx.lineWidth = 1.6;
+      roundRect(ctx, px, panelTop, pw2, panelBottom - panelTop, 8);
+      ctx.stroke();
+    }
+    const py = H * 0.72, px0 = W * 0.045, pw = W * 0.068;
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.16);
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(px0, py);
+    ctx.lineTo(px0 + pw, py);
+    ctx.moveTo(px0 + pw * 0.12, py);
+    ctx.lineTo(px0 + pw * 0.12, py + H * 0.05);
+    ctx.moveTo(px0 + pw * 0.88, py);
+    ctx.lineTo(px0 + pw * 0.88, py + H * 0.05);
+    ctx.stroke();
+    glowBlob(ctx, px0 + pw * 0.5, py - H * 0.05, W * 0.05, PALETTE.gold, 0.1);
+  }
+  setRoomFamily(family ?? null);
+  ctx.restore();
+}
+function hashPanel(i) {
+  const s = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+function drawRoomRail(ctx, W, H, family, channelName) {
+  ctx.save();
+  ctx.lineCap = "round";
+  let startX = W * 0.17;
+  if (channelName) {
+    ctx.font = "600 " + TYPE_FLOOR + "px Inter, sans-serif";
+    startX = Math.min(W * 0.62, Math.max(startX, 82 + ctx.measureText(channelName.toUpperCase()).width + 30));
+  }
+  const span0 = W * 0.94 - W * 0.17;
+  const span1 = W - 56 - startX;
+  ctx.translate(startX - W * 0.17, 0);
+  ctx.scale(span1 / span0, 1);
+  const fy = 34;
+  if (family === "evidence") {
+    const marks = [
+      [0.17, "71%", PALETTE.gold],
+      [0.31, "50%", PALETTE.inkSoft],
+      [0.45, "44%", PALETTE.down],
+      [0.59, "31%", PALETTE.down],
+      [0.73, "n=501", PALETTE.inkFaint]
+    ];
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.3);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.17, fy + 16);
+    ctx.lineTo(W * 0.94, fy + 16);
+    ctx.stroke();
+    marks.forEach(([fx, label, col]) => {
+      const tx = W * fx;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(tx, fy - 4, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(tx, fy + 2);
+      ctx.lineTo(tx, fy + 16);
+      ctx.stroke();
+      setFont(ctx, 24, 600, FONT_UI);
+      ctx.textAlign = "center";
+      ctx.fillStyle = rgba(col, 0.85);
+      ctx.fillText(label, tx, fy + 40);
+    });
+  } else if (family === "people") {
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.3);
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.17, fy + 12);
+    ctx.bezierCurveTo(W * 0.35, fy - 6, W * 0.55, fy + 26, W * 0.75, fy + 10);
+    ctx.stroke();
+    for (let i = 0; i < 5; i++) {
+      const tx = W * (0.17 + i * 0.145);
+      ctx.fillStyle = i % 2 === 0 ? rgba(PALETTE.gold, 0.55) : rgba(PALETTE.inkSoft, 0.45);
+      ctx.beginPath();
+      ctx.arc(tx, fy + 12 + (i % 2 === 0 ? -4 : 6), i === 2 ? 8 : 5.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (family === "system") {
+    const layers = [
+      [0.17, "WHY"],
+      [0.36, "HOW"],
+      [0.55, "WHAT"]
+    ];
+    layers.forEach(([fx, label], i) => {
+      const tx = W * fx;
+      ctx.fillStyle = rgba(PALETTE.gold, 0.16 + i * 0.06);
+      roundRect(ctx, tx, fy - 8, 96, 30, 6);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.42);
+      ctx.lineWidth = 1.8;
+      roundRect(ctx, tx, fy - 8, 96, 30, 6);
+      ctx.stroke();
+      setFont(ctx, 22, 700, FONT_UI);
+      ctx.textAlign = "center";
+      ctx.fillStyle = rgba(PALETTE.goldInk, 0.9);
+      ctx.fillText(label, tx + 48, fy + 14);
+    });
+  } else if (family === "tech") {
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.32);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.17, fy + 16);
+    ctx.lineTo(W * 0.94, fy + 16);
+    ctx.stroke();
+    for (const fx of [0.2, 0.78]) {
+      const tx = W * fx;
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(tx, fy + 16, 11, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(tx, fy + 16, 5.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    setFont(ctx, 26, 600, FONT_DISPLAY);
+    ctx.textAlign = "center";
+    ctx.fillStyle = rgba(PALETTE.goldInk, 0.6);
+    ctx.fillText("\xA7", W * 0.5, fy + 26);
+  } else if (family === "rhythm") {
+    for (let i = 0; i < 12; i++) {
+      const tx = W * (0.17 + i * 0.064);
+      const isGold = i === 8;
+      ctx.strokeStyle = isGold ? rgba(PALETTE.goldDisplay, 0.75) : rgba(PALETTE.inkFaint, 0.4);
+      ctx.lineWidth = isGold ? 4 : 2.6;
+      ctx.beginPath();
+      ctx.moveTo(tx, fy + 2);
+      ctx.lineTo(tx, fy + (isGold ? 22 : 14));
+      ctx.stroke();
+    }
+  }
+  registerFixed("roomrail", Math.round(startX), 12, Math.max(120, Math.round(W * 0.94) - Math.round(startX)), 46);
+  ctx.restore();
+}
+var roomFamily = null;
+function setRoomFamily(f) {
+  roomFamily = f;
+}
+function getRoomFamily() {
+  return roomFamily;
+}
+function chapterFamily(chapterIdx) {
+  return [
+    null,
+    // c0 — the cold open: clean stage (the numbers own the frame)
+    "evidence",
+    // c1 — the data chapter
+    "people",
+    // c2 — the people chapter
+    "system",
+    // c3 — the governance chapter
+    "tech",
+    // c4 — the technical chapter
+    "rhythm",
+    // c5 — the review rhythm
+    null,
+    // c6 — the scorecard: full-bleed composition
+    null
+    // c7 — the close: clean stage
+  ][chapterIdx] ?? null;
+}
+function paintBg(ctx, W, H, t = 0, chapterTone = "neutral") {
+  const base2 = ctx.createLinearGradient(0, -96, 0, H + 96);
+  base2.addColorStop(0, PALETTE.bgTop);
+  base2.addColorStop(0.62, mixHex(PALETTE.bgTop, PALETTE.bgBottom, 0.7));
+  base2.addColorStop(1, PALETTE.bgBottom);
+  ctx.fillStyle = base2;
+  ctx.fillRect(-96, -96, W + 192, H + 192);
+  const pulse = 0.5 + 0.5 * Math.sin(t / 7500);
+  const wash = chapterTone === "up" ? PALETTE.up : chapterTone === "down" ? PALETTE.down : chapterTone === "gold" ? PALETTE.gold : "#6B7B99";
+  const strength = chapterTone === "neutral" ? 0.13 : chapterTone === "gold" ? 0.155 : chapterTone === "down" ? 0.12 : 0.14;
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  glowBlob(ctx, W * 0.82, H * 0.16 + driftY(t), W * 0.52, wash, strength + 0.012 * pulse);
+  glowBlob(ctx, W * 0.09, H * 0.88, W * 0.44, "#3E4E6E", 0.1 + 8e-3 * (1 - pulse));
+  const key = ctx.createLinearGradient(0, 0, W * 0.55, H * 0.85);
+  key.addColorStop(0, rgba(PALETTE.gold, 0.06));
+  key.addColorStop(1, rgba(PALETTE.gold, 0));
+  ctx.fillStyle = key;
+  ctx.fillRect(-96, -96, W + 192, H + 192);
+  ctx.restore();
+  drawMarbleVeins(ctx, W, H, t);
+  drawStageWorld(ctx, W, H, t);
+}
+var driftY = (t) => Math.sin(t / 5200) * 26;
+function drawMarbleVeins(ctx, W, H, t) {
+  ctx.save();
+  ctx.lineCap = "round";
+  for (let i = 0; i < 6; i++) {
+    const gold = i >= 4;
+    const yBase = H * (0.12 + hash012(i * 3.7) * 0.7);
+    const amp = H * (0.05 + hash012(i * 9.1) * 0.06);
+    const drift2 = Math.sin(t / 9e3 + i * 2.4) * 8;
+    ctx.beginPath();
+    ctx.moveTo(-40, yBase + drift2);
+    for (let x = 0; x <= W + 40; x += W / 6) {
+      ctx.lineTo(x, yBase + Math.sin(x / (W / 3.2) + i * 1.7) * amp + drift2);
+    }
+    ctx.strokeStyle = gold ? rgba(PALETTE.gold, 0.028) : rgba("#E8E2D2", 0.032);
+    ctx.lineWidth = gold ? 2.2 : 3;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+function hash012(n) {
+  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+function drawChapterRoom(ctx, W, H, family) {
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  {
+    const hy = H * 0.64;
+    const fy = H * 0.8;
+    const g = ctx.createLinearGradient(0, hy, 0, fy);
+    g.addColorStop(0, rgba("#2E3A54", 0.16));
+    g.addColorStop(1, rgba("#141B2B", 0.3));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.03, fy);
+    ctx.lineTo(W * 0.115, hy);
+    ctx.lineTo(W * 0.885, hy);
+    ctx.lineTo(W * 0.97, fy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.07);
+    ctx.lineWidth = 2;
+    for (const u of [0.28, 0.58, 0.84]) {
+      const y0 = hy + (fy - hy) * u;
+      const half = W * (0.425 - 0.085 * u);
+      ctx.beginPath();
+      ctx.moveTo(W * 0.5 - half, y0);
+      ctx.lineTo(W * 0.5 + half, y0);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.22);
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.03, fy);
+    ctx.lineTo(W * 0.97, fy);
+    ctx.stroke();
+  }
+  {
+    const py = H * 0.672, px0 = W * 0.05, pw = W * 0.07;
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.2);
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(px0, py);
+    ctx.lineTo(px0 + pw, py);
+    ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(px0 + pw * 0.14, py);
+    ctx.lineTo(px0 + pw * 0.14, py + H * 0.048);
+    ctx.moveTo(px0 + pw * 0.86, py);
+    ctx.lineTo(px0 + pw * 0.86, py + H * 0.048);
+    ctx.stroke();
+    ctx.fillStyle = rgba("#2A3550", 0.3);
+    ctx.beginPath();
+    ctx.roundRect(px0 + pw * 0.22, py - H * 0.046, pw * 0.4, H * 0.046, 5);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.3);
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(px0 + pw * 0.42, py - H * 0.023, H * 0.013, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+  void family;
+}
+var washChapter = -1;
+function setWashChapter(i) {
+  washChapter = i;
+}
+
+// src/lib/engine/perception.ts
+var AMP = {
+  /** Line-boil jitter per joint endpoint, LOCAL px.
+   *  AUDIT-ROUND-3: 4.5 -> 1.6 — at rig 2.6 the old value displaced every
+   *  joint +/-11.7px of SCREEN wobble at 10Hz: a shiver, not drawn ink.
+   *  1.6 local x 2.6 rig = 4.2px screen: alive at the 320px gate, calm at
+   *  1080p. stickman-v2 boilOff() additionally caps this to 4px SCREEN at
+   *  any rig scale.
+   *  100-JUDGE DOSSIER (P3 — motion contrast): 1.6 -> 0.8 — quiet scenes
+   *  become genuinely still (2.1px screen at rig 2.6, under the feed's
+   *  static-perception floor, so ambient ink stops shimmering); hero
+   *  moments carry the film's motion through the keyed poses instead.
+   *  PHASE 3 (audit §8 — HOLD-LIFE RE-RAISE): 0.8 -> 1.6 — the audit's
+   *  re-review found the 0.8 register DEAD at feed scale ("holds read as
+   *  still; the breath-hold multipliers are sub-perceptual") and
+   *  prescribed re-raising the hold-life TO the feed-perception floor.
+   *  1.6 local x 2.6 rig = 4.2px screen — at the floor, alive-but-calm
+   *  (boilOff's 4px screen cap still bounds it). */
+  boilPx: 1.6,
+  /** Contrapposto idle weight shift, px.
+   *  AUDIT-ROUND-3: 15 -> 8 — the hip settle reads without the sway of a
+   *  boat.
+   *  PANEL ACCEPTANCE (audit FIX 5 — THE ALIVE-HOLD): 8 -> 14 — the
+   *  audit's 280ms speech strip measured the holds at motion 2.42 (mean
+   *  inter-frame diff), a breathing statue. 14px at rig 2.4 is ~12px of
+   *  visible hip travel per cycle: the hold breathes again while staying
+   *  far under the hero windows' ratio.
+   *  PHASE 3 (audit §8 — HOLD-LIFE RE-RAISE): 14 -> 20 — the audit's
+   *  frame strips measured the re-damped holds as "a breathing statue"
+   *  at feed; 20px restores the visible settle (17px hip travel at rig
+   *  2.4) while the hero windows still run 2-3x this register. */
+  weightShift: 20,
+  /** Shoulder counter-rotation, deg.
+   *  AUDIT-ROUND-3: 7.0 -> 4.5 — a counter-line, not a shrug.
+   *  PHASE 3 (hold-life re-raise): 4.5 -> 6.0 — the counter-line rides
+   *  the weight shift's re-raised register (the pair moves together or
+   *  the torso reads as sliding, not settling). */
+  shoulderCounterDeg: 6,
+  /** Walk pelvis bob, px (informational — the keyed walk derives its bob
+   *  from the pose keys themselves; see stickman.ts WALK_KEYS).
+   *  AUDIT-ROUND-3: 24 -> 14. */
+  walkBobPx: 14,
+  /** Contact-squash depth, px.
+   *  AUDIT-ROUND-3: 22 -> 12 — the plant lands; the trampoline retires. */
+  squashPx: 12,
+  /** Swing-foot arc lift, px — the keyed walk carries its own lift values
+   *  (WALK_KEYS lift column); kept for any analytic callers.
+   *  AUDIT-ROUND-3: 15 -> 11. */
+  swingLiftPx: 11,
+  /** Toe-off pitch, deg (Pose convention: positive = toe down / toe-off).
+   *  AUDIT-ROUND-3: 40 -> 22 — with the keyed roll table the shoe swings
+   *  38 deg total (+22/-16): feet ROLL; 74 deg read as flippers. */
+  toeUpDeg: 22,
+  /** Heel-strike pitch, deg (negative = toe up / heel-strike).
+   *  AUDIT-ROUND-3: -34 -> -16. */
+  toeDownDeg: -16,
+  /** Stride caricature, deg — KEPT (the one raise the external audit
+   *  endorsed: "the stride caricature was right - keep it"). */
+  swingDeg: 55,
+  /** Contact absorb, px (legacy walk pulses; the keyed walk owns its own).
+   *  AUDIT-ROUND-3: 18 -> 9. */
+  absorbPx: 9,
+  /** Passing stretch, px.
+   *  AUDIT-ROUND-3: 10 -> 5. */
+  passRaisePx: 5,
+  /** Chin tuck into each plant, deg.
+   *  AUDIT-ROUND-3: 10 -> 6. */
+  chinTuckDeg: 6,
+  /** The shoe wedge's lever length, px. AUDIT-ROUND-3: 36 -> 30 with the
+   *  calmer roll range. */
+  shoeLeverPx: 30,
+  /** Micro-shake on reveals, px.
+   *  AUDIT-ROUND-3: 18 -> 6 — a hit registers; an earthquake annoys. */
+  microShakePx: 6,
+  /** K brand-object wobble, deg.
+   *  AUDIT-ROUND-3: 5 -> 3 — the object breathes; it does not sway. */
+  kWobbleDeg: 3,
+  kWobblePeriodMs: 2600,
+  /** Scene push (single-subject scenes) — breathing zoom travel.
+   *  AUDIT-ROUND-3: 0.34 -> 0.22 — the camera settles between gestures;
+   *  constant breathing read as drift. */
+  scenePush: 0.22,
+  /** bigText dolly.
+   *  AUDIT-ROUND-3: 0.34 -> 0.24 — slams keep scale; statements stop
+   *  hyperventilating. */
+  bigTextDolly: 0.24,
+  /** Anticipation recoil before bigText — kept (the wind-up must be felt).
+   *  100-JUDGE DOSSIER (P3 — motion contrast, the deferred half): 0.06 →
+   *  0.12 — the recoil is the HERO gesture's wind-up and must travel 2×
+   *  the ambient register: quiet scenes sit at boil 0.8 and tripod drift
+   *  0.25; the statement slam's wind-up now pulls 12% against that floor.
+   *  Guard: the recoil is a 700ms transient inside the dead-still window
+   *  (gt 500-1200) — punch-class, and the statement dolly that releases
+   *  from it is cap-clamped in cameraV2. */
+  anticipation: 0.12,
+  /** Reaction-shot camera push per beat — kept (the close-ups are the
+   *  film's best frames; the external audit endorsed them). */
+  /** Reaction-shot camera push per beat — the DOSSIER FOLLOW-UP calibration:
+   *  the shipped 0.95/1.1/0.9 amplitudes are 2.0-2.1x ZOOMS at peak — the
+   *  phone-gate measured the twist close-up emptying 24% of the frame (the
+   *  whole composition pushed off-frame). The panel's own numbers were
+   *  0.22-0.28 ("a beat, not a hold"); these land between that and the old
+   *  register: a 1.3-1.4x push that reads as a close-up while the scene's
+   *  content stays IN frame. The faceScale 1.4-1.8x + DOF + veil carry the
+   *  close-up read — the camera supports them, it does not replace them. */
+  reactionAmp: { paradox: 0.34, fund: 0.4, three: 0.32 },
+  /** The head-yaw cap, deg. */
+  headYawDeg: 14,
+  /** Brow-raise travel, px. PHASE-5 (report §11 Phase 5): 14 -> 21 (+50%)
+   *  — the brow's vertical travel is a silhouette emotion; at 14px it died
+   *  at the 320px feed. 100-JUDGE VISUAL AUDIT (Fix 1 — CHARACTER
+   *  OWNERSHIP): 21 -> 34 — the brow arc is the face's main expression
+   *  channel and it still sat inside the glasses wire's band at host scale;
+   *  34px puts the raise clearly above the frame at every rig.
+   *  100-JUDGE VISUAL AUDIT (Phase 1 — FACE CRAFT): 34 -> 40 — the
+   *  caricature band the engine's own audit prescribed: the raise now
+   *  clears the glasses frame with a full arc of air above it. */
+  /** Brow travel, LOCAL px of the brow base above its rest line.
+   *  B4 RE-SPEC (Visual Quality Audit §3.1 — FLOATING BROWS): the old 40
+   *  put a full-surprise brow ~106 SCREEN px above the glasses wire at the
+   *  hero rig — brows detached from the face and floated in the forehead.
+   *  14 keeps a committed arch (~37px at hero) that stays attached to the
+   *  glasses line — the expression rides the face, not the forehead. */
+  browTravelPx: 14,
+  /** Reaction window, ms. */
+  reactionWindowMs: 1600,
+  /** The whip-truck on scene entry.
+   *  AUDIT-ROUND-3: 90 -> 40 — an operator settles the frame; it should
+   *  not sting on every entrance. */
+  whipPx: 40,
+  /** Hard-cut scale punch on scene changes.
+   *  AUDIT-ROUND-3: 0.08 -> 0.03 — cuts land with weight at 3%; at 8%
+   *  every cut popped. */
+  cutPunch: 0.03
+};
+var HERO = {
+  /** Micro-shake amplitude on hero slams (ambient AMP.microShakePx = 6). */
+  shakePx: 14,
+  /** Impact-ring scale multiplier on hero slams (radius + stroke). */
+  ringScale: 1.7,
+  /** Statement cut-punch (ambient AMP.cutPunch = 0.03, statements 0.05). */
+  punch: 0.075,
+  /** Statement block overshoot: the slam text travels from 0.90 (not 0.94)
+   *  to 1.10 (not 1.06) — double the arrival travel.
+   *  PHASE 2 VISUAL AUDIT (Fix 3 — OVERSHOOT 20-25% ON HERO EVENTS): the
+   *  statement slam is a hero event; its travel overshoot rises 10% → 22%
+   *  (the middle of the report's 20-25% band) — the block lands at 1.0
+   *  scale having VISIBLY overshot to ~1.024 and settled back (the
+   *  easeOutBack peak rides 1.1× the travel). The gesture strike spring's
+   *  22.5% damping overshoot (stickman.ts) completes the register. */
+  blockTravel: 0.22,
+  /** PHASE 3 (audit §8 — THE HERO AMPLITUDE REGISTER): the BODY-action
+   *  hero terms the register was missing. The audit's verdict: "the
+   *  extreme register fires mostly as camera scale, not as body action."
+   *  contact strikes / prop arrivals / head-lead takes now run at
+   *  strikeMul x the ambient accent amplitude (2.4x = inside the audit's
+   *  2-3x band), the head LEADS its take by headLeadDeg before the body
+   *  follows (the follow-through lag already ships), and arrival snaps
+   *  feed the event smear. Measured by the novelty-audit extension:
+   *  every 6s window must rise above the static-perception floor. */
+  strikeMul: 2.4,
+  headLeadDeg: 8
+};
+var INK = {
+  /** Near arm taper: shoulder → elbow → wrist (B1: 23.6/17.7/13 → 10/8/6).
+   *  U12 (market review §3.3): 10/8/6 → 12/9.5/7.5 — the subject's ink
+   *  mass rises with the deepened rooms (legNear rises too) so the figure
+   *  carries the frame at feed scale. */
+  armNear: [12, 9.5, 7.5],
+  /** Far arm taper (B1: 17.7/14.2/10.6 → 8/6.5/5). */
+  armFar: [8, 6.5, 5],
+  /** Near leg taper (B1: 29.5/22.4/16.5 → 13/10/7).
+   *  U12: 13/10/7 → 16/12.5/9 — the near leg is the silhouette's spine. */
+  legNear: [16, 12.5, 9],
+  /** Far leg taper (B1: 23.6/17.7/13 → 10.6/8.5/6.5). */
+  legFar: [10.6, 8.5, 6.5],
+  /** Torso taper: hips → shoulders (B1: 19/30 → 21/32 — the torso, not the
+   *  limbs, carries the figure's dark mass once the limbs are drawn ink). */
+  torso: [21, 32],
+  /** Head outline stroke (was 9). AUDIT-PHASE-2: 12 -> 14 — the face's
+   *  outline carries the head's identity at 320px (was 2.4px at feed,
+   *  now 2.8px). */
+  headStroke: 14
+};
+var INK_WORKING = {
+  armNear: [21, 16, 12],
+  armFar: [14, 10.5, 8],
+  legNear: [26, 20, 15],
+  legFar: [17, 13, 10]
+};
+var K3D = {
+  /** Extrusion depth as a fraction of letter size (was 0.14 — "a sliver,
+   *  not volume"). */
+  depthFrac: 0.4,
+  /** AUDIT-ROUND-2 (fix 16): THE fixed extrusion axis — 30° below the
+   *  horizontal, pointing down-left (away from the film's upper-right
+   *  light). Every stroke's walls run along this ONE vector; the upper
+   * arm's depth is foreshortened 12% (it sits "higher" in the oblique
+   *  projection). Replaces `vp` — per-stroke VP convergence is dead. */
+  axisDeg: 30
+};
+
+// src/lib/engine/effects.ts
+var camState = {
+  dx: 0,
+  dy: 0,
+  scale: 1,
+  /** PHASE 3 (audit §8 — THE CHARACTER EXIT): the fourth exit grammar.
+   *  director.cameraV2 publishes the exit progress (0..1) when the group's
+   *  rotation lands on exitStyle 3; scenes-host walks the host OFF the
+   *  stage on it (the host walks the scene, taking the last word with
+   *  him) while the camera HOLDS — camera-only exits are why scene changes
+   *  felt like slide transitions. 0 = no character exit this frame. */
+  exitCharP: 0
+};
+var guardCamState = { dx: 0, dy: 0, scale: 1 };
+var BG_PARALLAX = 0.45;
+var GRAIN_TILES = [];
+var GRAIN_TILE_N = 3;
+function getGrainTiles(size = 192) {
+  if (GRAIN_TILES.length) return GRAIN_TILES;
+  for (let k = 0; k < GRAIN_TILE_N; k++) {
+    const c = typeof document !== "undefined" ? document.createElement("canvas") : new OffscreenCanvas(size, size);
+    c.width = size;
+    c.height = size;
+    const g = c.getContext("2d");
+    const img = g.createImageData(size, size);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const v = 128 + (hash01(i / 4 + k * 9241) - 0.5) * 160;
+      img.data[i] = v;
+      img.data[i + 1] = v;
+      img.data[i + 2] = v;
+      img.data[i + 3] = 96;
+    }
+    g.putImageData(img, 0, 0);
+    GRAIN_TILES.push(c);
+  }
+  return GRAIN_TILES;
+}
+function drawGrain(ctx, W, H, alpha = 0.5, t = 0) {
+  const tiles = getGrainTiles();
+  const tile = tiles[Math.floor(t / 16.67) % GRAIN_TILE_N] ?? tiles[0];
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.globalCompositeOperation = "overlay";
+  const pat = ctx.createPattern(tile, "repeat");
+  if (pat) {
+    ctx.fillStyle = pat;
+    ctx.fillRect(0, 0, W, H);
+  }
+  ctx.restore();
+}
+function bokehField(ctx, W, H, t, opts = {}) {
+  const { intensity = 1, seed = 3 } = opts;
+  const N = 10;
+  const camX2 = camState.dx * (1 - BG_PARALLAX);
+  const camY2 = camState.dy * (1 - BG_PARALLAX);
+  for (let i = 0; i < N; i++) {
+    const band = 0;
+    const depth = 0.95;
+    const speed = 16;
+    const bx = (hash01(i * 3.7 + seed) * W + drift(t / 9e3 + i * 3, i) * 40 * depth - camX2 * depth + W) % W;
+    const by = (hash01(i * 7.1 + seed * 5) * H - t / 1e3 * speed - camY2 * depth + Math.sin(t / 5e3 + i) * 20 + H * 4) % H;
+    const isGold = false;
+    const r = Math.min(
+      (band === 0 ? 54 + hash01(i * 2.3) * 14 : 36 + hash01(i * 2.3) * 10) * (isGold ? 0.72 : 1),
+      isGold ? 14 : 1e9
+    ) * camState.scale;
+    const discA = 0.085 * intensity;
+    const g2 = ctx.createRadialGradient(bx, by, r * 0.15, bx, by, r);
+    g2.addColorStop(0, rgba("#D8CBB0", discA));
+    g2.addColorStop(0.75, rgba("#D8CBB0", discA * 0.6));
+    g2.addColorStop(1, rgba("#D8CBB0", 0));
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = g2;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+var DOF_BUF = null;
+function getDofBuf() {
+  if (DOF_BUF) return DOF_BUF;
+  DOF_BUF = typeof document !== "undefined" ? document.createElement("canvas") : new OffscreenCanvas(960, 540);
+  DOF_BUF.width = 960;
+  DOF_BUF.height = 540;
+  return DOF_BUF;
+}
+function dofPass(ctx, W, H, strength, subject) {
+  const k = clamp01(strength);
+  if (k < 0.02) return;
+  const buf = getDofBuf();
+  const g = buf.getContext("2d");
+  g.clearRect(0, 0, 960, 540);
+  g.imageSmoothingQuality = "high";
+  g.drawImage(ctx.canvas, 0, 0, W, H, 0, 0, 960, 540);
+  g.drawImage(buf, 0, 0, 960, 540, 0, 0, 480, 270);
+  g.drawImage(buf, 0, 0, 480, 270, 0, 0, 960, 540);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, W, H);
+  ctx.arc(subject.x, subject.y, subject.r, 0, Math.PI * 2, true);
+  ctx.clip("evenodd");
+  ctx.globalAlpha = 0.85 * k;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(buf, 0, 0, 960, 540, 0, 0, W, H);
+  const STEPS = 5;
+  for (let i = 0; i < STEPS; i++) {
+    const rInner = subject.r + subject.r * 1.2 * (i / STEPS);
+    const rOuter = subject.r + subject.r * 1.2 * ((i + 1) / STEPS);
+    ctx.globalAlpha = 0.85 * k * (1 - i / STEPS);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(subject.x, subject.y, rOuter, 0, Math.PI * 2);
+    ctx.arc(subject.x, subject.y, rInner, 0, Math.PI * 2, true);
+    ctx.clip();
+    ctx.drawImage(buf, 0, 0, 960, 540, 0, 0, W, H);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+function lightVignette(ctx, W, H, strength = 1) {
+  const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.28, W / 2, H / 2, Math.max(W, H) * 0.72);
+  g.addColorStop(0, rgba(PALETTE.shadow, 0));
+  g.addColorStop(0.45, rgba(PALETTE.shadow, 0));
+  g.addColorStop(1, rgba(PALETTE.shadow, 0.3 * strength));
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+}
+function sparkles(ctx, cx, cy, t, t0, opts = {}) {
+  const { count = 14, radius = 120, gold = true } = opts;
+  const n = Math.min(count, 10);
+  const age = t - t0;
+  if (age < 0 || age > 900) return;
+  const p = age / 900;
+  const cam = camState.scale;
+  for (let i = 0; i < n; i++) {
+    const ang = hash01(i * 12.9) * Math.PI * 2;
+    const dist = radius * cam * (0.3 + hash01(i * 4.4) * 0.7) * easeOutCubic(p);
+    const x = cx + Math.cos(ang) * dist;
+    const y = cy + Math.sin(ang) * dist - p * 30 * cam;
+    const a = (1 - p) * 0.85;
+    const s = (5 + hash01(i * 7.7) * 6) * (1 - p * 0.6) * cam;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.translate(x, y);
+    ctx.rotate(hash01(i * 3.1) * Math.PI + p * 1.2);
+    drawGlint(ctx, 0, 0, s, gold ? PALETTE.goldDisplay : PALETTE.upVivid);
+    ctx.restore();
+  }
+}
+function drawGlint(ctx, x, y, s, col) {
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(x, y - s);
+  ctx.quadraticCurveTo(x + s * 0.18, y - s * 0.18, x + s, y);
+  ctx.quadraticCurveTo(x + s * 0.18, y + s * 0.18, x, y + s);
+  ctx.quadraticCurveTo(x - s * 0.18, y + s * 0.18, x - s, y);
+  ctx.quadraticCurveTo(x - s * 0.18, y - s * 0.18, x, y - s);
+  ctx.closePath();
+  ctx.fill();
+}
+function chapterAccent(ctx, W, H, t, tone) {
+  ctx.save();
+  const x = Math.min(W - 300, W * 0.84 + Math.sin(t / 7e3) * 8 - camState.dx * (1 - BG_PARALLAX) * 0.6);
+  const y = H * 0.72 + Math.cos(t / 6e3) * 6;
+  if (tone === "down") {
+    ctx.globalAlpha = 0.16;
+    ctx.strokeStyle = PALETTE.down;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(x, y, 46, 0, Math.PI * 2);
+    ctx.stroke();
+    const ang = Math.PI * 0.62 + Math.sin(t / 5e3) * 0.06;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(ang) * 38, y + Math.sin(ang) * 38);
+    ctx.stroke();
+  } else if (tone === "up") {
+    ctx.globalAlpha = 0.16;
+    ctx.fillStyle = PALETTE.up;
+    for (let i = 0; i < 3; i++) {
+      const bw = 22;
+      const bh = 34 + i * 22;
+      ctx.fillRect(x - 40 + i * (bw + 12), y + 44 - bh, bw, bh);
+    }
+  } else {
+    ctx.globalAlpha = 0.16;
+    drawEmblem3D(ctx, x, y - 40, 46, 1, t, false);
+  }
+  ctx.restore();
+}
+function subjectHalo(ctx, cx, cy, r, strength = 0.5) {
+  const g = ctx.createRadialGradient(cx, cy, r * 0.12, cx, cy, r);
+  g.addColorStop(0, rgba("#F0E3C4", 0.34 * strength));
+  g.addColorStop(0.55, rgba("#F0E3C4", 0.16 * strength));
+  g.addColorStop(1, rgba("#F0E3C4", 0));
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+function drawK(ctx, x, y, s, lineWidth, color = PALETTE.ink, grow = 1) {
+  ctx.save();
+  ctx.fillStyle = color;
+  const g1 = clamp01(grow * 3);
+  const g2 = clamp01((grow - 0.3) / 0.5);
+  const g3 = clamp01((grow - 0.8) / 0.2);
+  const shaftW = Math.max(2, lineWidth);
+  const capW = shaftW * 2.5;
+  const capH = Math.max(2.5, s * 0.085);
+  const baseW = shaftW * 2.9;
+  const baseH = Math.max(2.5, s * 0.11);
+  const shaftTop = y - s + capH + s * 0.05;
+  const shaftBot = y + s - baseH - s * 0.02;
+  const shaftH = Math.max(2, shaftBot - shaftTop);
+  if (g1 > 0) {
+    const w1 = baseW * (0.55 + 0.45 * g1);
+    ctx.beginPath();
+    ctx.roundRect(x - w1 / 2, y + s - baseH, w1, baseH, Math.min(baseH * 0.3, w1 / 2));
+    ctx.fill();
+    const w2 = shaftW * 1.7 * g1;
+    const h2 = Math.max(2, s * 0.06);
+    ctx.beginPath();
+    ctx.roundRect(x - w2 / 2, y + s - baseH - h2, w2, h2, Math.min(h2 * 0.4, w2 / 2));
+    ctx.fill();
+  }
+  if (g2 > 0) {
+    const h = shaftH * g2;
+    const wTop = shaftW * 0.84;
+    ctx.beginPath();
+    ctx.moveTo(x - wTop / 2, shaftBot - h);
+    ctx.lineTo(x + wTop / 2, shaftBot - h);
+    ctx.lineTo(x + shaftW / 2, shaftBot);
+    ctx.lineTo(x - shaftW / 2, shaftBot);
+    ctx.closePath();
+    ctx.fill();
+    if (g2 > 0.92 && shaftW > 10) {
+      ctx.strokeStyle = "rgba(0,0,0,0.22)";
+      ctx.lineWidth = Math.max(1.2, shaftW * 0.07);
+      ctx.lineCap = "round";
+      for (const fx of [-0.42, 0, 0.42]) {
+        ctx.beginPath();
+        ctx.moveTo(x + shaftW * fx * 0.9, shaftTop + shaftH * 0.06);
+        ctx.lineTo(x + shaftW * fx, shaftBot - shaftH * 0.03);
+        ctx.stroke();
+      }
+    }
+  }
+  if (g3 > 0) {
+    ctx.beginPath();
+    ctx.roundRect(x - capW * g3 / 2, y - s, capW * g3, capH, Math.min(capH * 0.3, capW / 2));
+    ctx.fill();
+    const eW = shaftW * 1.5 * g3;
+    const eH = Math.max(2, s * 0.055);
+    ctx.beginPath();
+    ctx.roundRect(x - eW / 2, y - s + capH, eW, eH, eH * 0.45);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+function drawEmblem3D(ctx, x, y, s, grow, t, face = true, turn = 0) {
+  void face;
+  ctx.save();
+  const wPh = Math.sin(t / AMP.kWobblePeriodMs);
+  if (grow > 0.15) {
+    const shX = x - 4 + wPh * s * 0.04;
+    const shY = y + 8 + s * 1.18;
+    const a = 0.5 * clamp01(grow * 1.35);
+    const g = ctx.createRadialGradient(shX, shY, 2, shX, shY, s * 0.8);
+    g.addColorStop(0, rgba(PALETTE.shadow, a));
+    g.addColorStop(0.45, rgba(PALETTE.shadow, a * 0.55));
+    g.addColorStop(1, rgba(PALETTE.shadow, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(shX, shY, s * 0.72 * (0.88 + 0.12 * grow), s * 0.16 * (0.88 + 0.12 * grow), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.shadow, 0.45);
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(shX - s * 0.4, shY);
+    ctx.lineTo(shX + s * 0.4, shY);
+    ctx.stroke();
+    const ao = ctx.createRadialGradient(shX, shY, 1, shX, shY, s * 0.3);
+    ao.addColorStop(0, rgba(PALETTE.shadow, Math.min(0.62, a * 1.3)));
+    ao.addColorStop(0.6, rgba(PALETTE.shadow, a * 0.7));
+    ao.addColorStop(1, rgba(PALETTE.shadow, 0));
+    ctx.fillStyle = ao;
+    ctx.beginPath();
+    ctx.ellipse(shX, shY, s * 0.34, s * 0.11, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const pivY = y + s * 0.05;
+  ctx.translate(x, pivY);
+  ctx.rotate(wPh * AMP.kWobbleDeg * Math.PI / 180);
+  ctx.translate(-x, -pivY);
+  const depth = s * K3D.depthFrac * (0.9 + 0.1 * clamp01(grow)) * (0.85 + 0.15 * camState.scale);
+  const axis = (K3D.axisDeg + (80 - K3D.axisDeg) * easeOutCubic(clamp01(turn))) * Math.PI / 180;
+  const d = { x: -Math.cos(axis) * depth, y: Math.sin(axis) * depth };
+  const W_SHAFT = Math.max(10, s * 0.36);
+  drawK(ctx, x + d.x * 0.5, y + d.y * 0.5, s, W_SHAFT + 14, rgba(PALETTE.gold, 0.3), grow);
+  drawK(ctx, x + d.x, y + d.y, s, W_SHAFT, PALETTE.goldDeep, grow);
+  drawK(ctx, x + d.x * 0.55, y + d.y * 0.55, s, W_SHAFT, "#B08D46", grow);
+  drawK(ctx, x, y, s, W_SHAFT + 7, PALETTE.ink, grow);
+  drawK(ctx, x, y, s, W_SHAFT, PALETTE.goldDisplay, grow);
+  ctx.save();
+  ctx.beginPath();
+  const L = s * 4;
+  ctx.rect(x - L, y - L * 3.2, L * 2, L * 3.2);
+  ctx.clip();
+  drawK(ctx, x, y, s, W_SHAFT, "#F3DC9E", grow);
+  ctx.restore();
+  if (grow > 0.8) {
+    ctx.globalAlpha *= clamp01((grow - 0.8) / 0.2);
+    const gl = ctx.createRadialGradient(x - s * 0.08, y - s * 0.45, 0.5, x - s * 0.08, y - s * 0.45, s * 0.14);
+    gl.addColorStop(0, "rgba(255, 250, 230, 0.9)");
+    gl.addColorStop(1, "rgba(255, 250, 230, 0)");
+    ctx.fillStyle = gl;
+    ctx.beginPath();
+    ctx.ellipse(x - s * 0.08, y - s * 0.45, s * 0.14, s * 0.09, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+function drawK3D(ctx, x, y, s, grow, t, face = true, turn = 0) {
+  drawEmblem3D(ctx, x, y, s, grow, t, face, turn);
+}
+function slideUp(t, dur = 620, dist = 46) {
+  const ANT = 250;
+  const e = springTo(0, 1, Math.min(Math.max(t - ANT, 0), dur), 200, 18);
+  const coil = t < ANT ? Math.sin(t / ANT * Math.PI) * 8 : 0;
+  const p = clamp01(t / (dur + ANT));
+  return { dy: (1 - e) * dist + coil, a: Math.min(1, p * 2.4) };
+}
+function popIn(t, dur = 560) {
+  const p = clamp01(t / dur);
+  return { s: 0.86 + 0.14 * springTo(0, 1, Math.min(Math.max(p, 0) * dur, dur), 170, 21), a: Math.min(1, p * 2) };
+}
+function scalePunch(age, dur = 200, amp = 0.035) {
+  if (age < 0 || age > dur) return 1;
+  const p = age / dur;
+  return 1 + amp * Math.sin(p * Math.PI) * (1 - p);
+}
+function kWipe(ctx, W, H, tMs, dur = 420) {
+  if (tMs < 0 || tMs > dur) return;
+  const p = tMs / dur;
+  const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+  const a = Math.sin(p * Math.PI);
+  const cx = -W * 0.25 + e * W * 1.5;
+  const ribbonW = W * 0.16;
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  const g = ctx.createLinearGradient(cx - ribbonW / 2, 0, cx + ribbonW / 2, 0);
+  g.addColorStop(0, rgba(PALETTE.gold, 0));
+  g.addColorStop(0.35, rgba(PALETTE.gold, 0.14 * a));
+  g.addColorStop(0.55, rgba("#F2E2B8", 0.2 * a));
+  g.addColorStop(0.8, rgba(PALETTE.gold, 0.12 * a));
+  g.addColorStop(1, rgba(PALETTE.gold, 0));
+  ctx.fillStyle = g;
+  ctx.fillRect(cx - ribbonW / 2, 0, ribbonW, H);
+  const edgeX = cx + ribbonW * 0.42;
+  const eg = ctx.createLinearGradient(edgeX - 14, 0, edgeX + 14, 0);
+  eg.addColorStop(0, rgba("#FFF6DC", 0));
+  eg.addColorStop(0.5, rgba("#FFF6DC", 0.34 * a));
+  eg.addColorStop(1, rgba("#FFF6DC", 0));
+  ctx.fillStyle = eg;
+  ctx.fillRect(edgeX - 14, 0, 28, H);
+  for (let i = 0; i < 5; i++) {
+    const gy = H * (0.12 + hash01(i * 7.7) * 0.76);
+    const gx = cx - ribbonW * (0.3 + hash01(i * 3.1) * 0.5);
+    const gs = (10 + hash01(i * 9.3) * 12) * a;
+    ctx.globalAlpha = a * 0.5;
+    ctx.fillStyle = PALETTE.goldDisplay;
+    ctx.beginPath();
+    ctx.moveTo(gx, gy - gs);
+    ctx.quadraticCurveTo(gx + gs * 0.2, gy - gs * 0.2, gx + gs, gy);
+    ctx.quadraticCurveTo(gx + gs * 0.2, gy + gs * 0.2, gx, gy + gs);
+    ctx.quadraticCurveTo(gx - gs * 0.2, gy + gs * 0.2, gx - gs, gy);
+    ctx.quadraticCurveTo(gx - gs * 0.2, gy - gs * 0.2, gx, gy - gs);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+function microShake(t, t0, amp) {
+  const age = t - t0;
+  if (age < 0 || age > 60) return { dx: 0, dy: 0 };
+  const decay = Math.sin(age / 80 * Math.PI);
+  const f = Math.floor(t / 33.33);
+  const a = amp ?? AMP.microShakePx;
+  return {
+    dx: (hash01(f * 13.7 + 0.5) - 0.5) * a * 2 * decay,
+    dy: (hash01(f * 29.3 + 5.5) - 0.5) * a * 2 * decay
+  };
+}
+function impactRing(ctx, cx, cy, t, t0, r = 150, scale = 1, col = PALETTE.gold) {
+  const age = t - t0;
+  if (age < 0 || age > 380) return;
+  const p = age / 380;
+  ctx.save();
+  ctx.globalAlpha = (1 - p) * 0.85;
+  ctx.strokeStyle = col;
+  ctx.lineWidth = Math.max(2.5, 22 * (1 - p)) * (scale > 1 ? 1.4 : 1);
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * scale * (0.22 + 0.78 * easeOutCubic(p)), 0, Math.PI * 2);
+  ctx.stroke();
+  if (scale > 1 && age > 130) {
+    const p2 = (age - 130) / 380;
+    ctx.globalAlpha = (1 - p2) * 0.45;
+    ctx.lineWidth = Math.max(2, 14 * (1 - p2));
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * scale * (0.22 + 0.78 * easeOutCubic(p2)) * 1.25, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// src/lib/engine/particles.ts
+var SCENE_KIND = {
+  // the estate register — gold dust in the wealth/data rooms
+  statCards: "gold",
+  barsCompare: "gold",
+  splitNumbers: "gold",
+  pieChart: "gold",
+  dotGrid: "gold",
+  stackDiagram: "gold",
+  trioColumns: "gold",
+  balanceScale: "gold",
+  stateMap: "gold",
+  twinNumbers: "ember",
+  scorecard: "gold",
+  // the gravity register — cool mist
+  stampCard: "mist",
+  quoteCard: "mist",
+  // the conviction register — warm embers
+  bigText: "none",
+  // statement frames own the frame — typography gets none
+  takeaways: "ember",
+  endScreen: "ember",
+  commentPrompt: "gold",
+  // the walk scenes — foot-level dust
+  host: "dust"
+};
+function emitterKindFor(sceneType) {
+  return SCENE_KIND[sceneType] ?? "none";
+}
+function drawParticles(ctx, W, H, t, kind, seed) {
+  if (kind === "none") return;
+  const camX = camState.dx * (1 - 0.45);
+  const camY = camState.dy * (1 - 0.45);
+  const counts = { dust: 40, gold: 46, mist: 40, ember: 26 };
+  const N = counts[kind] ?? 0;
+  ctx.save();
+  for (let i = 0; i < N; i++) {
+    const band = i % 3;
+    const depth = band === 0 ? 0.95 : band === 1 ? 0.6 : 0.3;
+    const r = (band === 0 ? 4.6 : band === 1 ? 3.2 : 2.2) * camState.scale;
+    let x, y, a, col;
+    if (kind === "gold") {
+      const ph = (t / 5200 * (0.7 + hash01(i * 3.3) * 0.6) + hash01(i)) % 1;
+      x = (hash01(i * 5.1 + seed) * W + drift(t / 8e3 + i, i) * 30 - camX * depth + W) % W;
+      y = (H * (1.05 - ph) - camY * depth + H * 2) % H;
+      a = (0.3 + hash01(i * 7.9) * 0.22) * Math.sin(ph * Math.PI) * depth;
+      col = hash01(i * 11.1) < 0.75 ? PALETTE.goldDisplay : "#E8DCC0";
+    } else if (kind === "mist") {
+      const ph = (t / 9e3 * (0.6 + hash01(i * 2.9) * 0.8) + hash01(i * 1.7)) % 1;
+      x = (hash01(i * 6.7 + seed) * W + Math.sin(t / 4600 + i) * 46 - camX * depth + W) % W;
+      y = (H * ph - camY * depth + H * 2) % H;
+      a = (0.16 + hash01(i * 9.7) * 0.12) * Math.sin(ph * Math.PI) * depth;
+      col = "#8FA0BC";
+    } else if (kind === "ember") {
+      const ph = (t / 3400 * (0.8 + hash01(i * 4.1) * 0.5) + hash01(i * 2.3)) % 1;
+      x = (hash01(i * 8.3 + seed) * W + drift(t / 5200 + i * 2, i) * 44 - camX * depth + W) % W;
+      y = (H * (1.08 - ph) - camY * depth + H * 2) % H;
+      a = (0.34 + hash01(i * 5.7) * 0.26) * Math.sin(ph * Math.PI) * depth;
+      col = hash01(i * 13.3) < 0.6 ? "#E9C97E" : "#C96A4E";
+    } else {
+      const cyc = 2400;
+      const ph = (t + i * 380) % cyc / cyc;
+      if (ph > 0.27) continue;
+      const kick = Math.sin(ph / 0.27 * Math.PI);
+      x = (hash01(i * 9.2 + seed) * W + kick * 30 * (hash01(i) < 0.5 ? -1 : 1) - camX * depth + W) % W;
+      y = H * 0.86 - kick * 26 * depth - camY * depth;
+      a = 0.2 * kick * depth;
+      col = "#9D947E";
+    }
+    ctx.globalAlpha = Math.max(0, Math.min(0.6, a));
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r * 2.2);
+    g.addColorStop(0, rgba(col, 1));
+    g.addColorStop(1, rgba(col, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// src/lib/engine/stickman.ts
+var D2R = Math.PI / 180;
+var base = () => ({
+  rootY: 0,
+  lean: 0,
+  headTilt: 0,
+  lAU: -7,
+  lAL: -4,
+  rAU: 7,
+  rAL: 4,
+  // AUDIT-ROUND-3 iter-2 (Fix 1 — KNEES AT REST): the base stance was
+  // dead straight (thigh and shin on one line) — "two straight tapered
+  // columns meeting the feet... no knee articulation". A natural stance
+  // carries a soft bend: shins angle back under the body (~9°), the
+  // knuckles in the renderer carry the joint. Every pose built on base()
+  // inherits the articulated read.
+  lLU: -4,
+  lLL: 5,
+  rLU: 4,
+  rLL: -5,
+  browRaise: 0,
+  browAngle: 0,
+  smile: 0,
+  lLift: 0,
+  rLift: 0,
+  lToe: 0,
+  rToe: 0,
+  pelvisTilt: 0,
+  shoulderTilt: 0,
+  eyeL: 1,
+  eyeR: 1,
+  shoulderDrop: 0,
+  headYaw: 0
+});
+var POSES = {
+  // AUDIT-3 / §2.1 (report Phase 2.1 — LINE OF ACTION): the four REST
+  // poses (idle + the three talk-cycle gestures) are re-keyed with a
+  // weight-shift AND asymmetric arms — one high, one low, shoulders
+  // counter-angled. Premium stick figures are never symmetric at rest;
+  // symmetric A-poses / V-cheers are the “mannequin salesman” tell the
+  // re-verification panel flagged on both BEFORE host frames.
+  // B6 RE-SPEC (Visual Quality Audit §3.1 — THE DEFAULT BODY IS A
+  // MANNEQUIN): the previous idle keys were tilt-only (arms ±12° from
+  // vertical, elbows near-zero) — the render showed soldier-at-parade
+  // arms, crossed shins, no weight. A rest pose has BENT ARMS and a
+  // committed weight leg: near arm bent ~28° forward (hand in front of
+  // the thigh), far arm relaxed behind the hip, left leg straight and
+  // bearing (with pelvisTilt + it carries the weight), right leg easy,
+  // head committing toward the content side. The figure now rests like
+  // a person waits, not like a puppet hangs.
+  idle: { ...base(), lean: 5, pelvisTilt: 11, shoulderTilt: -6, headTilt: -2, lLU: -6, lLL: -1, rLU: 16, rLL: 10, lAU: -16, lAL: -34, rAU: 12, rAL: 40 },
+  // B13 (Visual Quality Audit — THE CAMERA DOES ALL THE ACTING): the
+  // sentence-spring poses are the body's own voice — their gesture
+  // register rises ~28% so the BODY carries the energy the camera
+  // systems were spending (the arms read at feed scale now).
+  talkA: { ...base(), lAU: -18, lAL: -14, rAU: 34, rAL: 46, smile: 0.3, lean: 3, lLU: -7, rLU: 9, rLL: 5 },
+  talkB: { ...base(), rAU: 39, rAL: 84, lAU: -13, lAL: -10, smile: 0.25, lean: -2, lLU: -8, lLL: 4, rLU: 6 },
+  talkC: { ...base(), lAU: -26, lAL: -36, rAU: 69, rAL: 90, smile: 0.3, lean: 4, lLU: -8, rLU: 9, rLL: 6 },
+  // PHASE-1 (100-judge report §11 Phase 1): pointR/pointL raise the dedicated
+  // POINT glyph — the mitten with one extended index finger; present presents
+  // with the plain mitten (the splay-fan palm is retired).
+  pointR: { ...base(), rAU: 78, rAL: 96, lAU: -8, lAL: -6, headTilt: -3, lean: 3, lLU: -8, rLU: 9, rLL: 5, rHand: "point" },
+  pointL: { ...base(), lAU: -78, lAL: -96, rAU: 8, rAL: 6, headTilt: 3, lean: -2, lLU: -7, rLU: 9, rLL: 5, lHand: "point" },
+  present: { ...base(), lAU: -26, lAL: -32, rAU: 54, rAL: 76, smile: 0.5, lean: 2, lLU: -8, rLU: 9, rLL: 6 },
+  // PHASE-1: the mitten presents
+  think: { ...base(), rAU: 14, rAL: 150, lAU: -14, lAL: -10, headTilt: 5, browRaise: 0.35 },
+  shrug: { ...base(), lAU: -66, lAL: -132, rAU: 68, rAL: 128, headTilt: 6, browRaise: 0.6, smile: 0.15 },
+  wave: { ...base(), rAU: 104, rAL: 152, lAU: -8, lAL: -6, smile: 0.7, browRaise: 0.4 },
+  count1: { ...base(), lAU: -96, lAL: -110, rAU: 10, rAL: 8, headTilt: -2, lHand: "count1" },
+  count2: { ...base(), lAU: -96, lAL: -110, rAU: 104, rAL: 120, headTilt: -2, lHand: "count2" },
+  count3: { ...base(), lAU: -96, lAL: -110, rAU: 104, rAL: 120, headTilt: -2, smile: 0.4, lHand: "count3" },
+  // PHASE-1 VISUAL AUDIT (report Phase 1 — poses re-keyed AS SILHOUETTES;
+  // frame evidence BEFORE_fix3-poses_climb): the old key had BOTH arms
+  // overhead (lAU -104 / rAU 134) — the silhouette read as a cheer, not
+  // an ascent. A climb silhouette is a DIAGONAL: ONE arm reaching up the
+  // slope (right, forearm near-straight to the next rung), ONE arm
+  // pulling low behind (left — the ownerWorker call site already forced
+  // this with its lAU override; the key now agrees), the trailing leg
+  // extended off the rung, the near knee driven high, the torso leaning
+  // INTO the ascent. One shape: ascending.
+  // 100-JUDGE REPORT (fix D17 — THE SPLITS SCARECROW): the previous key
+  // (lLU -30/lLL -58 with rLU 40/rLL 68) still rendered both legs at a
+  // ~100-degree total spread — a full split under the 128° reach arm, a
+  // skydiving scarecrow at hero scale. A climb is a COMPACT diagonal: the
+  // reach arm stays up the slope, the pull arm stays low behind, and BOTH
+  // legs stay under the body (near knee driven up, trailing shin extended
+  // but inside the shoulder line). One shape: ascending, grounded.
+  climb: { ...base(), lAU: -36, lAL: -52, rAU: 128, rAL: 148, lLU: -14, lLL: -34, rLU: 18, rLL: -6, lean: 12, browRaise: 0.35, smile: 0.25 },
+  serious: { ...base(), lAU: -14, lAL: -12, rAU: 16, rAL: 12, browAngle: 14, smile: 0 },
+  aha: { ...base(), rAU: 96, rAL: 140, lAU: -40, lAL: -60, browRaise: 0.8, smile: 0.6 },
+  close: { ...base(), lAU: -30, lAL: -46, rAU: 34, rAL: 48, smile: 0.55, browRaise: 0.15 },
+  // v5 (audit P1-3): three new poses — the emotional range the panel asked for.
+  // leanIn: curiosity — torso tips toward the content, brows up, held breath
+  leanIn: { ...base(), lean: 12, headTilt: -5, rootY: -4, lAU: -20, lAL: -30, rAU: 12, rAL: 26, browRaise: 0.45, smile: 0.35 },
+  // facepalm: dismay — palm to forehead, head bowed, concerned brows
+  facepalm: { ...base(), lean: 4, headTilt: 12, rootY: 2, lAU: -10, lAL: -6, rAU: 78, rAL: 222, browRaise: 0.1, browAngle: 18, smile: 0 },
+  // thumbsUp: earned optimism — fist raised beside the head, big smile
+  thumbsUp: { ...base(), lean: -3, headTilt: -4, lAU: -18, lAL: -14, rAU: 85, rAL: 150, browRaise: 0.5, smile: 0.75 },
+  // ── P1-1 (report): asymmetric hero poses. The v5 pose set is near-mirror
+  // symmetric (both arms at matched angles), so every "big" moment read as
+  // the same mannequin stance. Three deliberately ASYMMETRIC hero poses —
+  // weight on one leg, one arm high, one low — for the film's signature
+  // moments. Still pure data, still blendable with every existing pose.
+  // heroPresent: the signature-scene stance — weight back on the near leg,
+  // right arm sweeping high to the K, left hand low and open.
+  heroPresent: { ...base(), lean: 7, headTilt: -3, rootY: -2, lLU: -9, lLL: 6, rLU: 11, rLL: -7, lAU: -18, lAL: 14, rAU: 72, rAL: 98, browRaise: 0.25, smile: 0.55 },
+  // heroPoint: conviction — full-body point up-right, free hand parked on
+  // the hip, chin up.
+  // heroPoint: conviction — full-body point up-right, free hand parked on
+  // P1 hands (100-judge dossier): the contact gestures grip — the near hand
+  // takes the FIST glyph (a closed hand on the K's stem / at the point),
+  // not the open fan. Contact scenes get contact hands.
+  heroPoint: { ...base(), lean: 9, headTilt: -5, lAU: -58, lAL: 118, rAU: 96, rAL: 118, browRaise: 0.4, smile: 0.45, rHand: "fist" },
+  // heroExplain: the teacher — near palm open low ("this number"), far arm
+  // relaxed, head tilted into the audience.
+  heroExplain: { ...base(), lean: -5, headTilt: 6, lAU: -64, lAL: -84, rAU: 16, rAL: 10, browRaise: 0.3, smile: 0.4 },
+  // AUDIT-3 / §3.3 (report Phase 3.3 — "the K as a place. The host leans
+  // on it"): the signature scene's settled stance — leaning INTO the
+  // letter while the raised hand stays ON its stem. Contact + lean in
+  // one pose, so the presenter touches what he presents in EVERY frame
+  // after the formation completes (the round-5 panel: "proximity ≠
+  // contact — you moved the presenter to the object and forgot the
+  // pointing").
+  // PHASE-1 VISUAL AUDIT (pose re-key AS SILHOUETTE, evidence
+  // BEFORE_fix3-poses_leanOnK): the old key leaned 10° with the brace arm
+  // at a 24° elbow bend and both legs parallel — the silhouette read as
+  // "standing near the letter". The re-key: the lean deepens to 14° (the
+  // weight visibly shifts INTO the letter), the brace arm straightens to
+  // a 16° bend (a column he rests ON, not a wave), the free arm hangs
+  // lower-back, and the brace-side shin tucks back (the crossed-ankle
+  // casual lean). One shape: leaning-on.
+  leanOnK: { ...base(), lean: 14, headTilt: -4, lLU: -12, lLL: 2, rLU: 13, rLL: -14, lAU: -16, lAL: -22, rAU: 78, rAL: 94, browRaise: 0.25, smile: 0.5, rHand: "grip" },
+  // P1 hands: the hand GRIPS the stem
+  // ── BLUEPRINT Phase 2 (report §11): the three REACTION pose keys the
+  // film's emotional beats were missing — the twist, the resolve and the
+  // final takeaway shared the presenting smile before (“a static mask
+  // wearing a smile… at the twist, the host is grinning like he's greeting
+  // guests at a trade show”). Each is blendable with every existing pose;
+  // browRaise ≥ 0.55 trips the sclera-eye rig in stickman-v2.
+  // shock: the twist beat (c8-fund) — full recoil: head back 6°, arms flung
+  // asymmetric, brows at the ceiling, mouth driven open by the reaction
+  // envelope (the 2× jaw in drawMouthV2).
+  // PLAYBOOK P6 (report §8.1 — SILHOUETTE EMOTIONS): +shoulderDrop 6 —
+  // the chest COLLAPSES on shock (the near shoulder sinks; the panel:
+  // "emotions that change silhouette shapes survive" the phone gate).
+  // 100-JUDGE PANEL REPORT (fix E1 — THE SHOCK RE-KEY): the old key flung
+  // BOTH arms up symmetrically (lAU -104 / rAU 118) with the mouth wide —
+  // the silhouette read as jazz hands, as CELEBRATION, on the exact beat
+  // the narration says two contradictory numbers collided. A premium
+  // shock is asymmetric: the near arm guards high but FLEXED, the far arm
+  // recoils LOW with the elbow bent, the head rocks back with the weight
+  // settling onto the back foot (pelvisTilt flips), shoulders dropped.
+  // Reads as recoil with zero motion — the test a hero shock must pass.
+  shock: { ...base(), lean: -6, headTilt: -6, rootY: 7, lAU: -102, lAL: -124, rAU: -26, rAL: -70, lLU: -11, lLL: 4, rLU: 12, rLL: -8, browRaise: 0.95, smile: 0.02, pelvisTilt: -6, shoulderTilt: -3.5, shoulderDrop: 10, eyeL: 1.45, eyeR: 1.45 },
+  // PHASE-1 re-key: deeper recoil (lean -6, rootY 7, drop 10) — the flinch silhouette
+  // wry: the paradox resolve (c7-paradox) — the knowing half-smile: one brow
+  // up, one down, head tilted, hand low like “well, actually”.
+  // P1-4: + silhouette terms — the near eye squints to 0.55 while the far
+  // opens 1.12 (the squint-smirk reads at 320px where brow values die)
+  // and the near shoulder drops 4.5px (the slouch).
+  // PHASE-5 (report §11 Phase 5 — LET THE BODY ACT): the amplitudes drive
+  // to their limits — the asymmetry eye squints to 0.3 (a near-wink) while
+  // the far dilates to 1.3, and the slouch drops the full 8px: the
+  // silhouette emotion must survive compression, and these are the terms
+  // that do.
+  wry: { ...base(), lean: 5, headTilt: 7, lAU: -16, lAL: -12, rAU: 38, rAL: 96, lLU: -8, rLU: 9, rLL: 5, browRaise: 0.62, browAngle: -10, smile: 0.45, pelvisTilt: 3.2, shoulderTilt: -2.6, eyeL: 0.3, eyeR: 1.3, shoulderDrop: 8 },
+  // ── 100-JUDGE PANEL / Phase 2 item 3 — A SIT-AND-RISE FOR THE MOOD
+  // CHAPTERS (report §6 Phase 2, p.14): "One new pose pair (sitBack on
+  // the stat card edge) with the ground-contact math the walk already
+  // uses. Staging variety; the 12-second-hold risk dies with it."
+  // sitBack: the settled perch — the host sits on a stat card's edge,
+  // thighs near-horizontal, shins planted, weight on the hands. The
+  // leg angles ride the SAME pelvis anchor the walk uses (hip angles
+  // from the pelvis, knees below); rootY drops the pelvis to the seat
+  // height (the card edge lives ~92px above the ground line at host
+  // scale — rootY +58 sinks the hip onto it).
+  sitBack: { ...base(), rootY: 58, lean: 8, headTilt: 4, lLU: 74, lLL: 4, rLU: 94, rLL: 14, lAU: -24, lAL: -40, rAU: 30, rAL: 26, smile: 0.3, browRaise: 0.2, pelvisTilt: 2, shoulderTilt: -1.5 },
+  // PHASE-1 re-key: thighs separate (74/94) so the two legs read as two, not one tangle
+  // sitRise: the push-up off the edge — weight driving through the
+  // planted feet, hands pressing the card, the body at 60% between
+  // sitBack and standing. The rise reads as EFFORT: arms straight,
+  // brow down, pelvis still on the seat line.
+  sitRise: { ...base(), rootY: 22, lean: 14, headTilt: -2, lLU: 56, lLL: 2, rLU: 60, rLL: 6, lAU: -44, lAL: -58, rAU: 48, rAL: 62, browRaise: 0.35, smile: 0.1, pelvisTilt: 1, shoulderTilt: -0.5 },
+  // warm: the final takeaway (c9-three) — earned optimism, chest open,
+  // soft raised brows, the big smile.
+  // P1-4: + silhouette terms — both eyes widen 1.15 (soft wide-eyed
+  // warmth) and the shoulders lift (chest open, −3px drop = rise).
+  warm: { ...base(), lean: -3, headTilt: -3, lAU: -34, lAL: -44, rAU: 30, rAL: 44, lLU: -9, rLU: 10, rLL: 6, browRaise: 0.42, smile: 0.85, pelvisTilt: -3, shoulderTilt: 2.4, eyeL: 1.15, eyeR: 1.15, shoulderDrop: -3 },
+  // ── 100-JUDGE PANEL / PHASE 1 item 1 — THE DELIBERATE REFUSAL ──────────
+  // report §6 Phase 1: "Target: 100% of beats with an on-screen host have
+  // a contact verb or a deliberate crossed-arm refusal." `crossed` is the
+  // refusal's KEY: both forearms fold across the chest (the near arm
+  // tucks under, the far arm wraps over — two angle sets that read as one
+  // folded stack at any scale), the chin lifts 2°, the brow flattens
+  // (browAngle) and the smile zeroes out: the body says "I'm not buying
+  // it" without a word. It is the sanctioned NON-contact verb for data
+  // beats whose staging keeps every object out of arm's reach — the
+  // arms CROSSED AT the data instead of reaching for it.
+  // Angle check (degrees from the down axis, + toward screen-right; limb
+  // angles are ABSOLUTE — the fold is authored end-to-end):
+  //   GEOMETRY (round-4 correction — the panel's pixel reads caught two
+  //   wrong folds: −148/−142 was the shrug's splay, −168 planted the fist
+  //   at the JAW). The true fold is a near-HORIZONTAL forearm: rAU 55 puts
+  //   the near elbow out at (51, −146); rAL −99 swings the forearm almost
+  //   level, left and 9px up — the fist lands at (−2, −154), the sternum.
+  //   The far arm mirrors (lAU −55, lAL 105 — 6px higher): two fists
+  //   stacked at the sternum, the forearms crossing the whole chest.
+  // PHASE-1 VISUAL AUDIT (pose re-key AS SILHOUETTE, evidence
+  // BEFORE_fix3-poses_crossed): the round-4 fold stacked BOTH fists at
+  // the sternum (-2,-154)/(6,-160) — one dark lump across the chest.
+  // The re-key separates the fold: the near fist tucks UNDER at the far
+  // elbow (rAL -99 → -80, fist rises to -136), the far fist wraps OVER
+  // past the near elbow (lAL 105 → 118, fist climbs to -171) — two
+  // separated fist masses, two elbow points, a readable X. Hands are the
+  // GRIP glyph (closed contact).
+  crossed: { ...base(), lean: 2, headTilt: 4, lAU: -55, lAL: 118, rAU: 55, rAL: -80, lLU: -6, rLU: 8, rLL: 4, browAngle: 12, smile: 0.06, browRaise: 0.14, pelvisTilt: -2, shoulderDrop: 4, lHand: "grip", rHand: "grip" }
+};
+function blendPose(a, b, t) {
+  const o = {};
+  Object.keys(a).forEach((k) => {
+    const av = a[k];
+    const bv = b[k];
+    if (typeof av === "string" || typeof bv === "string") {
+      o[k] = t < 0.5 ? av ?? bv : bv ?? av;
+      return;
+    }
+    o[k] = lerp(av ?? 0, bv ?? 0, t);
+  });
+  return o;
+}
+var Stickman = class _Stickman {
+  /** deterministic time-based pose evaluation */
+  static poseAt(t, opts) {
+    const seed = opts.seed ?? 0;
+    const gesture = opts.gesture || "idle";
+    let leanDelayed = null;
+    let pose;
+    if (opts.speaking && (gesture === "present" || gesture === "idle" || gesture === "close")) {
+      if (opts.sentenceId !== void 0) {
+        const list = opts.pointBias === "right" ? ["talkA", "pointR", "present", "count2", "pointR", "talkB", "count1"] : opts.pointBias === "left" ? ["talkB", "pointL", "present", "count2", "pointL", "talkA", "count1"] : ["talkA", "talkB", "present", "count2", "pointR", "count3", "talkC"];
+        const pick = (id) => POSES[list[Math.min(list.length - 1, Math.floor(hashStr(id) * list.length))]];
+        const cyc = pick(opts.sentenceId);
+        const prevPose = pick(opts.prevSentenceId ?? opts.sentenceId);
+        const st = opts.sentenceT ?? 1e9;
+        let holdD = null;
+        if (opts.wordTimes && opts.words) {
+          for (let wi = 0; wi < opts.wordTimes.length; wi++) {
+            const d = opts.wordTimes[wi] - t;
+            if (d > 0 && d <= 200 && accentFire(opts.words[wi] ?? "")) {
+              holdD = holdD === null ? d : Math.min(holdD, d);
+            }
+          }
+        }
+        const stEff = holdD !== null ? st - (200 - holdD) : st;
+        const anti = stEff < 150 ? Math.sin(stEff / 150 * Math.PI) * 0.45 : 0;
+        const sT = Math.max(0, stEff - 150);
+        const antiLag = stEff - 105 < 150 && stEff > 105 ? Math.sin((stEff - 105) / 150 * Math.PI) * 0.45 : 0;
+        const fUpLag = Math.max(0, springTo(0, 1, Math.max(0, sT - 105), 150, 10.5) - antiLag);
+        leanDelayed = lerp(prevPose.lean, cyc.lean, fUpLag);
+        const fUp = Math.max(0, springTo(0, 1, sT, 150, 10.5) - anti);
+        const fLo = Math.max(0, springTo(0, 1, Math.max(0, sT - 90), 150, 10.5) - anti * 0.7);
+        const up = blendPose(prevPose, cyc, fUp);
+        const lo = blendPose(prevPose, cyc, fLo);
+        pose = { ...up, lAL: lo.lAL, rAL: lo.rAL };
+        {
+          const dArmR = Math.abs(cyc.rAU - prevPose.rAU) + Math.abs(cyc.rAL - prevPose.rAL);
+          const dArmL = Math.abs(cyc.lAU - prevPose.lAU) + Math.abs(cyc.lAL - prevPose.lAL);
+          const side = dArmR >= dArmL ? "r" : "l";
+          const U = 58, L = 54;
+          const fkHand = (au, al) => {
+            const ex = Math.sin(au * D2R) * U, ey = Math.cos(au * D2R) * U;
+            return { x: ex + Math.sin(al * D2R) * L, y: ey + Math.cos(al * D2R) * L };
+          };
+          const A = side === "r" ? fkHand(prevPose.rAU, prevPose.rAL) : fkHand(prevPose.lAU, prevPose.lAL);
+          const B = side === "r" ? fkHand(cyc.rAU, cyc.rAL) : fkHand(cyc.lAU, cyc.lAL);
+          const dist = Math.hypot(B.x - A.x, B.y - A.y);
+          if (dist > 26) {
+            const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2;
+            const nx = -(B.y - A.y) / dist, ny = (B.x - A.x) / dist;
+            const lift = Math.min(dist * 0.18, 20) * (mx >= 0 ? 1 : -1);
+            const C = { x: mx + nx * lift, y: my + ny * lift };
+            const w = Math.max(fUp, fLo);
+            const k = Math.max(0, 1 - w);
+            const px = k * k * A.x + 2 * k * w * C.x + w * w * B.x;
+            const py = k * k * A.y + 2 * k * w * C.y + w * w * B.y;
+            const dc = Math.min(Math.hypot(px, py), U + L - 1);
+            const cosE = Math.min(1, Math.max(-1, (U * U + L * L - dc * dc) / (2 * U * L)));
+            const cosA = Math.min(1, Math.max(-1, (U * U + dc * dc - L * L) / (2 * U * dc)));
+            const alpha = Math.acos(cosA);
+            const thT = Math.atan2(px, py);
+            let best = null;
+            for (const sgn of [1, -1]) {
+              const au = thT + sgn * alpha;
+              const ex = Math.sin(au) * U, ey = Math.cos(au) * U;
+              const al = Math.atan2(px - ex, py - ey);
+              const auD = (side === "r" ? pose.rAU : pose.lAU) * D2R;
+              const alD = (side === "r" ? pose.rAL : pose.lAL) * D2R;
+              const e = Math.abs(au - auD) + Math.abs(al - alD);
+              if (best === null || e < best.e) best = { au: au / D2R, al: al / D2R, e };
+            }
+            if (best) {
+              const arcK = Math.sin(Math.PI * clamp01(fUp)) * 0.9;
+              if (side === "r") {
+                pose = { ...pose, rAU: lerp(pose.rAU, best.au, arcK), rAL: lerp(pose.rAL, best.al, arcK) };
+              } else {
+                pose = { ...pose, lAU: lerp(pose.lAU, best.au, arcK), lAL: lerp(pose.lAL, best.al, arcK) };
+              }
+            }
+          }
+        }
+        if (holdD !== null) {
+          const dArmR2 = Math.abs(cyc.rAU - prevPose.rAU) + Math.abs(cyc.rAL - prevPose.rAL);
+          const away = dArmR2 >= Math.abs(cyc.lAU - prevPose.lAU) + Math.abs(cyc.lAL - prevPose.lAL) ? -1 : 1;
+          const loadK = clamp01((200 - holdD) / 200) * 0.35;
+          pose = {
+            ...pose,
+            lean: pose.lean + away * 5 * loadK,
+            rAU: pose.rAU + away * 9 * loadK,
+            lAU: pose.lAU - away * 9 * loadK,
+            rootY: pose.rootY + 2.5 * loadK
+          };
+        }
+        let accent = 0;
+        let full = 0;
+        if (opts.wordTimes) {
+          for (let wi = 0; wi < opts.wordTimes.length; wi++) {
+            const wt = opts.wordTimes[wi];
+            if (t >= wt && t < wt + ACCENT_WINDOW_MS) {
+              const w = opts.words?.[wi];
+              const isFull = w ? accentFire(w) : false;
+              const tier = w ? isFull ? 1 : 12 / 44 : 1;
+              accent = Math.max(accent, accentEnv(t - wt) * tier);
+              if (isFull) full = Math.max(full, accentEnv(t - wt));
+            }
+          }
+        }
+        const arc = Math.sin(Math.PI * clamp01(fUp));
+        pose = {
+          ...pose,
+          // PHASE 3: the hero strike rides ON TOP of the two-tier accent —
+          // the tier-1 envelope drives the 2.4x increment, the whisper tier
+          // stays at the ambient register (motion contrast, not louder noise).
+          rAL: pose.rAL + accent * 44 + full * 44 * (HERO.strikeMul - 1) + arc * 20,
+          lAU: pose.lAU - accent * 26 - full * 26 * (HERO.strikeMul - 1) - arc * 14,
+          lean: pose.lean + (accent * 2 + arc * 1.2),
+          headTilt: pose.headTilt - accent * 1.6,
+          shoulderTilt: (pose.shoulderTilt ?? 0) + accent * 6 + full * 4,
+          // PANEL ACCEPTANCE (audit FIX 5 — THE HEAD LEAD): the head answers
+          // the voice INSIDE the sentence — a small yaw into the presenting
+          // side on every accent, on top of the content-bias yaw. The body
+          // follows the emphasis instead of waiting for the next sentence.
+          // PHASE 3 (hero register): on tier-1 strikes the head LEADS the
+          // take by HERO.headLeadDeg — the head-lead take the audit lists
+          // as one of the three body-action hero events.
+          headYaw: (pose.headYaw ?? 0) + accent * 3.5 + full * HERO.headLeadDeg
+        };
+      } else {
+        const cyc = ["talkA", "talkB", "talkC"];
+        const raw = t / 2900 + seed;
+        const idx = (Math.floor(raw) % 3 + 3) % 3;
+        const phT = raw - Math.floor(raw);
+        const prev = POSES[cyc[(idx + 2) % 3]];
+        const cur = POSES[cyc[idx]];
+        const TRANS = 620;
+        const k = clamp01(phT * 2900 / TRANS);
+        pose = blendPose(prev, cur, clamp01(springTo(0, 1, k * TRANS, 150, 19)));
+      }
+    } else if (opts.speaking && gesture === "pointR") {
+      pose = POSES.pointR;
+    } else if (opts.speaking && gesture === "pointL") {
+      pose = POSES.pointL;
+    } else if (opts.speaking && gesture === "think") {
+      pose = POSES.think;
+    } else if (!opts.speaking) {
+      pose = POSES.idle;
+    } else {
+      pose = POSES[gesture] ?? POSES.idle;
+    }
+    const sway = Math.sin(t / 1900 + seed * 7.3) * 2.2 + drift(t / 3100 + seed * 2.6, 3) * 1.4;
+    const breathe = Math.sin(t / 2400 + seed * 3.1) * 2.4 + drift(t / 5300 + seed * 1.2, 5) * 1.1;
+    const jitter = opts.speaking ? Math.sin(t / 610 + seed) * 1.1 + drift(t / 1700 + seed, 9) * 0.5 : 0;
+    const leaned = {
+      ...pose,
+      lean: pose.lean + sway * 0.4,
+      rootY: pose.rootY + breathe + (opts.speaking ? jitter : 0),
+      headTilt: pose.headTilt + sway * 0.25
+    };
+    const leanLagged = leaned.lean * 0.82 + 0.18 * (POSES[gesture]?.lean ?? 0);
+    const headLag = leanDelayed !== null ? (leaned.lean - leanDelayed) * 0.55 : (leaned.lean - leanLagged) * 0.6;
+    return {
+      ...leaned,
+      headTilt: leaned.headTilt + headLag
+    };
+  }
+  /** walk-cycle pose: phase 0..1 one full stride pair.
+   *  AUDIT-ROUND-3 (Fix 2 — THE KEYED WALK): the external panel's walk
+   *  verdict was 2/10 — "a standing pose smeared with ghost trails...
+   *  a mannequin... rig-pivot animation with motion-blur layered on top
+   *  to fake walk energy." Root cause, architectural: a continuous
+   *  function has no extremes — every frame is the average, and the eye
+   *  reads the average as a puppet mid-glide. Ten rounds of amplitude
+   *  patches (M1's spread/pass/push pulses) never changed that verdict
+   *  because they patched amplitudes, not construction.
+   *
+   *  THE KEYED WALK: one stride drawn as EIGHT keyed poses — the four
+   *  classical extremes (CONTACT / DOWN / PASS / PUSH) plus their
+   *  in-between anchors — interpolated with a smoothstep hold between
+   *  keys, the way hand-drawn walks are built. Every frame now bends
+   *  toward an extreme. The caricature lives IN the keys (the DOWN key
+   *  sinks past the anatomical floor with the knee flexed; the PASS key
+   *  drives the swing knee high while the body stretches tall); the
+   *  analytic pulse layer retires entirely.
+   *
+   *  What survives unchanged:
+   *   - the GROUND-ANCHORED pelvis: rootY is still the stance leg's
+   *     vertical reach (analytic, exact, scrub-safe), so the planted
+   *     foot stays on the ground line BY CONSTRUCTION;
+   *   - the contrapposto rig terms (pelvis tilt / shoulder counter);
+   *   - the phase convention (left swings (0, 0.5), plants at 0.5;
+   *     right at +0.5) — walkIn's stride coupling and walkSmear's
+   *     mid-swing window stay aligned.
+   *  What is FIXED on the way: the arm swing is now CONTRALATERAL (the
+   *  same-side arm opposes the same-side leg — the analytic cycle
+   *  coupled them ipsilaterally, an anatomy bug the still-frame audits
+   *  never caught).
+   *  Pure function of phase — scrub-determinism preserved exactly. */
+  static walkPose(phase, speed = 1) {
+    const ph = (phase % 1 + 1) % 1;
+    const WK = [
+      // PUSH / toe-off — the trailing leg extends, body drives forward
+      // B11: the push toe 22 -> 12 — the pointed-toe kick read as a
+      // goose-step; 12 keeps the roll-through without the ballet foot.
+      // C5 FIX (market review §2.1): the mid-stride toe extremes soften
+      // (12 → 8, -16 → -10, -14 → -9, 16 → 10) — a still frame taken
+      // mid-stride (the sweep frames) must not show a ballet turnout; the
+      // roll-through survives at a quieter register.
+      { at: 0, lu: -24, ll: -30, lift: 2, toe: 8, root: 0, lean: 5, chin: 1 },
+      // knee-high swing — the caricatured pass of the SWING leg
+      // (AUDIT-ROUND-3 iter-2: -46 → -50, the knee drives harder)
+      // B11: the knee drives -44 (was -50) and the ankle flexes toe-UP
+      // (-16) — the swing leg leads with the HEEL like a walked step, not
+      // the pointed-toe kick the audit named the goose-step.
+      { at: 0.1, lu: -6, ll: -44, lift: 15, toe: -10, root: -2, lean: 4, chin: 0 },
+      // mid-swing — the thigh sweeps forward, the foot clears the ground
+      { at: 0.25, lu: 12, ll: -30, lift: 17, toe: -10, root: -3, lean: 3, chin: 0 },
+      // REACH — the leg extends, the heel presents ahead
+      { at: 0.4, lu: 25, ll: -6, lift: 4, toe: -9, root: 2, lean: 4, chin: -2 },
+      // CONTACT — the lunge: leg extended ahead, heel strikes, body LOW,
+      // the chin tucks INTO the plant
+      // P1 (Verdict report — MOTION RE-REGISTRATION): the vertical extremes
+      // DOUBLE (contact 6 -> 12, down 9 -> 18, pass -7 -> -12) so the four
+      // beats differ in head height by >= 4% of the figure at the 320 twin —
+      // the verdict's acceptance test. The ground anchor keeps the planted
+      // foot ON the line (rootY stays the stance leg's reach).
+      { at: 0.5, lu: 27, ll: 2, lift: 0, toe: -9, root: 12, lean: 5, chin: -4 },
+      // DOWN — the absorb: weight lands, the knee flexes, pelvis LOWEST
+      { at: 0.6, lu: 18, ll: -18, lift: 0, toe: -4, root: 18, lean: 4, chin: -2 },
+      // P1 — THE 2-FRAME HOLD ON THE DOWN KEY: a duplicate DOWN at 0.645
+      // makes the sample HOLD at the absorb for ~50-60ms (2 frames at 30fps
+      // on the film's stride clock) — the weight visibly LANDS instead of
+      // kissing the floor and bouncing on.
+      { at: 0.645, lu: 18, ll: -18, lift: 0, toe: -4, root: 18, lean: 4, chin: -2 },
+      // PASS — the tall crossing: stance leg near-vertical, body TALLEST
+      { at: 0.75, lu: 4, ll: -10, lift: 0, toe: 2, root: -12, lean: 3, chin: 2 },
+      // ROLL-THROUGH — the heel lifts, the toe loads toward the next push
+      // (iter-2: stays tall into the push, root -1 → -3)
+      { at: 0.9, lu: -12, ll: -8, lift: 0, toe: 10, root: -3, lean: 4, chin: 1 }
+    ];
+    const sample = (p) => {
+      const q = (p % 1 + 1) % 1;
+      let i = WK.length - 1;
+      for (let k2 = 0; k2 < WK.length; k2++) if (q >= WK[k2].at) i = k2;
+      const a = WK[i];
+      const b = WK[(i + 1) % WK.length];
+      const span = (b.at > a.at ? b.at : b.at + 1) - a.at;
+      const u = clamp01((q - a.at) / span);
+      const k = u * u * (3 - 2 * u);
+      const L2 = (x, y) => lerp(x, y, k);
+      return {
+        at: 0,
+        lu: L2(a.lu, b.lu),
+        ll: L2(a.ll, b.ll),
+        lift: L2(a.lift, b.lift),
+        toe: L2(a.toe, b.toe),
+        root: L2(a.root, b.root),
+        lean: L2(a.lean, b.lean),
+        chin: L2(a.chin, b.chin)
+      };
+    };
+    const sL = sample(ph);
+    const sR = sample(ph + 0.5);
+    const S = speed;
+    const lLU = sL.lu, lLL = sL.ll, rLU = sR.lu, rLL = sR.ll;
+    const liftL = sL.lift * S, liftR = sR.lift * S;
+    const U = 54, L = 50;
+    const reachL = Math.cos(lLU * D2R) * U + Math.cos(lLL * D2R) * L - liftL;
+    const reachR = Math.cos(rLU * D2R) * U + Math.cos(rLL * D2R) * L - liftR;
+    const rootY = U + L - Math.max(reachL, reachR) + sL.root * S;
+    const armAmp = 1.7;
+    const lAUw = -lLU * armAmp - 7;
+    const rAUw = -rLU * armAmp + 7;
+    const swingL = liftL / (17 * Math.max(0.3, S) || 1);
+    const swingR = liftR / (17 * Math.max(0.3, S) || 1);
+    return {
+      ...base(),
+      rootY,
+      lean: sL.lean,
+      headTilt: sL.chin,
+      lLU,
+      lLL,
+      rLU,
+      rLL,
+      lAU: lAUw,
+      // B11: the elbow FOLDS on BOTH arms now — the forward arm folds
+      // hard (the elbow leads the swing, flexion grows with forwardness),
+      // the back arm keeps a drawn ~14° bend instead of snapping straight
+      // (the old Math.max(0, lAUw) gate left the trailing arm a straight
+      // stick — the audit's "the elbows never bend").
+      lAL: lAUw + 14 + 30 * clamp01(lAUw / 40) * (0.7 + 0.3 * swingL) - 4,
+      rAU: rAUw,
+      rAL: rAUw + 14 + 30 * clamp01(rAUw / 40) * (0.7 + 0.3 * swingR) + 4,
+      smile: 0.35,
+      browRaise: 0.1,
+      lLift: liftL,
+      rLift: liftR,
+      lToe: sL.toe,
+      rToe: sR.toe,
+      pelvisTilt: Math.sin(ph * Math.PI * 4 + Math.PI / 2) * 4 * S,
+      shoulderTilt: -Math.sin(ph * Math.PI * 4 + Math.PI / 2) * 3 * S
+    };
+  }
+  /**
+   * 100-JUDGE PANEL / Phase 2 item 1 — LOCOMOTION SET (report §6 Phase
+   * 2, p.14): "Add runPose (a 70-degree-stride, 2-phase, airborne-pass
+   * walkPose variant with a flight term), hurryWalk (cadence 1.6x, lean
+   * 14 degrees), and slumpWalk (stride 30 degrees, head down 12) as pure
+   * functions beside walkPose. The pelvis-anchoring math generalizes
+   * directly. The host's body can answer urgency and defeat, not only
+   * composure."
+   *
+   * RUNPOSE — a 2-phase run derived from the same analytic machinery:
+   *   • STRIDE: swing amplitude 38° -> 70° (the caricatured run
+   *     spread; ~62% of body height reads as sprint at this rig).
+   *   • 2-PHASE: the legs swap roles exactly once per cycle (no
+   *     double-support window — stance is a single instant, the way a
+   *     run actually works).
+   *   • FLIGHT TERM: both feet leave the ground through the pass —
+   *     rootY gains a −(liftL + liftR − 2·min) term so the pelvis
+   *     RISES when both swings peak; when both lifts exceed the stance
+   *     reach, the root offsets ABOVE the anatomical floor (airborne).
+   *     The math stays pure: rootY remains a closed function of the
+   *     pose's own angles.
+   *   • ARMS PUMP: 84° amplitude, elbows flexed to 96° (a run pumps,
+   *     it never swings); torso leans 12° into the velocity.
+   *   • GROUND TRUTH preserved: at each contact instant the stance
+   *     foot reaches exactly rootY (the anchor math carries over).
+   */
+  static runPose(phase, speed = 1) {
+    const ph = (phase % 1 + 1) % 1;
+    const s = Math.sin(ph * Math.PI * 2);
+    const c = Math.cos(ph * Math.PI * 2);
+    const phR = ph + 0.5;
+    const sR = Math.sin(phR * Math.PI * 2);
+    const cR = Math.cos(phR * Math.PI * 2);
+    const swing = 70 * speed;
+    const strikeL = Math.pow(Math.max(0, (-c - 0.86) / 0.14), 2);
+    const strikeR = Math.pow(Math.max(0, (-cR - 0.86) / 0.14), 2);
+    const liftL = Math.max(0, s) * AMP.swingLiftPx * 1.6 * speed;
+    const liftR = Math.max(0, sR) * AMP.swingLiftPx * 1.6 * speed;
+    const lLU = -c * swing * 0.5 - 5;
+    const rLU = -cR * swing * 0.5 + 5;
+    const lLL = lLU - Math.max(0, s) * 34 * speed - strikeL * 26;
+    const rLL = rLU - Math.max(0, sR) * 34 * speed - strikeR * 26;
+    const U = 54, L = 50;
+    const reachL = Math.cos(lLU * D2R) * U + Math.cos(lLL * D2R) * L - liftL;
+    const reachR = Math.cos(rLU * D2R) * U + Math.cos(rLL * D2R) * L - liftR;
+    const flight = Math.pow(Math.abs(Math.sin(ph * Math.PI * 2)), 3);
+    const rootY = U + L - Math.max(reachL, reachR) - flight * 16 * speed;
+    const pelvisTilt = Math.sin(ph * Math.PI * 4) * 7 * speed;
+    const shoulderTilt = -Math.sin(ph * Math.PI * 4) * 5.5 * speed;
+    const toeFor = (p) => {
+      const sp = (p % 1 + 1) % 1;
+      if (sp < 0.5) {
+        return AMP.toeUpDeg - (AMP.toeUpDeg - AMP.toeDownDeg) * (sp * 2);
+      }
+      const u = (sp - 0.5) * 2;
+      const settle = AMP.toeDownDeg * 0.7;
+      return u < 0.2 ? settle * (1 - u / 0.2) : settle + (AMP.toeUpDeg - settle) * ((u - 0.2) / 0.8);
+    };
+    const armAmp = 1.1;
+    const lAUr = -c * swing * armAmp * 0.6 - 10 + s * 5;
+    const rAUr = c * swing * armAmp * 0.6 + 10 - s * 5;
+    return {
+      ...base(),
+      rootY,
+      lean: 12 + s * 3 + (strikeL + strikeR) * 4,
+      // torso drives INTO the velocity
+      headTilt: -6 - (strikeL + strikeR) * 4 + s * 1.5,
+      // chin leads; strikes tuck it
+      lLU,
+      lLL,
+      rLU,
+      rLL,
+      lAU: lAUr,
+      lAL: lAUr - 96,
+      // pumping elbow flexion
+      rAU: rAUr,
+      rAL: rAUr + 96,
+      smile: 0.15,
+      browRaise: 0.3,
+      // the effort read
+      lLift: liftL,
+      rLift: liftR,
+      lToe: toeFor(ph) + 6,
+      rToe: toeFor(ph + 0.5) + 6,
+      pelvisTilt,
+      shoulderTilt
+    };
+  }
+  /**
+   * Phase 2 item 1 — HURRYWALK: "cadence 1.6x, lean 14 degrees." The
+   * urgent walk — the presenter crossing his stage faster than composure
+   * allows. Pure wrapper: walkPose's analytic machinery at 1.6× tempo
+   * (the caller advances phase 1.6× per unit ground distance), with the
+   * lean and cadence caricature layered on. Arms pre-flex (a hurried man
+   * never lets his arms hang), the brow reads effort, the stride rides
+   * the walk's exact planting math.
+   */
+  static hurryWalk(phase, speed = 1.6) {
+    const p = _Stickman.walkPose(phase, speed);
+    return {
+      ...p,
+      lean: p.lean + 14,
+      // the report's 14° forward drive
+      headTilt: p.headTilt - 3,
+      // chin leads the lean
+      lAU: p.lAU - 12,
+      // pre-flexed arms — hurry carries in the elbows
+      rAU: p.rAU + 12,
+      lAL: p.lAL - 14,
+      rAL: p.rAL + 14,
+      browRaise: Math.max(p.browRaise, 0.25),
+      smile: Math.min(p.smile, 0.15)
+    };
+  }
+  /**
+   * Phase 2 item 1 — SLUMPWALK: "stride 30 degrees, head down 12." The
+   * defeat walk — the mood chapters' body language. Walk machinery at a
+   * 30° stride (speed 0.79 scales swing 38° -> 30°), with the head
+   * DOWN 12°, shoulders rolled forward, the pelvis sagging. The same
+   * pelvis-anchored math; the EMOTION is three additive terms.
+   */
+  static slumpWalk(phase, speed = 0.79) {
+    const p = _Stickman.walkPose(phase, speed);
+    return {
+      ...p,
+      headTilt: p.headTilt + 12,
+      // the report's head-down 12°
+      lean: p.lean - 5,
+      // the shoulders roll back off the hip
+      rootY: p.rootY + 4,
+      // the pelvis sags toward the ground
+      lAU: p.lAU + 18,
+      // arms hang — no swing left in them
+      rAU: p.rAU - 18,
+      lAL: p.lAL - 8,
+      rAL: p.rAL - 8,
+      shoulderTilt: (p.shoulderTilt ?? 0) * 0.5,
+      browRaise: 0.05,
+      browAngle: 10,
+      // the concern read
+      smile: 0
+    };
+  }
+  static blinkScale(t, seed) {
+    const cycle = 3400 + Math.floor(hash01(seed + 1) * 1200);
+    const ph = t % cycle / cycle;
+    if (ph > 0.96) {
+      const b = (ph - 0.96) / 0.04;
+      return Math.max(0.06, 1 - Math.sin(b * Math.PI) * 1.05);
+    }
+    return 1;
+  }
+};
+function walkEase(p) {
+  const A = 0.22, B = 0.78;
+  const vMax = 1 / (B - A + A / 2 + (1 - B) / 2);
+  const sInt = (k) => k * k * k - k * k * k * k / 2;
+  if (p <= 0) return 0;
+  if (p >= 1) return 1;
+  if (p < A) return vMax * A * sInt(p / A);
+  if (p <= B) return vMax * (A / 2 + (p - A));
+  const m = (1 - p) / (1 - B);
+  return 1 - vMax * (1 - B) * sInt(m);
+}
+function walkIn(t, from, to, dur, arrive, rigScale = 1, pSeed) {
+  const p = dur > 0 ? clamp01(t / dur) : 1;
+  const e = walkEase(p);
+  const x = lerp(from, to, e);
+  const walking = p < 0.995;
+  const seedN = pSeed !== void 0 ? hash01(pSeed) : hash01(from * 0.0137 + to * 73e-4);
+  const speed = 1.15 * (0.9 + 0.22 * seedN);
+  const stridePx = 152 * (0.92 + 0.16 * seedN) * speed * Math.max(0.1, rigScale);
+  const cruiseWob = Math.sin(t / 900 + seedN * 6.28) * 0.03;
+  const phase = (to - from) * e / stridePx;
+  let pose;
+  if (walking) {
+    pose = Stickman.walkPose(phase, speed * (1 + cruiseWob));
+    if (p < 0.22) {
+      pose = { ...pose, lean: pose.lean + 5 * (1 - p / 0.22) };
+    } else if (p > 0.78) {
+      pose = { ...pose, lean: pose.lean - 4 * ((p - 0.78) / 0.22) };
+    }
+    if (arrive && p > 0.76) {
+      const k = (p - 0.76) / 0.24;
+      const kk = k * k * (3 - 2 * k);
+      const kb = clamp01((p - 0.86) / 0.14);
+      const settled = blendPose(pose, arrive, kk);
+      const dragT = clamp01((p - 0.8) / 0.18);
+      pose = {
+        ...settled,
+        // the back foot closes (the drag): the near leg's angle eases
+        // toward the arrival's stance while the FAR leg lags 120ms —
+        // the classic closing step
+        rootY: settled.rootY + Math.sin(Math.min(1, kb) * Math.PI) * 3 + Math.sin(clamp01((p - 0.9) / 0.1) * Math.PI) * 1.5,
+        pelvisTilt: (settled.pelvisTilt ?? 0) + (1 - kb) * 6,
+        lLift: Math.max(0, (settled.lLift ?? 0) - dragT * 4)
+      };
+    }
+  } else {
+    pose = arrive ?? Stickman.poseAt(t - dur, { gesture: "idle", speaking: false });
+  }
+  return { x, pose, walking, phase };
+}
+var ACCENT_WINDOW_MS = 440;
+function accentEnv(dt) {
+  if (dt < 0 || dt > ACCENT_WINDOW_MS) return 0;
+  if (dt < 80) return -0.4 * Math.sin(dt / 80 * Math.PI * 0.5);
+  if (dt < 170) return Math.sin((dt - 80) / 90 * Math.PI * 0.5);
+  const p = (dt - 170) / 270;
+  const travel = p < 0.8 ? 0.8 * (1 - Math.pow(1 - p / 0.8, 2)) : 0.8 + 0.2 * Math.pow(Math.sin((p - 0.8) / 0.2 * Math.PI * 0.5), 2);
+  return 1 - travel;
+}
+var ACCENT_STOPWORDS = /* @__PURE__ */ new Set([
+  "the",
+  "a",
+  "an",
+  "and",
+  "or",
+  "but",
+  "nor",
+  "so",
+  "yet",
+  "for",
+  "of",
+  "to",
+  "in",
+  "on",
+  "at",
+  "by",
+  "up",
+  "off",
+  "out",
+  "as",
+  "is",
+  "are",
+  "was",
+  "were",
+  "be",
+  "been",
+  "being",
+  "am",
+  "do",
+  "does",
+  "did",
+  "doing",
+  "have",
+  "has",
+  "had",
+  "will",
+  "would",
+  "can",
+  "could",
+  "should",
+  "shall",
+  "may",
+  "might",
+  "must",
+  "it",
+  "its",
+  "this",
+  "that",
+  "these",
+  "those",
+  "he",
+  "she",
+  "his",
+  "her",
+  "him",
+  "they",
+  "them",
+  "their",
+  "we",
+  "our",
+  "us",
+  "you",
+  "your",
+  "me",
+  "my",
+  "if",
+  "then",
+  "than",
+  "when",
+  "while",
+  "what",
+  "which",
+  "who",
+  "whom",
+  "whose",
+  "why",
+  "how",
+  "all",
+  "any",
+  "both",
+  "each",
+  "few",
+  "more",
+  "most",
+  "other",
+  "some",
+  "such",
+  "not",
+  "only",
+  "own",
+  "same",
+  "too",
+  "very",
+  "just",
+  "also",
+  "there",
+  "here",
+  "now",
+  "even",
+  "ever",
+  "into",
+  "over",
+  "under",
+  "about",
+  "from",
+  "with",
+  "without",
+  "within",
+  "because",
+  "after",
+  "before",
+  "between",
+  "through",
+  "during",
+  "against",
+  "one",
+  "two",
+  "get",
+  "got",
+  "gonna",
+  "going",
+  "want",
+  "like"
+]);
+function accentFire(word) {
+  if (!word) return false;
+  const w = word.toLowerCase().replace(/[^a-z]/g, "");
+  if (w.length < 3 || ACCENT_STOPWORDS.has(w)) return false;
+  return hashStr(w) < 0.52;
+}
+
+// src/lib/engine/script-data.ts
+var P = (type, sceneKey, props = {}) => ({
+  type,
+  sceneKey,
+  ...props
+});
+var SCRIPT = [
+  // ────────────────────────────────────────────────────────────────────────────
+  // COLD OPEN — THE CONFIDENCE PARADOX  [0:00 – 1:05]
+  // ────────────────────────────────────────────────────────────────────────────
+  {
+    id: "cold",
+    title: "The confidence paradox",
+    beats: [
+      {
+        vo: "In 2026, BNY surveyed 501 ultra-high-net-worth individuals \u2014 every one of them with at least ten million dollars in investable assets.",
+        pauseAfter: 550,
+        scene: P("twinNumbers", "co-open", {
+          phase: "intro",
+          cornerNote: "BNY Wealth \xB7 Wealth in Motion 2026 \xB7 n = 501 \xB7 $10M+ investable assets"
+        })
+      },
+      {
+        vo: "Two numbers from that survey, put side by side, tell you almost everything about the state of wealth transfer at the top of the market.",
+        pauseAfter: 550,
+        scene: P("twinNumbers", "co-open", { phase: "beside" })
+      },
+      {
+        vo: "Sixty-seven percent said they were highly confident their estate plan would meet its objectives.",
+        pauseAfter: 500,
+        voStyle: "reveal",
+        dropOut: true,
+        scene: P("twinNumbers", "co-open", { phase: "revealA" })
+      },
+      {
+        vo: "Fifty-three percent admitted their plan was not complete.",
+        pauseAfter: 550,
+        voStyle: "reveal",
+        dropOut: true,
+        scene: P("twinNumbers", "co-open", { phase: "revealB" })
+      },
+      {
+        vo: "Read that again. The majority of the wealthiest people in America are confident in plans they themselves describe as unfinished.",
+        pauseAfter: 650,
+        voStyle: "reveal",
+        scene: P("twinNumbers", "co-open", { phase: "collide" })
+      },
+      {
+        vo: "That is not a documentation problem. That is a perception problem \u2014 and perception problems are the expensive kind, because nobody bills you for them until it's too late.",
+        pauseAfter: 650,
+        scene: P("twinNumbers", "co-open", { phase: "verdict" })
+      },
+      {
+        vo: "I'm going to show you exactly where these plans break \u2014 in three layers \u2014 what the trust structures actually do and, just as importantly, what they cost you. And at the end, I'll give you a five-layer scorecard you can run your own plan against in about ten minutes.",
+        pauseAfter: 600,
+        scene: P("host", "co-promise", {
+          stage: "desk",
+          gesture: "present",
+          expression: "measured",
+          entrance: "walk",
+          kicker: "TODAY",
+          headline: "Where the plans break \u2014",
+          sub: "three gaps \xB7 the structures \xB7 what they cost \xB7 a five-layer scorecard"
+        })
+      },
+      {
+        vo: "One note before we start: nothing here is legal or tax advice. This is education. The execution belongs to a qualified estate attorney in your jurisdiction \u2014 and by the end, you'll know exactly what to ask them.",
+        pauseAfter: 500,
+        scene: P("host", "co-promise", {
+          kicker: "EDUCATION, NOT ADVICE",
+          headline: "One note before we start",
+          sub: "the execution belongs to a qualified estate attorney in your jurisdiction"
+        })
+      }
+    ]
+  },
+  // ────────────────────────────────────────────────────────────────────────────
+  // ACT I — WHAT THE DATA ACTUALLY SAYS  [1:05 – 3:20]
+  // ────────────────────────────────────────────────────────────────────────────
+  {
+    id: "data",
+    title: "What the data actually says",
+    beats: [
+      {
+        vo: "Let's be precise about the evidence, because this topic is full of recycled statistics that fall apart under scrutiny \u2014 we'll deal with the biggest one later in this video.",
+        pauseAfter: 550,
+        scene: P("host", "da-lead", {
+          stage: "shelf",
+          gesture: "present",
+          entrance: "walk",
+          kicker: "ACT I \xB7 THE EVIDENCE",
+          headline: "Precision first",
+          sub: "every number on screen carries its source \u2014 and one famous statistic dies later"
+        })
+      },
+      {
+        vo: "BNY's report is called Wealth in Motion. Five hundred and one respondents, ten million plus in investable assets. Here's the anatomy of their planning, element by element:",
+        pauseAfter: 550,
+        scene: P("statCards", "da-card", {
+          cards: [
+            { big: "501", label: "UHNW respondents", tag: "BNY \xB7 Wealth in Motion 2026", tone: "gold" },
+            { big: "$10M+", label: "minimum investable assets", tone: "neutral" }
+          ],
+          source: "BNY Wealth \u2014 Wealth in Motion (2026)"
+        })
+      },
+      {
+        vo: "Seventy-one percent have a healthcare directive. Sixty-nine percent have a will. Sixty-three percent have a durable financial power of attorney. Fifty percent have a revocable trust.",
+        pauseAfter: 550,
+        scene: P("barsCompare", "da-bars", {
+          title: "The anatomy of an estate plan \xB7 % complete",
+          bars: [
+            { label: "healthcare directive", value: 71, tone: "gold" },
+            { label: "will", value: 69, tone: "gold" },
+            { label: "durable financial POA", value: 63, tone: "gold" },
+            { label: "revocable trust", value: 50, tone: "neutral" },
+            { label: "asset titling coordinated", value: 44, tone: "down" },
+            { label: "irrevocable trust", value: 43, tone: "down" },
+            { label: "business succession plan", value: 31, tone: "down" }
+          ],
+          yMax: 100,
+          source: "BNY Wealth \u2014 Wealth in Motion (2026)"
+        })
+      },
+      {
+        vo: "Forty-four percent have actually coordinated their asset titling \u2014 meaning the assets are titled to match the documents. Forty-three percent have an irrevocable trust. And thirty-one percent \u2014 less than a third \u2014 have a business succession plan.",
+        pauseAfter: 600,
+        scene: P("barsCompare", "da-bars", {})
+      },
+      {
+        vo: "Notice the shape of that curve. It descends. The cheap, simple documents are nearly universal. The expensive, complex, genuinely protective work \u2014 titling, irrevocable structures, succession \u2014 is where completion collapses.",
+        pauseAfter: 600,
+        scene: P("bigText", "da-curve", {
+          lines: ["The cheap documents are universal.", "The protective work is where", "completion collapses."]
+        })
+      },
+      {
+        vo: "And here's the detail most coverage missed. BNY also surveyed trust and estate attorneys at the Heckerling Institute \u2014 the premier estate planning conference in the United States \u2014 about the top mistakes they see.",
+        pauseAfter: 550,
+        scene: P("quoteCard", "da-heck", {
+          kicker: "THE DETAIL MOST COVERAGE MISSED",
+          lines: ["BNY also surveyed the attorneys \u2014", "at the Heckerling Institute \u2014", "about the top mistakes they see."],
+          icon: "asterisk",
+          soft: true,
+          source: "BNY survey of trust & estate attorneys \xB7 Heckerling Institute (2026)"
+        })
+      },
+      {
+        vo: "The number one answer, cited by thirty-nine percent: the families don't fully understand their own estate plans. Twenty-six percent cited asset titling errors. Nineteen percent cited outdated documents.",
+        pauseAfter: 600,
+        scene: P("barsCompare", "da-mistakes", {
+          title: "The attorneys\u2019 verdict \xB7 top mistakes cited",
+          bars: [
+            { label: "families don\u2019t fully understand their own plans", value: 39, tone: "down" },
+            { label: "asset titling errors", value: 26, tone: "down" },
+            { label: "outdated documents", value: 19, tone: "down" }
+          ],
+          yMax: 100,
+          source: "BNY / Heckerling attorney survey (2026)"
+        })
+      },
+      {
+        vo: "So the first finding is uncomfortable but clean: at this wealth level, an estate plan is rarely missing. It's uncomprehended, uncoordinated, and uncurrent.",
+        pauseAfter: 650,
+        voStyle: "reveal",
+        dropOut: true,
+        scene: P("bigText", "da-3words", {
+          lines: ["Uncomprehended.", "Uncoordinated.", "Uncurrent."]
+        })
+      },
+      {
+        vo: "Three different failures, and none of them are solved by paying a lawyer to draft one more document.",
+        pauseAfter: 550,
+        scene: P("host", "da-3words", {
+          gesture: "shrug",
+          kicker: "FINDING ONE",
+          headline: "None of these are solved",
+          sub: "by paying a lawyer to draft one more document"
+        })
+      },
+      {
+        vo: "There's a second dataset that sharpens this. Bernstein \u2014 the AllianceBernstein unit \u2014 interviewed 107 ultra-wealthy clients with an average net worth of two hundred million dollars for their 2026 Wealth Beyond Measure report. These are not merely rich families; this is family-office territory.",
+        pauseAfter: 550,
+        scene: P("statCards", "da-bernstein", {
+          cards: [
+            { big: "107", label: "ultra-wealthy clients interviewed", tag: "Bernstein \xB7 Wealth Beyond Measure 2026", tone: "gold" },
+            { big: "$200M", label: "average net worth \u2014 family-office territory", tone: "neutral" }
+          ],
+          source: "Bernstein \u2014 Wealth Beyond Measure (2026)"
+        })
+      },
+      {
+        vo: "Among the business owners in that study: seventy-two percent could clearly articulate their estate plan. Only fifty-six percent could articulate their succession plan.",
+        pauseAfter: 600,
+        scene: P("splitNumbers", "da-split", {
+          mode: "vs",
+          cornerNote: "among business owners \xB7 Bernstein 2026",
+          stats: [
+            { big: "72%", label: "can articulate the estate plan \u2014 who inherits", tone: "gold" },
+            { big: "56%", label: "can articulate the succession plan \u2014 who runs it", tone: "down" }
+          ]
+        })
+      },
+      {
+        vo: "That sixteen-point gap is the entire thesis of this video in one statistic. Wealthy families are excellent at deciding who receives the assets. They are mediocre at deciding who runs things \u2014 the business, the trusts, the family itself.",
+        pauseAfter: 550,
+        scene: P("splitNumbers", "da-split", { mode: "vs-punch" })
+      },
+      {
+        vo: "Distribution is solved. Continuity is not.",
+        pauseAfter: 700,
+        voStyle: "reveal",
+        dropOut: true,
+        scene: P("bigText", "da-thesis", {
+          lines: ["Distribution is solved.", "Continuity is not."]
+        })
+      },
+      {
+        vo: "So why does the work stall? Three gaps. And the first one is the one nobody sends an invoice for.",
+        pauseAfter: 700,
+        scene: P("host", "da-three", {
+          gesture: "count1",
+          kicker: "THE ROADMAP",
+          headline: "Three gaps \u2014 and the first one",
+          sub: "is the one nobody sends an invoice for"
+        })
+      }
+    ]
+  },
+  // ────────────────────────────────────────────────────────────────────────────
+  // ACT II — GAP ONE: THE PEOPLE PROBLEM  [3:20 – 6:40]
+  // ────────────────────────────────────────────────────────────────────────────
+  {
+    id: "people",
+    title: "Gap one \u2014 the people problem",
+    beats: [
+      {
+        vo: "The most cited research on why wealth transfers fail comes from Roy Williams and Vic Preisser, who studied 3,250 wealthy families over twenty years, published in Preparing Heirs. Their attribution of failure:",
+        pauseAfter: 550,
+        scene: P("pieChart", "pe-donut", {
+          title: "Why wealth transfers fail",
+          donut: true,
+          slices: [
+            { label: "breakdown of communication & trust inside the family", value: 60, tone: "gold" },
+            { label: "inadequately prepared heirs", value: 25, tone: "neutral" },
+            { label: "legal, tax & technical failures", value: 15, tone: "sage" }
+          ],
+          source: "Williams & Preisser \xB7 Preparing Heirs (2003) \xB7 3,250 families, 20 years"
+        })
+      },
+      {
+        vo: "Sixty percent: breakdown of communication and trust inside the family. Twenty-five percent: inadequately prepared heirs. Fifteen percent: legal, tax, and technical failures \u2014 the stuff estate planning conferences actually talk about.",
+        pauseAfter: 550,
+        scene: P("pieChart", "pe-donut", {})
+      },
+      {
+        vo: "Now \u2014 both sides, as always on this channel. That study is one body of practitioner research, not a peer-reviewed census. Treat the exact percentages as directional, not gospel. But the direction is corroborated by the live 2026 data, and this is where it gets interesting.",
+        pauseAfter: 550,
+        scene: P("quoteCard", "pe-caveat", {
+          kicker: "BOTH SIDES, AS ALWAYS",
+          lines: ["One body of practitioner research \u2014", "not a peer-reviewed census.", "Directional. But corroborated by the 2026 data."],
+          icon: "shield",
+          soft: true
+        })
+      },
+      {
+        vo: "BNY found that only twenty percent of respondents said their heirs are very prepared to manage inherited wealth. Forty-two percent openly fear their heirs lack financial literacy. Forty-five percent say their heirs have limited experience handling significant money.",
+        pauseAfter: 600,
+        scene: P("barsCompare", "pe-heirs", {
+          title: "The readiness gap \xB7 BNY 2026",
+          bars: [
+            { label: "heirs are \u201Cvery prepared\u201D to manage inherited wealth", value: 20, tone: "down" },
+            { label: "fear their heirs lack financial literacy", value: 42, tone: "down" },
+            { label: "heirs have limited experience with significant money", value: 45, tone: "down" }
+          ],
+          yMax: 100,
+          source: "BNY Wealth \u2014 Wealth in Motion (2026)"
+        })
+      },
+      {
+        vo: "And what do families do with that fear? They delay. BNY's data shows respondents intend to transfer meaningful wealth during their lifetimes \u2014 yet fifty-five percent of total wealth is still expected to move only after the owner dies.",
+        pauseAfter: 550,
+        scene: P("dotGrid", "pe-delay", {
+          total: 100,
+          highlight: 55,
+          caption: "of total wealth moves only after the owner dies",
+          source: "BNY Wealth \u2014 Wealth in Motion (2026)"
+        })
+      },
+      {
+        vo: "The plan says \u201Cengage the next generation.\u201D The behavior says \u201Cpostpone until I\u2019m not here to see it.\u201D",
+        pauseAfter: 700,
+        voStyle: "reveal",
+        scene: P("bigText", "pe-plan", {
+          lines: ["The plan says: engage.", "The behavior says: postpone."]
+        })
+      },
+      {
+        vo: "Now, the statistic you\u2019ve heard \u2014 \u201Cseventy percent of family wealth is gone by the second generation, ninety by the third.\u201D Shirtsleeves to shirtsleeves.",
+        pauseAfter: 550,
+        scene: P("host", "pe-myth1", {
+          gesture: "present",
+          kicker: "THE STATISTIC YOU\u2019VE HEARD",
+          headline: "\u201C70% gone by generation two.\u201D",
+          sub: "shirtsleeves to shirtsleeves \u2014 now hold that thought"
+        })
+      },
+      {
+        vo: "I need to be straight with you: the CFA Institute has examined this, and family wealth researcher Jim Grubman traced it back to a single, methodologically flawed study from 1987. There is no robust evidence for a seventy-percent failure rule. None.",
+        pauseAfter: 650,
+        voStyle: "reveal",
+        dropOut: true,
+        scene: P("stampCard", "pe-myth2", {
+          stamp: "NO EVIDENCE",
+          tone: "down",
+          sub: "the 70% rule traces to a single, methodologically flawed study",
+          dataChip: { big: "1987", label: "one flawed study \u2014 CFA Institute \xB7 Jim Grubman" }
+        })
+      },
+      {
+        vo: "But here\u2019s the twist that makes the myth dangerous rather than merely wrong \u2014 and Grubman makes this point himself: when parents believe wealth inevitably destroys heirs, they shield their children from financial decisions entirely.",
+        pauseAfter: 550,
+        scene: P("quoteCard", "pe-twist", {
+          kicker: "WHY THE MYTH IS DANGEROUS, NOT JUST WRONG",
+          lines: ["Parents who believe the myth", "shield their children from", "financial decisions entirely."],
+          icon: "asterisk"
+        })
+      },
+      {
+        vo: "The children arrive at the inheritance with zero practice. And the prophecy fulfills itself. The false statistic causes the failure it predicts.",
+        pauseAfter: 700,
+        voStyle: "quote",
+        voice: "en-GB-SoniaNeural",
+        dropOut: true,
+        scene: P("quoteCard", "pe-prophecy", {
+          kicker: "JIM GRUBMAN \xB7 VIA CFA INSTITUTE",
+          lines: ["\u201CIt then becomes", "a self-fulfilling prophecy.\u201D"],
+          icon: "quote",
+          soft: true
+        })
+      },
+      {
+        vo: "So what do the confident families do instead? Back to Bernstein's two-hundred-million-dollar cohort. They split respondents by confidence in their estate planning, and the difference was stark:",
+        pauseAfter: 550,
+        scene: P("host", "pe-instead", {
+          gesture: "present",
+          kicker: "WHAT THE CONFIDENT FAMILIES DO",
+          headline: "The confidence split",
+          sub: "Bernstein \xB7 $200M average cohort \xB7 split by estate-planning confidence"
+        })
+      },
+      {
+        vo: "Ninety-three percent of high-confidence families have a concrete plan to prepare the rising generation for leadership. Among low-confidence families: sixty-one percent.",
+        pauseAfter: 600,
+        scene: P("barsCompare", "pe-confidence", {
+          title: "A concrete plan to prepare the rising generation",
+          bars: [
+            { label: "high-confidence families", value: 93, tone: "gold" },
+            { label: "low-confidence families", value: 61, tone: "neutral" }
+          ],
+          yMax: 100,
+          source: "Bernstein \u2014 Wealth Beyond Measure (2026)"
+        })
+      },
+      {
+        vo: "And the preparation isn't a lecture. The most common methods: formal education \u2014 thirty-seven percent \u2014 and sharing family history and lessons learned, thirty-five percent. The families that treat wealth as an apprenticeship, not a surprise, are the ones that sleep well.",
+        pauseAfter: 600,
+        scene: P("statCards", "pe-methods", {
+          cards: [
+            { big: "37%", label: "formal education", tone: "gold" },
+            { big: "35%", label: "shared family history & lessons learned", tone: "neutral" }
+          ],
+          source: "Bernstein \u2014 Wealth Beyond Measure (2026)"
+        })
+      },
+      {
+        vo: "Let me make this concrete. If your children's first exposure to the family balance sheet is a reading of the will, the plan is unfinished \u2014 regardless of how many trusts exist.",
+        pauseAfter: 650,
+        voStyle: "calm",
+        scene: P("host", "pe-concrete", {
+          stage: "desk",
+          gesture: "leanIn",
+          expression: "serious",
+          kicker: "THE TEST",
+          headline: "If the first exposure to the balance sheet",
+          sub: "is a reading of the will \u2014 the plan is unfinished, whatever the binder says"
+        })
+      },
+      {
+        vo: "The document transfers assets. Only the process transfers judgment. Gap two is where judgment gets institutionalized.",
+        pauseAfter: 700,
+        voStyle: "reveal",
+        dropOut: true,
+        scene: P("bigText", "pe-close", {
+          lines: ["Documents transfer assets.", "Only process transfers judgment."]
+        })
+      }
+    ]
+  },
+  // ────────────────────────────────────────────────────────────────────────────
+  // ACT III — GAP TWO: NO OPERATING SYSTEM  [6:40 – 8:50]
+  // ────────────────────────────────────────────────────────────────────────────
+  {
+    id: "system",
+    title: "Gap two \u2014 no operating system",
+    beats: [
+      {
+        vo: "Here is a finding from Bernstein that I think is the most underrated number in the entire report.",
+        pauseAfter: 500,
+        scene: P("host", "sy-lead", {
+          stage: "shelf",
+          entrance: "walk",
+          gesture: "present",
+          kicker: "GAP TWO \xB7 GOVERNANCE",
+          headline: "The most underrated number",
+          sub: "in the entire report"
+        })
+      },
+      {
+        vo: "Ninety-six percent of these families convene in some form \u2014 dinners, holidays, a family text thread. But only thirty-five percent convene in a structured way: a formal meeting, a retreat, a family council. And only about ten percent do it monthly or quarterly.",
+        pauseAfter: 600,
+        scene: P("splitNumbers", "sy-talk", {
+          mode: "vs",
+          cornerNote: "~10% convene monthly or quarterly \xB7 Bernstein (Jul 2026)",
+          stats: [
+            { big: "96%", label: "convene in some form \u2014 dinners, holidays, a text thread", tone: "gold" },
+            { big: "35%", label: "convene in a structured way \u2014 council, retreat, formal meeting", tone: "down" }
+          ]
+        })
+      },
+      {
+        vo: "Nearly every family communicates. Roughly a third governs. That gap \u2014 between talking and governing \u2014 is where estates quietly go unfinished, because governance is the mechanism that converts your intentions into decisions after you\u2019re gone.",
+        pauseAfter: 650,
+        voStyle: "reveal",
+        scene: P("bigText", "sy-gap", {
+          lines: ["96% talk.", "35% govern.", "The gap is where plans quietly go unfinished."]
+        })
+      },
+      {
+        vo: "What does the finished version look like? Two documents most families have never heard of, sitting above the will and the trusts:",
+        pauseAfter: 550,
+        scene: P("host", "sy-above", {
+          gesture: "present",
+          kicker: "THE FINISHED VERSION",
+          headline: "Two documents most families",
+          sub: "have never heard of \u2014 sitting above the will and the trusts"
+        })
+      },
+      {
+        vo: "One: a family constitution. Not a legal instrument \u2014 a moral one. It records why the wealth exists, the family\u2019s history, its values, and the rights and responsibilities of members. It answers the question every heir eventually asks: what is this money for?",
+        pauseAfter: 550,
+        scene: P("stackDiagram", "sy-stack", {
+          tier: 0,
+          source: "practitioner standard \xB7 family governance literature"
+        })
+      },
+      {
+        vo: "Two: a governance charter. The operational layer. Who sits on the family council. How trustees are selected and replaced. How the investment committee functions. How disputes get resolved \u2014 mediation before litigation. Who votes, on what, and when.",
+        pauseAfter: 600,
+        scene: P("stackDiagram", "sy-stack", { tier: 1 })
+      },
+      {
+        vo: "And this is where next-generation preparation stops being a slogan. The strongest families run what practitioners call a \u201Cfamily bank\u201D: heirs pitch real investment or business proposals to a board of family members and advisors. Approved projects get funded \u2014 as loans, with accountability.",
+        pauseAfter: 550,
+        scene: P("host", "sy-bank", {
+          stage: "desk",
+          gesture: "present",
+          kicker: "THE FAMILY BANK",
+          headline: "Heirs pitch real proposals",
+          sub: "a board of family + advisors \xB7 funded as loans \xB7 with accountability"
+        })
+      },
+      {
+        vo: "The heir learns capital allocation with real consequences at a scale that can't sink the family. That is the opposite of the self-fulfilling prophecy we just discussed.",
+        pauseAfter: 550,
+        scene: P("host", "sy-bank", {
+          kicker: "THE ANTI-PROPHECY",
+          headline: "Capital allocation, practiced",
+          sub: "real consequences at a scale that can\u2019t sink the family"
+        })
+      },
+      {
+        vo: "Note what Bernstein\u2019s data says about why families feel confident. The top drivers weren\u2019t document features. They were: alignment with family goals, ongoing monitoring, and advisor oversight. Process. Not paperwork.",
+        pauseAfter: 600,
+        scene: P("barsCompare", "sy-drivers", {
+          title: "What actually drives confidence",
+          bars: [
+            { label: "alignment with family goals", value: 37, tone: "gold" },
+            { label: "ongoing monitoring", value: 29, tone: "gold" },
+            { label: "advisor oversight", value: 27, tone: "gold" }
+          ],
+          yMax: 100,
+          source: "Bernstein (Jul 2026 companion analysis)"
+        })
+      },
+      {
+        vo: "Now. I can hear the objection from the technically minded viewers: \u201CThis is soft. Show me the structures.\u201D Fair.",
+        pauseAfter: 500,
+        scene: P("host", "sy-objection", {
+          gesture: "shrug",
+          kicker: "THE OBJECTION",
+          headline: "\u201CThis is soft.",
+          sub: "show me the structures.\u201D \u2014 fair."
+        })
+      },
+      {
+        vo: "Gap three is the engineering \u2014 and this is where I'll show you both sides of every tool, because every one of them has a cost that the sales brochures skip.",
+        pauseAfter: 700,
+        scene: P("host", "sy-objection", {
+          kicker: "GAP THREE \xB7 THE ENGINEERING",
+          headline: "Both sides of every tool \u2014",
+          sub: "including the cost the sales brochures skip"
+        })
+      }
+    ]
+  },
+  // ────────────────────────────────────────────────────────────────────────────
+  // ACT IV — GAP THREE: THE TECHNICAL ARCHITECTURE (AND ITS PRICE)  [8:50 – 13:30]
+  // ────────────────────────────────────────────────────────────────────────────
+  {
+    id: "tech",
+    title: "Gap three \u2014 the technical architecture",
+    beats: [
+      {
+        vo: "First, the ground rules changed. The One Big Beautiful Bill Act, signed July 4th, 2025, set the federal estate, gift, and generation-skipping transfer exemption at fifteen million dollars per person \u2014 thirty million per married couple \u2014 starting in 2026, indexed for inflation from 2027, with no sunset.",
+        pauseAfter: 600,
+        scene: P("statCards", "te-obbba", {
+          cards: [
+            { big: "$15M", label: "federal exemption \xB7 per person, 2026", tag: "OBBBA \xB7 signed Jul 4, 2025", tone: "gold" },
+            { big: "$30M", label: "per married couple \xB7 indexed from 2027 \xB7 no sunset", tone: "neutral" }
+          ],
+          source: "OBBBA (July 4, 2025) \xB7 IRS 2026 figures"
+        })
+      },
+      {
+        vo: "The top federal rate remains forty percent above the exemption. The annual gift exclusion is nineteen thousand dollars per recipient in 2026.",
+        pauseAfter: 600,
+        scene: P("statCards", "te-obbba", {
+          cards: [
+            { big: "40%", label: "top federal rate \u2014 above the exemption", tone: "down" },
+            { big: "$19K", label: "annual gift exclusion \xB7 per recipient, 2026", tone: "neutral" }
+          ],
+          source: "OBBBA (July 4, 2025) \xB7 IRS 2026 figures"
+        })
+      },
+      {
+        vo: "Two consequences follow, and they pull in opposite directions.",
+        pauseAfter: 600,
+        scene: P("host", "te-two", {
+          gesture: "count1",
+          kicker: "POST-2025 PLANNING",
+          headline: "Two consequences,",
+          sub: "and they pull in opposite directions"
+        })
+      },
+      {
+        vo: "Consequence one: for families under thirty million, federal estate tax pressure has genuinely eased. Bernstein observed estate planning activity rising after the law \u2014 twenty percent of respondents reviewed their plan because of it \u2014 but the strategic center of gravity has shifted from transfer taxes to income taxes. Specifically: basis.",
+        pauseAfter: 600,
+        scene: P("host", "te-consequence1", {
+          kicker: "CONSEQUENCE ONE",
+          headline: "The center of gravity moves:",
+          sub: "transfer taxes \u2192 income taxes. Specifically: basis."
+        })
+      },
+      {
+        vo: "Under Section 1014 of the tax code, assets held until death receive a step-up in cost basis to fair market value. The capital gain that accrued over your lifetime is, for income tax purposes, erased.",
+        pauseAfter: 600,
+        scene: P("statCards", "te-1014", {
+          cards: [
+            { big: "\xA71014", label: "step-up in basis at death \u2014 the lifetime gain is erased for income tax", tone: "gold" }
+          ],
+          source: "IRC \xA71014"
+        })
+      },
+      {
+        vo: "Which creates the central trade-off of post-2025 planning: Gift an appreciated asset into an irrevocable trust today, and you remove future appreciation from your estate \u2014 but the heirs generally inherit your original cost basis.",
+        pauseAfter: 600,
+        scene: P("balanceScale", "te-scale", {
+          side: "left",
+          headline: "Gift now",
+          sub: "freeze the value \xB7 remove growth from the estate \xB7 heirs keep your low basis"
+        })
+      },
+      {
+        vo: "Hold a low-basis asset until death, and the gain disappears. For a family with, say, decades-old concentrated stock, gifting the wrong asset into the wrong trust can trade a tax they no longer owe for a tax their children will absolutely owe.",
+        pauseAfter: 550,
+        scene: P("balanceScale", "te-scale", {
+          side: "right",
+          headline: "Hold until death",
+          sub: "keep the step-up \xB7 the gain is erased \xB7 but you stay in the taxable estate"
+        })
+      },
+      {
+        vo: "That is what an unfinished technical plan looks like in 2026: structures built for the pre-2025 war.",
+        pauseAfter: 700,
+        voStyle: "reveal",
+        dropOut: true,
+        scene: P("bigText", "te-war", {
+          lines: ["Structures built for the pre-2025 war \u2014", "that is an unfinished technical plan."]
+        })
+      },
+      {
+        vo: "Consequence two: \u201Cpermanent\u201D in tax law means \u201Cuntil Congress says otherwise.\u201D Proposals to cut the exemption back to three-and-a-half million with rates up to sixty-five percent are live in the Senate.",
+        pauseAfter: 550,
+        scene: P("statCards", "te-rollback", {
+          cards: [
+            { big: "$3.5M", label: "proposed rollback exemption \u2014 live in the Senate", tone: "down" },
+            { big: "65%", label: "proposed top rate \u2014 up from 40%", tone: "down" }
+          ],
+          source: "For the 99.5% Act / Sanders proposals \u2014 proposed, not law"
+        })
+      },
+      {
+        vo: "I\u2019m not predicting they pass \u2014 the probability is genuinely uncertain. But a plan that only works under today\u2019s law is not a finished plan. It\u2019s a bet.",
+        pauseAfter: 650,
+        voStyle: "reveal",
+        dropOut: true,
+        scene: P("bigText", "te-bet", {
+          lines: ["A plan that only works under today\u2019s law", "is not a finished plan.", "It is a bet."]
+        })
+      },
+      {
+        vo: "And the federal exemption is not the only tax. Twelve states and DC levy their own estate taxes. Oregon\u2019s exemption is one million dollars. Massachusetts: two million. New York applies a cliff \u2014 exceed the exemption by five percent and the entire estate is taxed, not just the excess.",
+        pauseAfter: 600,
+        scene: P("stateMap", "te-map", {
+          states: [
+            { code: "OR", label: "OR \xB7 $1M exemption", tone: "down" },
+            { code: "MA", label: "MA \xB7 $2M", tone: "down" },
+            { code: "NY", label: "NY \xB7 5% cliff \u2014 the entire estate is taxed", tone: "down" },
+            { code: "WA", label: "WA \xB7 own estate tax", tone: "down" }
+          ],
+          caption: "12 states + DC levy their own estate tax",
+          source: "Tax Foundation \xB7 Estate and Inheritance Taxes by State (2026)"
+        })
+      },
+      {
+        vo: "A thirty-million-dollar family in Manhattan has a very different problem than the same family in Miami. If your plan doesn\u2019t name your state\u2019s regime, it\u2019s unfinished.",
+        pauseAfter: 600,
+        scene: P("host", "te-regime", {
+          kicker: "STATE LAW DOES NOT FOLLOW FEDERAL LAW",
+          headline: "Manhattan \u2260 Miami",
+          sub: "if the plan doesn\u2019t name your state\u2019s regime, it\u2019s unfinished"
+        })
+      },
+      {
+        vo: "Now the toolkit \u2014 three structures, each with its real price.",
+        pauseAfter: 550,
+        scene: P("host", "te-toolkit", {
+          stage: "shelf",
+          entrance: "walk",
+          gesture: "count1",
+          kicker: "THE TOOLKIT",
+          headline: "Three structures,",
+          sub: "each with its real price"
+        })
+      },
+      {
+        vo: "The SLAT \u2014 Spousal Lifetime Access Trust. One spouse gifts assets into an irrevocable trust for the benefit of the other spouse and descendants. You use the lifetime exemption, freeze the value, remove future growth from the estate \u2014 and the beneficiary spouse keeps indirect access. It\u2019s the workhorse of married UHNW planning.",
+        pauseAfter: 600,
+        scene: P("trioColumns", "te-tools", {
+          col: 0,
+          what: "One spouse gifts into an irrevocable trust; the beneficiary spouse keeps indirect access. The workhorse of married UHNW planning."
+        })
+      },
+      {
+        vo: "The price, and there are three. First: no step-up in basis on the gifted assets \u2014 the trade-off we just covered. Second: divorce or the premature death of the beneficiary spouse can sever your access to the money entirely. You have made an irrevocable gift to a trust built around a marriage. Marriages end; mortality is certain.",
+        pauseAfter: 600,
+        scene: P("trioColumns", "te-tools", { col: 0, price: true })
+      },
+      {
+        vo: "Third: if both spouses create mirror-image SLATs for each other, the IRS can invoke the reciprocal trust doctrine \u2014 a 1969 Supreme Court case, Estate of Grace \u2014 and uncross the trusts, pulling both back into the estates. Competent drafting differentiates trustees, terms, and funding dates. But if your two SLATs were signed on the same day with identical terms, ask your attorney about that this week.",
+        pauseAfter: 600,
+        scene: P("quoteCard", "te-grace", {
+          kicker: "RECIPROCAL TRUST DOCTRINE",
+          lines: ["Mirror-image SLATs can be uncrossed \u2014", "both pulled back into the estates.", "Drafting must differentiate trustees, terms, funding."],
+          icon: "quote",
+          source: "United States v. Estate of Grace, 395 U.S. 316 (1969)"
+        })
+      },
+      {
+        vo: "The GRAT \u2014 Grantor Retained Annuity Trust. You transfer an asset, take back annuity payments for a fixed term, and whatever grows above an IRS-assumed interest rate passes to your heirs gift-tax-free. It\u2019s a bet on outperformance, and the hurdle is the Section 7520 rate \u2014 which, as of November 2026, sits at six point two percent.",
+        pauseAfter: 600,
+        scene: P("trioColumns", "te-tools", {
+          col: 1,
+          what: "Transfer an asset, take back annuity payments; growth above the \xA77520 rate passes gift-tax-free.",
+          chip: { big: "6.2%", label: "\xA77520 hurdle \xB7 November 2026" }
+        })
+      },
+      {
+        vo: "The price. If the asset doesn\u2019t beat the hurdle, the GRAT returns everything to you and you\u2019ve paid setup costs for nothing \u2014 a failed GRAT is a zero, not a catastrophe, which is the honest upside. But if you die during the term, the assets snap back into your taxable estate and the strategy is defeated. And the remainder that passes to heirs carries no step-up.",
+        pauseAfter: 600,
+        scene: P("trioColumns", "te-tools", { col: 1, price: true })
+      },
+      {
+        vo: "In a six-percent-rate environment, a GRAT on an index fund is a weak bet; a GRAT on a pre-IPO position or a rapidly appreciating private business is where the math can work. Practitioners also debate whether GRATs are being overused at all \u2014 the National Association of Estate Planners has published exactly that challenge. Structure follows the asset, not the fashion.",
+        pauseAfter: 600,
+        scene: P("host", "te-gratnote", {
+          kicker: "THE HONEST READ",
+          headline: "Structure follows the asset,",
+          sub: "not the fashion \u2014 NAEPC has published exactly that challenge"
+        })
+      },
+      {
+        vo: "The DAPT \u2014 Domestic Asset Protection Trust. An irrevocable trust in a state like Alaska, Nevada, South Dakota, or Wyoming that lets you be a discretionary beneficiary while shielding assets from future creditors. For physicians, executives, and business owners with liability exposure, it\u2019s genuinely useful \u2014 proactively, before any claim exists.",
+        pauseAfter: 600,
+        scene: P("trioColumns", "te-tools", {
+          col: 2,
+          what: "An irrevocable trust (AK \xB7 NV \xB7 SD \xB7 WY) where you stay a discretionary beneficiary, shielded from future creditors \u2014 proactively."
+        })
+      },
+      {
+        vo: "The price: a DAPT is only as strong as the court that respects it. In In re Huber, a 2013 case, a Washington bankruptcy court applied Washington law, disregarded the debtor\u2019s Alaska trust, and voided the transfers. A DAPT is a deterrent and a negotiating position \u2014 not a force field.",
+        pauseAfter: 600,
+        scene: P("trioColumns", "te-tools", { col: 2, price: true })
+      },
+      {
+        vo: "And transfers made after a claim arises can be attacked as fraudulent conveyances. If someone sells you a DAPT as bulletproof, they\u2019re selling, not advising.",
+        pauseAfter: 550,
+        scene: P("host", "te-daptprice", {
+          gesture: "shrug",
+          kicker: "THE HONEST READ",
+          headline: "Not a force field \u2014",
+          sub: "a deterrent and a negotiating position"
+        })
+      },
+      {
+        vo: "Notice the pattern across all three tools: every structure buys protection with a trade-off \u2014 basis, access, mortality, or jurisdictional risk.",
+        pauseAfter: 550,
+        scene: P("trioColumns", "te-tools", { summary: true })
+      },
+      {
+        vo: "The unfinished plan collects structures. The finished plan prices them. And none of this is do-it-yourself \u2014 this is precisely the territory where a qualified estate attorney earns their fee, several times over.",
+        pauseAfter: 700,
+        voStyle: "reveal",
+        dropOut: true,
+        scene: P("bigText", "te-price", {
+          lines: ["The unfinished plan collects structures.", "The finished plan prices them."]
+        })
+      }
+    ]
+  },
+  // ────────────────────────────────────────────────────────────────────────────
+  // ACT V — THE REVIEW RHYTHM  [13:30 – 14:20]
+  // ────────────────────────────────────────────────────────────────────────────
+  {
+    id: "rhythm",
+    title: "The review rhythm",
+    beats: [
+      {
+        vo: "Quick, because the data answers it cleanly. How often should a plan be reviewed?",
+        pauseAfter: 500,
+        scene: P("host", "re-lead", {
+          stage: "shelf",
+          entrance: "walk",
+          gesture: "present",
+          kicker: "ACT V \xB7 MAINTENANCE",
+          headline: "How often is \u201Cdone\u201D?"
+        })
+      },
+      {
+        vo: "BNY: more than half of respondents had not reviewed their plan with an advisor in the past year; about a quarter hadn\u2019t updated it in three years or more.",
+        pauseAfter: 550,
+        scene: P("barsCompare", "re-bny", {
+          title: "The review gap \xB7 BNY 2026",
+          bars: [
+            { label: "had NOT reviewed with an advisor in the past year", value: 52, big: ">50%", tone: "down" },
+            { label: "hadn\u2019t updated the plan in 3+ years", value: 24, big: "~25%", tone: "down" }
+          ],
+          yMax: 100,
+          source: "BNY Wealth \u2014 Wealth in Motion (2026)"
+        })
+      },
+      {
+        vo: "Bernstein\u2019s more confident cohort: fifty-three percent reviewed within the past year, nearly ninety percent within five. And the most common trigger for review wasn\u2019t death, divorce, or a tax change \u2014 it was simply the routine planning cycle. Forty-one percent. A calendar entry.",
+        pauseAfter: 600,
+        scene: P("barsCompare", "re-bernstein", {
+          title: "The confident cohort\u2019s rhythm \xB7 Bernstein",
+          bars: [
+            { label: "reviewed within the past year", value: 53, tone: "gold" },
+            { label: "reviewed within five years", value: 90, tone: "gold" },
+            { label: "the #1 review trigger: the routine planning cycle", value: 41, tag: "A CALENDAR ENTRY", tone: "neutral" }
+          ],
+          yMax: 100,
+          source: "Bernstein (Jul 2026)"
+        })
+      },
+      {
+        vo: "The professional standard that emerges: review annually with your advisory team, and immediately on any trigger event \u2014 a birth, death, marriage, divorce, sale of a business, a move between states, or a change in tax law.",
+        pauseAfter: 550,
+        scene: P("host", "re-standard", {
+          kicker: "THE PROFESSIONAL STANDARD",
+          headline: "Annually \u2014 and on every trigger event",
+          sub: "birth \xB7 death \xB7 marriage \xB7 divorce \xB7 a sale \xB7 a move \xB7 a law change"
+        })
+      },
+      {
+        vo: "A plan is not a monument. It\u2019s software. It ships updates.",
+        pauseAfter: 700,
+        voStyle: "reveal",
+        dropOut: true,
+        scene: P("stampCard", "re-software", {
+          stamp: "IT SHIPS UPDATES",
+          tone: "gold",
+          sub: "a plan is not a monument \u2014 it is software"
+        })
+      }
+    ]
+  },
+  // ────────────────────────────────────────────────────────────────────────────
+  // ACT VI — THE SCORECARD (SAVE THIS SEGMENT)  [14:20 – 16:10]
+  // ────────────────────────────────────────────────────────────────────────────
+  {
+    id: "score",
+    title: "The five-layer scorecard",
+    beats: [
+      {
+        vo: "So here is the five-layer test. This is the save-worthy part of the video \u2014 run your own plan against it, or better, run it with your attorney. A plan is finished when all five layers are true:",
+        pauseAfter: 600,
+        scene: P("scorecard", "sc-five", { focus: -1 })
+      },
+      {
+        vo: "Layer one \u2014 Documents. Will, powers of attorney, healthcare directives, and the right trusts \u2014 current, signed, and funded. Remember: forty-four percent titling completion in the BNY data. An unfunded trust is an empty container.",
+        pauseAfter: 550,
+        scene: P("scorecard", "sc-five", { focus: 0 })
+      },
+      {
+        vo: "Layer two \u2014 People. Every heir who will receive significant assets has had real, staged exposure to financial decisions before the transfer. Not a surprise. An apprenticeship.",
+        pauseAfter: 550,
+        scene: P("scorecard", "sc-five", { focus: 1 })
+      },
+      {
+        vo: "Layer three \u2014 Governance. Someone can name who decides what after you\u2019re gone: trustees, successors, the family council if you have one, and a dispute mechanism that isn\u2019t \u201Clitigate.\u201D",
+        pauseAfter: 550,
+        scene: P("scorecard", "sc-five", { focus: 2 })
+      },
+      {
+        vo: "Layer four \u2014 Tax architecture. Every structure is priced against its trade-off: basis step-up versus estate inclusion, your state\u2019s estate tax, flexibility provisions \u2014 powers of appointment, decanting authority \u2014 so the plan can adapt when the law changes. Because it will.",
+        pauseAfter: 550,
+        scene: P("scorecard", "sc-five", { focus: 3 })
+      },
+      {
+        vo: "Layer five \u2014 Rhythm. A review happened in the last twelve months, and the next one is already on the calendar.",
+        pauseAfter: 550,
+        scene: P("scorecard", "sc-five", { focus: 4 })
+      },
+      {
+        vo: "If you scored five for five, you are statistically rare \u2014 and you should verify that with counsel rather than take a YouTube video\u2019s word for it, including this one.",
+        pauseAfter: 550,
+        scene: P("host", "sc-fivefive", {
+          kicker: "AFTER THE SCORECARD",
+          headline: "Five for five? Verify it \u2014",
+          sub: "with counsel, not with a YouTube video. Including this one."
+        })
+      },
+      {
+        vo: "If you scored three or four, you now know the name of your gap, which means it\u2019s a solvable problem. And if the honest score is lower \u2014 you\u2019re not behind. You\u2019re in the majority of BNY\u2019s five hundred and one. The difference between you and them, as of the next ten minutes, is that you know.",
+        pauseAfter: 700,
+        scene: P("host", "sc-know", {
+          gesture: "warm",
+          kicker: "THE POINT",
+          headline: "Now you know the name of your gap.",
+          sub: "a named gap is a solvable problem"
+        })
+      }
+    ]
+  },
+  // ────────────────────────────────────────────────────────────────────────────
+  // CLOSE + CTA  [16:10 – 17:00]
+  // ────────────────────────────────────────────────────────────────────────────
+  {
+    id: "close",
+    title: "Kept by removing ambiguity",
+    beats: [
+      {
+        vo: "Let\u2019s return to where we started. Sixty-seven percent confident; fifty-three percent unfinished.",
+        pauseAfter: 550,
+        scene: P("twinNumbers", "cl-reprise", { phase: "reprise" })
+      },
+      {
+        vo: "The gap between those numbers is not closed by another document. It\u2019s closed by preparing people, installing governance, pricing your structures honestly, and reviewing on a rhythm.",
+        pauseAfter: 550,
+        scene: P("host", "cl-bridge", {
+          gesture: "present",
+          kicker: "THE CLOSING ARGUMENT",
+          headline: "Not closed by another document \u2014",
+          sub: "people \xB7 governance \xB7 priced structures \xB7 rhythm"
+        })
+      },
+      {
+        vo: "Wealth is created by taking risk. It is kept by removing ambiguity.",
+        pauseAfter: 800,
+        voStyle: "reveal",
+        dropOut: true,
+        scene: P("bigText", "cl-kept", {
+          lines: ["Wealth is created by taking risk.", "It is kept by removing ambiguity."]
+        })
+      },
+      {
+        vo: "Three things before you go.",
+        pauseAfter: 500,
+        scene: P("takeaways", "cl-three", { focus: -1 })
+      },
+      {
+        vo: "One \u2014 save this video and run the five-layer scorecard with your estate attorney. Everything discussed here is educational; your facts, your state, and your family are unique, and the execution requires qualified legal counsel.",
+        pauseAfter: 550,
+        scene: P("takeaways", "cl-three", {
+          focus: 0,
+          title: "Run the scorecard with your attorney",
+          points: ["save this video", "your facts, your state, your family are unique", "the execution requires qualified legal counsel"]
+        })
+      },
+      {
+        vo: "Two \u2014 in the comments, tell me which layer your family is weakest on: documents, people, governance, tax architecture, or rhythm. I read them, and the patterns in your answers shape what I research next.",
+        pauseAfter: 550,
+        scene: P("commentPrompt", "cl-ask", {
+          question: "Which layer is your family weakest on?",
+          sub: "documents \xB7 people \xB7 governance \xB7 tax architecture \xB7 rhythm"
+        })
+      },
+      {
+        vo: "Three \u2014 if you know a family with a beautiful binder and no operating system, send them this video. It\u2019s a more useful gift than most things money buys.",
+        pauseAfter: 550,
+        scene: P("takeaways", "cl-three", {
+          focus: 2,
+          title: "Send it to the family with the binder",
+          points: ["a beautiful binder and no operating system", "a more useful gift than most things money buys"]
+        })
+      },
+      {
+        vo: "And if this is the level of research you want applied to the money questions that actually matter at the top of the market \u2014 sourced, both sides, no hype \u2014 subscribe. That\u2019s the standard every video on this channel is held to.",
+        pauseAfter: 500,
+        scene: P("host", "cl-sub", {
+          stage: "desk",
+          gesture: "close",
+          expression: "warm",
+          kicker: "THE STANDARD",
+          headline: "Sourced. Both sides. No hype.",
+          sub: "that is the standard every video on this channel is held to"
+        })
+      },
+      {
+        vo: "Every source is linked in the description \u2014 including the full BNY and Bernstein reports, the CFA Institute analysis, and every case cited.",
+        pauseAfter: 400,
+        scene: P("endScreen", "cl-end", {})
+      }
+    ]
+  }
+];
+
+// src/lib/engine/scene-props.ts
+var PROP_DRAWS = /* @__PURE__ */ new Set();
+function notePropDraw(prop) {
+  PROP_DRAWS.add(prop);
+}
+function resetPropDraws() {
+  PROP_DRAWS.clear();
+}
+var PROP_USAGE = [];
+function resetPropLedger() {
+  PROP_USAGE.length = 0;
+}
+
+// src/lib/engine/stickman-v2.ts
+var D2R2 = Math.PI / 180;
+var FIG_BB = { on: false, minX: 0, maxX: 0, minY: 0, maxY: 0 };
+function bbReset() {
+  FIG_BB.on = true;
+  FIG_BB.minX = 1e9;
+  FIG_BB.maxX = -1e9;
+  FIG_BB.minY = 1e9;
+  FIG_BB.maxY = -1e9;
+}
+function bbTouch(x, y, pad = 0) {
+  if (!FIG_BB.on) return;
+  if (x - pad < FIG_BB.minX) FIG_BB.minX = x - pad;
+  if (x + pad > FIG_BB.maxX) FIG_BB.maxX = x + pad;
+  if (y - pad < FIG_BB.minY) FIG_BB.minY = y - pad;
+  if (y + pad > FIG_BB.maxY) FIG_BB.maxY = y + pad;
+}
+var OUTFIT = { tee: "#2E3A54", vest: "#C9A25E", trouser: "#1B2434" };
+var lerp2 = (a, b, t) => a + (b - a) * t;
+function armIk(sx, sy, tx, ty, lenU, lenL, bend) {
+  const dx = tx - sx;
+  const dy = ty - sy;
+  const d = Math.max(12, Math.min(lenU + lenL - 2, Math.hypot(dx, dy)));
+  const base2 = Math.atan2(dx, dy);
+  const cosA = Math.max(-1, Math.min(1, (lenU * lenU + d * d - lenL * lenL) / (2 * lenU * d)));
+  const A = Math.acos(cosA);
+  const aU = base2 + bend * A;
+  const ex = sx + Math.sin(aU) * lenU;
+  const ey = sy + Math.cos(aU) * lenU;
+  const aL = Math.atan2(tx - ex, ty - ey);
+  return { aU: aU * 180 / Math.PI, aL: aL * 180 / Math.PI };
+}
+function talkAt(t, wordTimes) {
+  let open = 0;
+  let lastWordEnd = -1e9;
+  for (const wt of wordTimes) {
+    const a = t - wt;
+    if (a >= -20 && a <= 260) {
+      const p = a < 0 ? 0 : a / 260;
+      const env = Math.sin(Math.PI * Math.min(1, p * 1.35));
+      open = Math.max(open, env);
+    }
+    if (wt + 260 <= t) lastWordEnd = Math.max(lastWordEnd, wt + 260);
+    if (wt > t + 300) break;
+  }
+  if (open === 0 && lastWordEnd > -1e8) {
+    const d = t - lastWordEnd;
+    if (d >= 0 && d < 200) open = (1 - d / 200) * 0.55;
+  }
+  return open;
+}
+var VISIEME_BY_FIRST_LETTER = {
+  b: "A",
+  m: "A",
+  p: "A",
+  // bilabial (closed)
+  k: "B",
+  s: "B",
+  t: "B",
+  g: "B",
+  z: "B",
+  c: "B",
+  // velar/alveolar (slightly open)
+  e: "C",
+  a: "C",
+  // front vowel (open)
+  f: "D",
+  v: "D",
+  // labiodental (wide)
+  o: "E",
+  // rounded back (OW)
+  u: "F",
+  w: "F",
+  // rounded high (UW)
+  i: "H",
+  y: "H"
+  // open back (AH)
+};
+function visemeAt(t, wordTimes, words) {
+  let activeIdx = -1;
+  let lastIdx = -1;
+  for (let i = 0; i < wordTimes.length; i++) {
+    if (wordTimes[i] <= t && t < wordTimes[i] + 280) activeIdx = i;
+    if (wordTimes[i] + 280 <= t) lastIdx = i;
+    if (wordTimes[i] > t + 50) break;
+  }
+  const idx = activeIdx >= 0 ? activeIdx : lastIdx >= 0 && t - (wordTimes[lastIdx] + 280) < 400 ? lastIdx : -1;
+  if (idx < 0 || idx >= words.length) return "X";
+  const w = words[idx].toLowerCase().replace(/[^a-z]/g, "");
+  if (!w) return "X";
+  if (w.startsWith("th")) return "G";
+  if (w.startsWith("sh") || w.startsWith("ch")) return "B";
+  if (w.startsWith("oo")) return "F";
+  const v = VISIEME_BY_FIRST_LETTER[w[0]];
+  return v ?? "X";
+}
+function drawMouthV2(ctx, eyeDX, smile, talk, jawX = 1, col = "#20262F", bigFace = false, viseme = "X") {
+  jawX = Math.min(jawX, 1.25);
+  const wFloor = bigFace ? 13 : 9;
+  const mouthCavity = (cx, cy, rw, rh) => {
+    ctx.fillStyle = "rgba(28,22,16,0.32)";
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + rh * 0.18, rw * 0.62, rh * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = rgba(PALETTE.down, 0.26);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + rh * 0.42, rw * 0.44, rh * 0.26, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  const mx = eyeDX * 0.6;
+  ctx.lineCap = "round";
+  ctx.strokeStyle = col;
+  if (viseme !== "X" && talk > 0.15) {
+    const w = Math.max(wFloor, 6 + talk * 4);
+    const h = (2.5 + talk * 4.5) * jawX;
+    switch (viseme) {
+      case "A":
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(mx - w * 0.7, 15);
+        ctx.lineTo(mx + w * 0.7, 15);
+        ctx.stroke();
+        return;
+      case "C":
+      // wide-open register (EH)
+      case "H": {
+        const rw = w * (viseme === "H" ? 0.9 : 1);
+        const rh = h * (viseme === "H" ? 1.05 : 0.8) * jawX;
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.ellipse(mx, 15, rw, rh, 0, 0, Math.PI * 2);
+        ctx.fill();
+        mouthCavity(mx, 15, rw, rh);
+        ctx.fillStyle = "#FDFCF8";
+        ctx.beginPath();
+        ctx.ellipse(mx, 15 - rh * 0.32, rw * 0.55, rh * 0.22, 0, 0, Math.PI * 2);
+        ctx.fill();
+        return;
+      }
+      case "E":
+      // round-O register (OW)
+      case "F": {
+        const rw = w * (viseme === "E" ? 0.6 : 0.45);
+        const rh = h * (viseme === "E" ? 1.06 : 0.5) * jawX;
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.ellipse(mx, 15, rw, rh, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (viseme === "E") {
+          mouthCavity(mx, 15, rw, rh);
+          ctx.fillStyle = "#FDFCF8";
+          ctx.beginPath();
+          ctx.ellipse(mx, 15 - rh * 0.35, rw * 0.55, rh * 0.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        return;
+      }
+      // B / D / G — the small-open slot register (one shape; G keeps its
+      // single teeth bar — the only viseme-specific detail that survives
+      // the transcode)
+      // B4 RE-SPEC (Visual Quality Audit §3.1 — THE CURL-MOUTH): the G
+      // teeth bar rendered as a white worm across the dark slot below hero
+      // scales — the "bug on the face" read. The bar is a hero-scale detail
+      // only: below bigFace the slot runs clean.
+      default: {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.ellipse(mx, 15, w * 0.75, h * 0.4 * jawX, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (viseme === "G" && bigFace) {
+          ctx.fillStyle = "#FDFCF8";
+          ctx.fillRect(mx - w * 0.55, 13.8, w * 1.1, 2.5);
+        }
+        return;
+      }
+    }
+  }
+  if (talk > 0.85) {
+    const w = Math.min(wFloor + 1, 7 + (talk - 0.85) * 6);
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.ellipse(mx, 15, w, w * 0.85 * jawX, 0, 0, Math.PI * 2);
+    ctx.fill();
+    mouthCavity(mx, 15, w, w * 0.85 * jawX);
+    ctx.fillStyle = "#FDFCF8";
+    ctx.beginPath();
+    ctx.ellipse(mx, 15 - w * 0.38 * jawX, w * 0.5, w * 0.18 * jawX, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (talk > 0.55) {
+    const w = Math.max(wFloor, 7.5 + talk * 3);
+    const h = (4.5 + (talk - 0.55) * 9) * jawX;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.ellipse(mx, 15, w, h, 0, 0, Math.PI * 2);
+    ctx.fill();
+    mouthCavity(mx, 15, w, h);
+    ctx.fillStyle = "#FDFCF8";
+    ctx.beginPath();
+    ctx.ellipse(mx, 15 - h * 0.42, w * 0.55, h * 0.26, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (talk > 0.18) {
+    const w = Math.max(wFloor - 1, 6 + talk * 4);
+    const h = (3 + talk * 5.5) * jawX;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.ellipse(mx, 15, w, h, 0, 0, Math.PI * 2);
+    ctx.fill();
+    mouthCavity(mx, 15, w, h);
+    ctx.fillStyle = "#FDFCF8";
+    ctx.beginPath();
+    ctx.ellipse(mx, 15 - h * 0.45, w * 0.55, h * 0.26, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (smile > 0.05) {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(-9 + mx, 13);
+    ctx.quadraticCurveTo(mx, 14 + smile * 11, 9 + mx, 13);
+    ctx.quadraticCurveTo(mx, 16.5 + smile * 3, -9 + mx, 13);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(-8.5 + mx, 13.6);
+    ctx.quadraticCurveTo(mx, 16.2, 8.5 + mx, 13.6);
+    ctx.quadraticCurveTo(mx, 17.6, -8.5 + mx, 13.6);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+var BOIL_MS = 100;
+var boilT = -1;
+var boilJoint = 0;
+var boilFast = false;
+var boilRigScale = 1;
+var BOIL_CAP_PX = 4;
+function boilReset(t, fast = false, rigScale = 1) {
+  boilT = t;
+  boilJoint = 0;
+  boilFast = fast;
+  boilRigScale = Math.max(0.5, rigScale);
+  lineTexReset();
+}
+function boilOff() {
+  if (boilT < 0) return { dx: 0, dy: 0 };
+  const mod = boilFast ? 2 : 3;
+  const capPx = boilRigScale >= 2 ? 6 : BOIL_CAP_PX;
+  const amp = (boilFast ? 0.5 : 1) * Math.min(AMP.boilPx, capPx / boilRigScale);
+  const phase = Math.floor(boilT / BOIL_MS) % mod;
+  const j = boilJoint++;
+  const stroke = j >> 1;
+  const sx = (hash01(stroke * 13.71 + phase * 7.7) - 0.5) * amp * 1.2;
+  const sy = (hash01(stroke * 29.7 + phase * 11.3 + 5) - 0.5) * amp * 1.2;
+  const vx = (hash01(j * 17.31 + phase * 3.1) - 0.5) * amp * 0.5;
+  const vy = (hash01(j * 29.7 + phase * 5.9 + 5) - 0.5) * amp * 0.5;
+  return { dx: sx + vx, dy: sy + vy };
+}
+var LINE_TEX_VARIATIONS = [0.92, 0.96, 1, 1.04, 1.08, 0.98];
+function lineTexScale(jointIdx) {
+  if (boilT < 0) return 1;
+  const phase = Math.floor(boilT / BOIL_MS);
+  const idx = ((jointIdx >> 1) * 7 + phase) % LINE_TEX_VARIATIONS.length;
+  return LINE_TEX_VARIATIONS[(idx + LINE_TEX_VARIATIONS.length) % LINE_TEX_VARIATIONS.length];
+}
+var lineTexJoint = 0;
+function lineTexReset() {
+  lineTexJoint = 0;
+}
+function lineTexNext() {
+  return lineTexScale(lineTexJoint++);
+}
+function taper(ctx, x, y, ex, ey, w0, w1, col) {
+  drawnBone(ctx, x, y, ex, ey, w0, w1, col, 0);
+}
+function drawnBone(ctx, x, y, ex, ey, w0, w1, col, bow) {
+  const SEG = 14;
+  const mx = (x + ex) / 2, my = (y + ey) / 2;
+  const dx = ex - x, dy = ey - y;
+  const L = Math.hypot(dx, dy) || 1;
+  const cx = mx + -dy / L * bow, cy = my + dx / L * bow;
+  const qx = [], qy = [], tx = [], ty = [], ww = [];
+  for (let i = 0; i <= SEG; i++) {
+    const k = i / SEG;
+    const ax = lerp2(x, cx, k), ay = lerp2(y, cy, k);
+    const bx = lerp2(cx, ex, k), by = lerp2(cy, ey, k);
+    const px = lerp2(ax, bx, k), py = lerp2(ay, by, k);
+    const dax = 2 * (cx - x), day = 2 * (cy - y);
+    const dbx = 2 * (ex - cx), dby = 2 * (ey - cy);
+    const vx = lerp2(dax, dbx, k), vy = lerp2(day, dby, k);
+    const vl = Math.hypot(vx, vy) || 1;
+    qx.push(px);
+    qy.push(py);
+    tx.push(vx / vl);
+    ty.push(vy / vl);
+    ww.push(Math.max(lerp2(w0, w1, k), 0.5));
+  }
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  for (let i = 0; i <= SEG; i++) {
+    const nx = -ty[i], ny = tx[i], hw = ww[i] / 2;
+    const lx = qx[i] + nx * hw, ly = qy[i] + ny * hw;
+    if (i === 0) ctx.moveTo(lx, ly);
+    else ctx.lineTo(lx, ly);
+  }
+  const endA = Math.atan2(ty[SEG], tx[SEG]);
+  ctx.arc(qx[SEG], qy[SEG], ww[SEG] / 2, endA + Math.PI / 2, endA - Math.PI / 2, true);
+  for (let i = SEG; i >= 0; i--) {
+    const nx = -ty[i], ny = tx[i], hw = ww[i] / 2;
+    ctx.lineTo(qx[i] - nx * hw, qy[i] - ny * hw);
+  }
+  const startA = Math.atan2(ty[0], tx[0]);
+  ctx.arc(x, y, ww[0] / 2, startA - Math.PI / 2, startA + Math.PI / 2, true);
+  ctx.closePath();
+  ctx.fill();
+}
+function limb2(ctx, x, y, aUpper, aLower, lenU, lenL, w0, wJ, w1, col, lift = 0, jointK = 1) {
+  const mx = x + Math.sin(aUpper * D2R2) * lenU;
+  const my = y + Math.cos(aUpper * D2R2) * lenU;
+  let ex = mx + Math.sin(aLower * D2R2) * lenL;
+  let ey = my + Math.cos(aLower * D2R2) * lenL - lift;
+  const b1 = boilOff();
+  const b2 = boilOff();
+  const jx = mx + b1.dx, jy = my + b1.dy;
+  ex += b2.dx;
+  ey += b2.dy;
+  const t0 = lineTexNext();
+  const t1 = lineTexNext();
+  const v1x = jx - x, v1y = jy - y, v2x = ex - jx, v2y = ey - jy;
+  const L1 = Math.hypot(v1x, v1y) || 1, L2 = Math.hypot(v2x, v2y) || 1;
+  const rawBend = Math.min(1, Math.abs((v1x * v2y - v1y * v2x) / (L1 * L2)));
+  const bend = Math.min(1, Math.max(0.25, rawBend));
+  const BOW = Math.max(2.8 * bend, 1.5);
+  const n1x = -v1y / L1, n1y = v1x / L1;
+  const side1 = n1x * v2x + n1y * v2y < 0 ? 1 : -1;
+  const n2x = -v2y / L2, n2y = v2x / L2;
+  const side2 = n2x * v1x + n2y * v1y < 0 ? 1 : -1;
+  drawnBone(ctx, x, y, jx, jy, w0 * t0, wJ * t0, col, side1 * BOW);
+  drawnBone(ctx, jx, jy, ex, ey, wJ * t1, w1 * t1, col, side2 * BOW);
+  const inner = hexLerp(col, PALETTE.gold, 0.35);
+  const ls1 = n1x * 0.7 + n1y * -0.7 >= 0 ? 1 : -1;
+  const ls2 = n2x * 0.7 + n2y * -0.7 >= 0 ? 1 : -1;
+  drawnBone(
+    ctx,
+    x + n1x * ls1 * w0 * t0 * 0.15,
+    y + n1y * ls1 * w0 * t0 * 0.15,
+    jx + n1x * ls1 * wJ * t0 * 0.15,
+    jy + n1y * ls1 * wJ * t0 * 0.15,
+    w0 * t0 * 0.55,
+    wJ * t0 * 0.32,
+    inner,
+    side1 * BOW * 0.85
+  );
+  drawnBone(
+    ctx,
+    jx + n2x * ls2 * wJ * t1 * 0.15,
+    jy + n2y * ls2 * wJ * t1 * 0.15,
+    ex + n2x * ls2 * w1 * t1 * 0.15,
+    ey + n2y * ls2 * w1 * t1 * 0.15,
+    wJ * t1 * 0.55,
+    w1 * t1 * 0.25,
+    inner,
+    side2 * BOW * 0.85
+  );
+  if (rawBend > 0.45) {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(jx, jy, wJ * 0.42 * jointK, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.arc(ex, ey, w1 * 0.46 * t1, 0, Math.PI * 2);
+  ctx.fill();
+  return { ex, ey };
+}
+function rrSub(ctx, x, y, w, h, r) {
+  if (w < 10 || h < 10) {
+    ctx.rect(x, y, w, h);
+    ctx.closePath();
+    return;
+  }
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0, grip = 1) {
+  const HAND_SCALE = 0.72;
+  s *= HAND_SCALE;
+  const a = forearmAngle * D2R2;
+  s = Math.max(s, 24 / Math.max(0.5, rigScale));
+  if (mode === "palm") {
+    mode = "point";
+  }
+  if (mode === "grip") {
+    mode = rigScale >= 1 ? "open" : "fist";
+  }
+  if (!mode && rigScale >= 1) {
+    mode = "open";
+  }
+  if (mode === "count1" && rigScale >= 1) {
+    mode = "pinch";
+  }
+  if (mode === "fist" || mode === "count1" || mode === "count2" || mode === "count3") {
+    const n = mode === "fist" ? 0 : Number(mode.slice(5));
+    ctx.save();
+    ctx.translate(x + Math.sin(a) * s * 0.1, y + Math.cos(a) * s * 0.1);
+    ctx.rotate(a);
+    ctx.beginPath();
+    roundRect(ctx, -s * 0.42, -s * 0.34, s * 0.56, s * 0.7, s * 0.26);
+    if (rigScale >= 1.25) {
+      for (const fy of [-0.32, -0.115, 0.09, 0.295]) {
+        rrSub(ctx, s * 0.05, fy * s, s * 0.46, Math.max(s * 0.13, 5), s * 0.055);
+      }
+    }
+    ctx.restore();
+    for (let f = 0; f < n; f++) {
+      const off = (f - (n - 1) / 2) * 0.34 * grip;
+      const fa = a + off;
+      const bx = x + Math.sin(a) * s * 0.14, by = y + Math.cos(a) * s * 0.14;
+      const ex = x + Math.sin(fa) * s * 1.04, ey = y + Math.cos(fa) * s * 1.04;
+      const px2 = Math.sin(fa + Math.PI / 2), py2 = Math.cos(fa + Math.PI / 2);
+      const w0 = s * 0.34, w1 = s * 0.15, dx = Math.sin(fa), dy = Math.cos(fa);
+      ctx.moveTo(bx - px2 * w0 / 2, by - py2 * w0 / 2);
+      ctx.lineTo(ex - px2 * w1 / 2, ey - py2 * w1 / 2);
+      ctx.quadraticCurveTo(ex + dx * w1 * 0.7, ey + dy * w1 * 0.7, ex + px2 * w1 / 2, ey + py2 * w1 / 2);
+      ctx.lineTo(bx + px2 * w0 / 2, by + py2 * w0 / 2);
+      ctx.closePath();
+    }
+    ctx.fillStyle = col;
+    ctx.fill();
+    taper(
+      ctx,
+      x + Math.sin(a) * s * 0.06,
+      y + Math.cos(a) * s * 0.06,
+      x + Math.sin(a + 1.15) * s * 0.52,
+      y + Math.cos(a + 1.15) * s * 0.52,
+      s * 0.28,
+      s * 0.15,
+      col
+    );
+    return;
+  }
+  if (mode === "point") {
+    const tipW = Math.max(s * 0.16, 16);
+    const distW = Math.max(s * 0.27, 15.5);
+    const proxW = Math.max(s * 0.36, 17);
+    const knX = x + Math.sin(a) * s * 0.8, knY = y + Math.cos(a) * s * 0.8;
+    const tiX = x + Math.sin(a) * s * 1.48, tiY = y + Math.cos(a) * s * 1.48;
+    taper(
+      ctx,
+      x + Math.sin(a) * s * 0.06,
+      y + Math.cos(a) * s * 0.06,
+      knX,
+      knY,
+      proxW,
+      distW,
+      col
+    );
+    taper(ctx, knX, knY, tiX, tiY, distW, tipW, col);
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(knX, knY, s * 0.185, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    ctx.translate(x + Math.sin(a) * s * 0.36, y + Math.cos(a) * s * 0.36);
+    ctx.rotate(a);
+    ctx.beginPath();
+    roundRect(ctx, -s * 0.62, -s * 0.44, s * 0.84, s * 0.9, s * 0.4);
+    if (rigScale >= 1.25) {
+      for (const fy of [-0.33, -0.15, 0.03]) {
+        rrSub(ctx, s * 0.02, fy * s, s * 0.44, s * 0.13, s * 0.055);
+      }
+    }
+    ctx.restore();
+    {
+      const fa = a + 1.05;
+      const bx = x + Math.sin(a) * s * 0.36, by = y + Math.cos(a) * s * 0.36;
+      const ex = x + Math.sin(fa) * s * 0.78, ey = y + Math.cos(fa) * s * 0.78;
+      ctx.moveTo(bx, by);
+      ctx.quadraticCurveTo(ex + Math.sin(a) * s * 0.18, ey + Math.cos(a) * s * 0.18, ex, ey);
+      ctx.quadraticCurveTo(
+        x + Math.sin(a) * s * 0.28 + Math.sin(a + Math.PI / 2) * s * 0.32,
+        y + Math.cos(a) * s * 0.28 + Math.cos(a + Math.PI / 2) * s * 0.32,
+        bx,
+        by
+      );
+      ctx.closePath();
+    }
+    ctx.fillStyle = col;
+    ctx.fill();
+    return;
+  }
+  if (mode === "open") {
+    const fa = a;
+    const pxn = Math.sin(fa + Math.PI / 2), pyn = Math.cos(fa + Math.PI / 2);
+    const hs = Math.max(s, 24 / 1.04);
+    ctx.save();
+    ctx.translate(x + Math.sin(fa) * hs * 0.3, y + Math.cos(fa) * hs * 0.3);
+    ctx.rotate(fa);
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    roundRect(ctx, -hs * 0.52, -hs * 0.4, hs * 1.04, hs * 0.82, hs * 0.32);
+    ctx.fill();
+    ctx.restore();
+    ctx.beginPath();
+    const fingerN = rigScale < 1.6 ? 3 : 4;
+    for (let f = 0; f < fingerN; f++) {
+      const off = (f - (fingerN - 1) / 2) * 0.2 * grip;
+      const ffa = fa + off;
+      const bx = x + Math.sin(fa) * hs * 0.48 + pxn * off * hs * 1.1;
+      const by = y + Math.cos(fa) * hs * 0.48 + pyn * off * hs * 1.1;
+      const ex = x + Math.sin(ffa) * hs * 1.1, ey = y + Math.cos(ffa) * hs * 1.1;
+      const px2 = Math.sin(ffa + Math.PI / 2), py2 = Math.cos(ffa + Math.PI / 2);
+      const w0 = Math.min(7, Math.max(hs * 0.19, 5)), w1 = Math.min(4.5, Math.max(hs * 0.13, 3.2)), dx2 = Math.sin(ffa), dy2 = Math.cos(ffa);
+      ctx.moveTo(bx - px2 * w0, by - py2 * w0);
+      ctx.lineTo(ex - px2 * w1, ey - py2 * w1);
+      ctx.quadraticCurveTo(ex + dx2 * w1 * 0.9, ey + dy2 * w1 * 0.9, ex + px2 * w1, ey + py2 * w1);
+      ctx.lineTo(bx + px2 * w0, by + py2 * w0);
+      ctx.closePath();
+    }
+    ctx.fillStyle = col;
+    ctx.fill();
+    taper(
+      ctx,
+      x + Math.sin(fa) * hs * 0.14,
+      y + Math.cos(fa) * hs * 0.14,
+      x + Math.sin(fa + 1.1) * hs * 0.72,
+      y + Math.cos(fa + 1.1) * hs * 0.72,
+      hs * 0.26,
+      hs * 0.14,
+      col
+    );
+    return;
+  }
+  if (mode === "pinch") {
+    const fa = a;
+    ctx.save();
+    ctx.translate(x + Math.sin(fa) * s * 0.08, y + Math.cos(fa) * s * 0.08);
+    ctx.rotate(fa);
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    roundRect(ctx, -s * 0.4, -s * 0.34, s * 0.62, s * 0.7, s * 0.26);
+    if (rigScale >= 1.25) {
+      for (const fy of [-0.2, -0.02, 0.16]) {
+        rrSub(ctx, s * 0.02, fy * s, s * 0.4, s * 0.13, s * 0.05);
+      }
+    }
+    ctx.fill();
+    ctx.restore();
+    taper(
+      ctx,
+      x + Math.sin(fa) * s * 0.18,
+      y + Math.cos(fa) * s * 0.18,
+      x + Math.sin(fa) * s * 0.86,
+      y + Math.cos(fa) * s * 0.86,
+      s * 0.22,
+      s * 0.13,
+      col
+    );
+    const tx = x + Math.sin(fa) * s * 0.98, ty = y + Math.cos(fa) * s * 0.98;
+    ctx.strokeStyle = col;
+    ctx.lineWidth = s * 0.13;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.ellipse(tx, ty, s * 0.16, s * 0.19, fa, 0, Math.PI * 2);
+    ctx.stroke();
+    return;
+  }
+  ctx.save();
+  ctx.translate(x + Math.sin(a) * s * 0.4, y + Math.cos(a) * s * 0.4);
+  ctx.rotate(a);
+  ctx.beginPath();
+  roundRect(ctx, -s * 0.65, -s * 0.46, s * 1.3, s * 0.98, s * 0.44);
+  ctx.restore();
+  if (rigScale >= 1.25) {
+    const fxc = x + Math.sin(a) * s * 0.58, fyc = y + Math.cos(a) * s * 0.58;
+    const pxs = Math.sin(a + Math.PI / 2), pys = Math.cos(a + Math.PI / 2);
+    for (const f of [-1, 0, 1]) {
+      const sx = fxc + pxs * f * 0.28 * s, sy = fyc + pys * f * 0.28 * s;
+      const fr = s * 0.15;
+      ctx.moveTo(sx + Math.sin(a) * s * 0.14 + fr, sy + Math.cos(a) * s * 0.14);
+      ctx.arc(sx + Math.sin(a) * s * 0.14, sy + Math.cos(a) * s * 0.14, fr, 0, Math.PI * 2);
+    }
+  }
+  {
+    const fa = a + 1.05;
+    const bx = x + Math.sin(a) * s * 0.4, by = y + Math.cos(a) * s * 0.4;
+    const ex = x + Math.sin(fa) * s * 0.78, ey = y + Math.cos(fa) * s * 0.78;
+    ctx.moveTo(bx, by);
+    ctx.quadraticCurveTo(ex + Math.sin(a) * s * 0.18, ey + Math.cos(a) * s * 0.18, ex, ey);
+    ctx.quadraticCurveTo(
+      x + Math.sin(a) * s * 0.3 + Math.sin(a + Math.PI / 2) * s * 0.32,
+      y + Math.cos(a) * s * 0.3 + Math.cos(a + Math.PI / 2) * s * 0.32,
+      bx,
+      by
+    );
+    ctx.closePath();
+  }
+  ctx.fillStyle = col;
+  ctx.fill();
+  return;
+}
+function followChain(t, seed, anchor, restDir, seg1, seg2, gravX, gravY, damp = 0.9) {
+  const DT = 60, STEPS = 8;
+  const t0 = t - DT * STEPS;
+  const a0 = anchor(t0);
+  let n1 = { x: a0.x + restDir.x * seg1, y: a0.y + restDir.y * seg1 };
+  let n2 = { x: n1.x + restDir.x * seg2, y: n1.y + restDir.y * seg2 };
+  let o1x = n1.x, o1y = n1.y, o2x = n2.x, o2y = n2.y;
+  for (let i = 0; i < STEPS; i++) {
+    const a = anchor(t0 + (i + 1) * DT);
+    const n1x = n1.x + (n1.x - o1x) * damp + gravX * DT * DT;
+    const n1y = n1.y + (n1.y - o1y) * damp + gravY * DT * DT;
+    const n2x = n2.x + (n2.x - o2x) * damp + gravX * DT * DT;
+    const n2y = n2.y + (n2.y - o2y) * damp + gravY * DT * DT;
+    o1x = n1.x;
+    o1y = n1.y;
+    n1 = { x: n1x, y: n1y };
+    o2x = n2.x;
+    o2y = n2.y;
+    n2 = { x: n2x, y: n2y };
+    for (let it = 0; it < 2; it++) {
+      let dx = n1.x - a.x, dy = n1.y - a.y;
+      let dl = Math.hypot(dx, dy) || 1e-6;
+      n1.x = a.x + dx / dl * seg1;
+      n1.y = a.y + dy / dl * seg1;
+      dx = n2.x - n1.x;
+      dy = n2.y - n1.y;
+      dl = Math.hypot(dx, dy) || 1e-6;
+      const c = (dl - seg2) / dl * 0.5;
+      n2.x -= dx * c;
+      n2.y -= dy * c;
+    }
+  }
+  return [n1, n2];
+}
+function scarfTail(ctx, x0, y0, wave, colTop, colUnder, t = 0, seed = 0, walkMul = 1, talkMul = 1) {
+  const anchor = (ti) => ({
+    x: x0 + Math.sin(ti / 700 + seed) * 7 * walkMul,
+    y: y0 + Math.sin(ti / 240 + seed * 2) * 3 * talkMul + (walkMul > 1 ? Math.sin(ti / 140) * 2.5 : 0)
+  });
+  const rl = Math.hypot(14, 5);
+  const [fp, tp] = followChain(t, seed, anchor, { x: -14 / rl, y: 5 / rl }, 17, 14, -2e-4, 11e-4, 0.86);
+  const fxp = fp.x, fyp = fp.y;
+  const ex = tp.x, ey = tp.y;
+  taper(ctx, x0, y0, fxp, fyp, 8.5, 6, colUnder);
+  taper(ctx, fxp, fyp, ex, ey, 6, 3.8, colUnder);
+  taper(ctx, x0, y0, fxp, fyp, 7.2, 5, colTop);
+  taper(ctx, fxp, fyp, ex, ey, 5, 3.2, colTop);
+  ctx.strokeStyle = rgba(colUnder, 0.85);
+  ctx.lineWidth = 1.8;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(fxp - 3, fyp - 1.2);
+  ctx.lineTo(fxp + 3, fyp + 1.2);
+  ctx.stroke();
+}
+function groundShadowV2(ctx, cx, groundY, scale, skewX = 0, rot = 0) {
+  ctx.save();
+  ctx.translate(cx, groundY);
+  ctx.scale(scale, scale);
+  if (rot !== 0) ctx.rotate(rot);
+  const g = ctx.createRadialGradient(-4 + skewX, 4, 6, -4 + skewX, 4, 88);
+  g.addColorStop(0, rgba(PALETTE.shadow, 0.52));
+  g.addColorStop(0.5, rgba(PALETTE.shadow, 0.17));
+  g.addColorStop(1, rgba(PALETTE.shadow, 0));
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.ellipse(-4 + skewX, 7, 86, 17, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = rgba(PALETTE.shadow, 0.68);
+  ctx.lineWidth = 4.6;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(-40, 10);
+  ctx.lineTo(40, 10);
+  ctx.stroke();
+  ctx.restore();
+}
+function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
+  const pose0 = r.pose;
+  const alpha = r.alpha ?? 1;
+  if (alpha <= 1e-3) return;
+  bbReset();
+  const isSubject = r.subject === true;
+  boilReset(t, (r.smear ?? 0) > 0.45, scale);
+  let squash = r.squash ?? 0;
+  let stretch = Math.min(1, r.stretch ?? 0);
+  if (r.walkPhase !== void 0 && r.squash === void 0) {
+    const cyc = (r.walkPhase % 1 + 1) % 1;
+    const strikePulse = (ph) => {
+      const d = ((cyc - ph) % 1 + 1) % 1;
+      return d < 0.18 ? Math.exp(-(d / 0.18) * 4) : 0;
+    };
+    squash = Math.max(strikePulse(0.18), strikePulse(0.68)) * 0.16;
+    stretch = Math.max(strikePulse(0.45), strikePulse(0.95)) * 0.1;
+  }
+  const jaw2x = r.jaw2x ?? 1;
+  let cx = cx0;
+  let groundY = groundY0;
+  if (r.parallax) {
+    const pAmt = r.parallaxAmt ?? 0.4;
+    cx += camState.dx * pAmt;
+    groundY += camState.dy * pAmt;
+  }
+  if (r.contact) {
+    const REACH = 1 * scale * 180 * 0.62;
+    const shSceneX0 = cx + (r.flip ? -1 : 1) * 4 * scale;
+    const shSceneY0 = groundY - 180 * scale;
+    const pdx = r.contact.x - shSceneX0;
+    const pdy = r.contact.y - shSceneY0;
+    const pdist = Math.hypot(pdx, pdy) || 1;
+    if (pdist > REACH) {
+      const pull = (pdist - REACH) / pdist;
+      const shift = pdx / pdist * (pdist - REACH) * 0.85;
+      const maxShift = REACH * 0.35;
+      cx += Math.max(-maxShift, Math.min(maxShift, shift));
+    }
+    void pdy;
+  }
+  if (r.hostBody) {
+    const envHalf = r.contact ? 56 : 88;
+    registerRect(
+      `hostBody@${Math.round(cx)},${Math.round(groundY)}`,
+      cx - 40 * scale,
+      groundY - 161 * scale,
+      80 * scale,
+      43 * scale,
+      "host"
+    );
+    registerRect(
+      `hostBodyDome@${Math.round(cx)},${Math.round(groundY)}`,
+      cx - 26 * scale,
+      groundY - 211 * scale,
+      52 * scale,
+      50 * scale,
+      "host"
+    );
+    registerRect(
+      `hostBodyApex@${Math.round(cx)},${Math.round(groundY)}`,
+      cx - 17 * scale,
+      groundY - 241 * scale,
+      34 * scale,
+      30 * scale,
+      "host"
+    );
+    if (cx > envHalf * scale + 2) {
+      registerRect(
+        `hostBodyHip@${Math.round(cx)},${Math.round(groundY)}`,
+        cx - envHalf * scale,
+        groundY - 118 * scale,
+        envHalf * 2 * scale,
+        142 * scale,
+        "host"
+      );
+    }
+    const feetHalf = r.walkPhase !== void 0 ? 80 : r.contact ? 70 : 48;
+    registerRect(
+      `stickman@${Math.round(cx)},${Math.round(groundY)}`,
+      cx - feetHalf * scale,
+      groundY - 12 * scale,
+      feetHalf * 2 * scale,
+      37 * scale,
+      "host"
+    );
+  } else {
+    registerRect(
+      `stickman@${Math.round(cx)},${Math.round(groundY)}`,
+      cx - 122 * scale,
+      groundY - 12 * scale,
+      244 * scale,
+      48 * scale
+    );
+  }
+  const phase = r.phase ?? "all";
+  const drawFar = phase === "far" || phase === "all";
+  const drawRest = phase === "rest" || phase === "all";
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(cx, groundY);
+  const walkAmp = Math.min(1.4, Math.max(1, 1 + Math.max(0, 1.4 - scale) * 0.75));
+  if (squash > 1e-3) ctx.scale(1 + 0.15 * squash * walkAmp, 1 - 0.18 * squash * walkAmp);
+  else if (squash < -1e-3) ctx.scale(1 - 0.09 * -squash * walkAmp, 1 + 0.11 * -squash * walkAmp);
+  if (stretch > 1e-3) ctx.scale(1 - 0.05 * stretch * walkAmp, 1 + 0.06 * stretch * walkAmp);
+  ctx.scale(r.flip ? -scale : scale, scale);
+  ctx.rotate(Math.sin(t / 2400 + seed * 1.7) * 4e-3);
+  const idleClock = t / 7200 + seed * 0.61;
+  const idlePhase = idleClock % 1;
+  const idleIdx = Math.floor(idleClock);
+  const stanceDir = idleIdx % 2 === 0 ? 1 : -1;
+  let idleK;
+  if (idlePhase < 0.58) idleK = 1;
+  else if (idlePhase < 0.65) idleK = 1 - easeInOutSine((idlePhase - 0.58) / 0.07);
+  else if (idlePhase < 0.95) idleK = 0;
+  else idleK = easeInOutSine((idlePhase - 0.95) / 0.05);
+  const holdK = idleIdx % 3 === 2 ? 0.8 : 1;
+  const weight = stanceDir * AMP.weightShift * idleK * holdK;
+  const counter = stanceDir * idleK * holdK;
+  ctx.translate(weight, 0);
+  ctx.rotate(Math.sin(t / 6200 + seed * 0.9) * 3e-3);
+  const grip = 1 + 0.16 * Math.sin(t / 3100 + seed * 2.1);
+  const pose = {
+    ...pose0,
+    lAU: pose0.lAU - counter * AMP.shoulderCounterDeg,
+    rAU: pose0.rAU + counter * AMP.shoulderCounterDeg,
+    // A7 FIX (100-JUDGE PANEL REPORT §2.1 — THE RE-SETTLE): the head and
+    // torso RE-SETTLE after every accent — a small counter-lean under the
+    // gesture's smear (the strike's follow-through the report names). The
+    // body answers the accent instead of returning to the same pose two
+    // seconds running. Pure function of the rig's own smear term.
+    lean: (pose0.lean ?? 0) - (r.smear ?? 0) * 1.5
+  };
+  const hipT = (pose.pelvisTilt ?? 0) * D2R2;
+  const shT = (pose.shoulderTilt ?? 0) * D2R2;
+  const U_LEG = 50, L_LEG = 46, TORSO = 84, U_ARM = 58, L_ARM = 54;
+  const pelvisY = -U_LEG - L_LEG + pose.rootY;
+  const hipRise = Math.sin(hipT) * 6.5;
+  const hipLX = -6 * Math.cos(hipT), hipRX = 6 * Math.cos(hipT);
+  const hipLY = pelvisY + hipRise, hipRY = pelvisY - hipRise;
+  const leanR2 = pose.lean * D2R2 + hipT * 0.5;
+  const leanR = leanR2;
+  const neckX = Math.sin(leanR2) * TORSO;
+  const neckY = (hipLY + hipRY) / 2 - Math.cos(leanR2) * TORSO;
+  if ((r.shadow ?? 1) > 0 && drawFar) groundShadowV2(ctx, 0, 0, 1, r.shadowSkew ?? 0, r.shadowRot ?? 0);
+  const ink = PALETTE.ink;
+  const inkDark = "#20262F";
+  const farInk = ink;
+  const shoeWedge = (f, col, rotDeg = 0) => {
+    ctx.save();
+    ctx.translate(f.ex, f.ey - 4);
+    ctx.rotate(rotDeg * D2R2);
+    ctx.scale(scale < 1.4 ? 0.74 : 0.85, scale < 1.4 ? 0.74 : 0.85);
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(-8.5, -3.2);
+    ctx.quadraticCurveTo(-11.5, 2, -8.2, 6.4);
+    ctx.lineTo(15.5, 7.6);
+    ctx.quadraticCurveTo(22.5, 7.4, 24.2, 4.6);
+    ctx.quadraticCurveTo(24.8, 1.6, 19.5, 0.6);
+    ctx.quadraticCurveTo(6, -1.8, -8.5, -3.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.white, 0.92);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-7.2, 4.4);
+    ctx.quadraticCurveTo(7.4, 5.8, 21.2, 4.2);
+    ctx.stroke();
+    ctx.strokeStyle = rgba(PALETTE.shadow, 0.9);
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-8.2, 7);
+    ctx.quadraticCurveTo(7.4, 8, 22.4, 6);
+    ctx.stroke();
+    ctx.restore();
+  };
+  let farFoot = null;
+  let farHandRef = null;
+  const prof = r.variant === "prof";
+  const worker = r.variant === "worker";
+  const regT = easeInOutSine(clamp01((scale - 1.2) / 1));
+  const blendTaper = (w, h) => [w[0] + (h[0] - w[0]) * regT, w[1] + (h[1] - w[1]) * regT, w[2] + (h[2] - w[2]) * regT];
+  const IKr = {
+    armNear: blendTaper(INK_WORKING.armNear, INK.armNear),
+    armFar: blendTaper(INK_WORKING.armFar, INK.armFar),
+    legNear: blendTaper(INK_WORKING.legNear, INK.legNear),
+    legFar: blendTaper(INK_WORKING.legFar, INK.legFar)
+  };
+  if (drawFar) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    farFoot = limb2(ctx, hipLX, hipLY, pose.lLU, pose.lLL, U_LEG, L_LEG, IKr.legFar[0], IKr.legFar[1], IKr.legFar[2], farInk, pose.lLift ?? 0, 1.14);
+    if (farFoot) bbTouch(farFoot.ex, farFoot.ey, 24);
+    const counterSmear = (r.smear ?? 0) * 0.4;
+    const farAU = pose.lAU + counterSmear * 8;
+    const farAL = pose.lAL - counterSmear * 12;
+    const farHand = limb2(ctx, neckX - 4 + Math.sin(shT) * -4, neckY + 3 + Math.sin(shT) * 9 - (pose.shoulderDrop ?? 0) * 0.6, farAU, farAL, U_ARM, L_ARM, IKr.armFar[0], IKr.armFar[1], IKr.armFar[2], farInk, 0, 0.92);
+    farHandRef = farHand;
+    bbTouch(farHand.ex, farHand.ey, 18);
+    handGlyph(ctx, farHand.ex, farHand.ey, farAL, 15, farInk, scale, pose.lHand, grip);
+    shoeWedge(farFoot, farInk, pose.lToe ?? 0);
+    ctx.restore();
+  }
+  if (!drawRest) {
+    ctx.restore();
+    ctx.restore();
+    return;
+  }
+  const nearFoot = limb2(ctx, hipRX, hipRY, pose.rLU, pose.rLL, U_LEG, L_LEG, IKr.legNear[0], IKr.legNear[1], IKr.legNear[2], ink, pose.rLift ?? 0, 1.14);
+  bbTouch(nearFoot.ex, nearFoot.ey, 24);
+  shoeWedge(nearFoot, ink, pose.rToe ?? 0);
+  if ((r.legSmear ?? 0) > 0.12) {
+    const lsm = clamp01(r.legSmear ?? 0);
+    const aU4 = pose.rLU * D2R2;
+    const aL4 = pose.rLL * D2R2;
+    const fex = hipRX + Math.sin(aU4) * U_LEG + Math.sin(aL4) * L_LEG;
+    const fey = hipRY + Math.cos(aU4) * U_LEG + Math.cos(aL4) * L_LEG - (pose.rLift ?? 0);
+    const swingAgo = aL4 - 34 * D2R2 * lsm;
+    const fpx = hipRX + Math.sin(aU4) * U_LEG + Math.sin(swingAgo) * L_LEG;
+    const fpy = hipRY + Math.cos(aU4) * U_LEG + Math.cos(swingAgo) * L_LEG;
+    ctx.save();
+    const nxs = -(fey - fpy), nys = fex - fpx;
+    const nl = Math.hypot(nxs, nys) || 1;
+    for (const k of [-1, 0, 1]) {
+      const off = k * 11;
+      ctx.globalAlpha = alpha * (k === 0 ? 0.3 : 0.2) * lsm;
+      taper(
+        ctx,
+        fpx + nxs / nl * off,
+        fpy + nys / nl * off,
+        fex + (fex - fpx) * 0.1 + nxs / nl * off,
+        fey + (fey - fpy) * 0.1 + nys / nl * off,
+        IKr.legNear[1] * 0.5,
+        IKr.legNear[2] * 0.25,
+        ink
+      );
+    }
+    ctx.restore();
+  }
+  if (r.walkPhase !== void 0) {
+    for (const c of [0, 0.5]) {
+      const age = ((r.walkPhase - c) % 1 + 1) % 1;
+      if (age >= 0.12) continue;
+      const p = age / 0.12;
+      const foot = c === 0 ? nearFoot : farFoot;
+      if (!foot) continue;
+      for (let k = 0; k < 3; k++) {
+        const h = hash01(k * 7.3 + Math.floor(r.walkPhase * 2) * 13.1 + c * 100 + seed);
+        const dir = k === 0 ? -1 : k === 1 ? 1 : 0.3;
+        ctx.fillStyle = rgba(PALETTE.shadow, 0.25 * (1 - p));
+        ctx.beginPath();
+        ctx.arc(
+          foot.ex + dir * (5 + 16 * p) * (0.5 + h * 0.5),
+          foot.ey - 4 - 10 * p * h,
+          4 * (1 - p * 0.45),
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+      }
+    }
+  }
+  if (r.scarf !== false && !prof && scale >= 0.9) {
+    const talkEnv0 = r.talk ?? 0;
+    scarfTail(
+      ctx,
+      neckX - 3,
+      neckY + 2,
+      0,
+      PALETTE.gold,
+      PALETTE.goldDeep,
+      // A5 FIX (100-JUDGE PANEL REPORT §2.1 — THE SCARF FLICK): the tail's
+      // anchor register now carries the accent strikes — on every gesture
+      // smear the cloth flicks visibly (the follow-through the report
+      // prescribes), so the brand's one cloth element answers the body's
+      // emphasis beats instead of riding only the ambient clocks.
+      t,
+      seed,
+      r.walkPhase !== void 0 ? 1.6 : 1,
+      1 + talkEnv0 * 1.2 + (r.smear ?? 0) * 2.5
+    );
+  }
+  {
+    const tx0 = 0, ty0 = pelvisY + 4, tx1 = neckX, ty1 = neckY;
+    const tdx = tx1 - tx0, tdy = ty1 - ty0;
+    const tL = Math.hypot(tdx, tdy) || 1;
+    const tnx = -tdy / tL, tny = tdx / tL;
+    const chestBreathe = 1 + Math.sin(t / 2400 + seed * 3.1) * 0.04;
+    const wH = prof ? 20.6 : worker ? 19.4 : 17.7, wW = prof ? 15.3 : worker ? 14.5 : 13;
+    const wC = (prof ? 28.3 : worker ? 27 : 26) * chestBreathe, wS = (prof ? 23.6 : worker ? 23 : 22.4) * chestBreathe;
+    const rX = (h, w) => tdx * h + tnx * w;
+    const rY = (h, w) => ty0 + tdy * h + tny * w;
+    const lX = (h, w) => tdx * h - tnx * w;
+    const lY = (h, w) => ty0 + tdy * h - tny * w;
+    const torsoMass = prof ? ink : worker ? "#8E8266" : OUTFIT.vest;
+    ctx.fillStyle = torsoMass;
+    ctx.beginPath();
+    ctx.moveTo(rX(0, wH), rY(0, wH));
+    ctx.quadraticCurveTo(rX(0.25, wH * 0.7), rY(0.25, wH * 0.7), rX(0.45, wW), rY(0.45, wW));
+    ctx.quadraticCurveTo(rX(0.6, wW * 1.1), rY(0.6, wW * 1.1), rX(0.75, wC), rY(0.75, wC));
+    ctx.quadraticCurveTo(rX(0.9, wC * 0.95), rY(0.9, wC * 0.95), rX(1, wS), rY(1, wS));
+    ctx.lineTo(lX(1, wS), lY(1, wS));
+    ctx.quadraticCurveTo(lX(0.9, wC * 0.95), lY(0.9, wC * 0.95), lX(0.75, wC), lY(0.75, wC));
+    ctx.quadraticCurveTo(lX(0.6, wW * 1.1), lY(0.6, wW * 1.1), lX(0.45, wW), lY(0.45, wW));
+    ctx.quadraticCurveTo(lX(0.25, wH * 0.7), lY(0.25, wH * 0.7), lX(0, wH), lY(0, wH));
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+    if (!prof && !worker) {
+      ctx.fillStyle = OUTFIT.vest;
+      ctx.beginPath();
+      ctx.moveTo(rX(0.28, wW * 0.9), rY(0.28, wW * 0.9));
+      ctx.quadraticCurveTo(rX(0.62, wW * 0.96), rY(0.62, wW * 0.96), rX(0.75, wC * 0.82), rY(0.75, wC * 0.82));
+      ctx.quadraticCurveTo(rX(0.9, wC * 0.8), rY(0.9, wC * 0.8), rX(0.98, wS * 0.78), rY(0.98, wS * 0.78));
+      ctx.lineTo(lX(0.98, wS * 0.78), lY(0.98, wS * 0.78));
+      ctx.quadraticCurveTo(lX(0.9, wC * 0.8), lY(0.9, wC * 0.8), lX(0.75, wC * 0.82), lY(0.75, wC * 0.82));
+      ctx.quadraticCurveTo(lX(0.62, wW * 0.96), lY(0.62, wW * 0.96), lX(0.28, wW * 0.9), lY(0.28, wW * 0.9));
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+      if (scale >= 2.2) {
+        const kx = rX(0.74, 0), ky = rY(0.74, 0);
+        const u = 4.2;
+        ctx.strokeStyle = rgba(OUTFIT.tee, 0.85);
+        ctx.lineWidth = 1.7;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.beginPath();
+        ctx.moveTo(kx, ky - u);
+        ctx.lineTo(kx, ky + u);
+        ctx.moveTo(kx - u * 0.8, ky - u);
+        ctx.lineTo(kx + u * 0.8, ky - u);
+        ctx.moveTo(kx - u * 0.95, ky + u);
+        ctx.lineTo(kx + u * 0.95, ky + u);
+        ctx.stroke();
+      }
+      ctx.fillStyle = OUTFIT.tee;
+      ctx.beginPath();
+      ctx.moveTo(rX(0.97, wS * 0.34), rY(0.97, wS * 0.34));
+      ctx.lineTo(rX(0.62, 0), rY(0.62, 0));
+      ctx.lineTo(lX(0.97, wS * 0.34), lY(0.97, wS * 0.34));
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = prof || worker ? torsoMass : OUTFIT.vest;
+    ctx.beginPath();
+    ctx.arc(rX(0.92, wS * 0.6), rY(0.92, wS * 0.6), wS * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(lX(0.92, wS * 0.6), lY(0.92, wS * 0.6), wS * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = prof || worker ? torsoMass : OUTFIT.trouser;
+    ctx.beginPath();
+    ctx.ellipse(tx0 + tdx * 0.08, ty0 + tdy * 0.08, wH * 1.1, wH * 0.45, Math.atan2(tdx, -tdy), 0, Math.PI * 2);
+    ctx.fill();
+    if (!prof) {
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(lX(0.045, wH * 0.86), lY(0.045, wH * 0.86));
+      ctx.lineTo(rX(0.045, wH * 0.86), rY(0.045, wH * 0.86));
+      ctx.stroke();
+    }
+  }
+  if (r.scarf !== false && prof) {
+    const bandY = pelvisY - TORSO * 0.55;
+    const bandW = INK.torso[0] * 0.9 + 8;
+    ctx.save();
+    ctx.translate(neckX * 0.5, bandY);
+    ctx.rotate(leanR2);
+    ctx.fillStyle = rgba(PALETTE.gold, 0.75);
+    ctx.beginPath();
+    ctx.moveTo(-bandW, -6);
+    ctx.lineTo(bandW, -6);
+    ctx.lineTo(bandW * 0.85, 6);
+    ctx.lineTo(-bandW * 0.85, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = rgba(PALETTE.goldDeep, 0.5);
+    ctx.fillRect(-bandW * 0.85, 4, bandW * 1.7, 2);
+    ctx.restore();
+  }
+  if (r.scarf !== false) {
+    taper(ctx, neckX - 4, neckY + 1, neckX - 13, neckY + 13, 7, 3.5, ink);
+    taper(ctx, neckX + 4, neckY + 1, neckX + 13, neckY + 13, 7, 3.5, ink);
+  }
+  if (r.scarf !== false) {
+    ctx.fillStyle = PALETTE.gold;
+    ctx.beginPath();
+    ctx.ellipse(neckX, neckY + 10, 10, 6.5, leanR * 0.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.goldDeep;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(neckX, neckY + 10, 10, 6.5, leanR * 0.6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.gold;
+    roundRect(ctx, neckX - 10, neckY + 1, 20, 9, 4.5);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.goldDeep;
+    ctx.lineWidth = 2;
+    roundRect(ctx, neckX - 10, neckY + 1, 20, 9, 4.5);
+    ctx.stroke();
+  }
+  const surpriseT = clamp01(((pose.browRaise ?? 0) - 0.55) / 0.45);
+  const concernedT = clamp01(((pose.browAngle ?? 0) - 8) / 12);
+  const exprDrop = concernedT * 6 - surpriseT * 5;
+  const shDrop = (pose.shoulderDrop ?? 0) + exprDrop;
+  if (r.contact && r.walkPhase === void 0) {
+    const shX2 = neckX + 4 + Math.sin(shT) * 4;
+    const shY2 = neckY + 3 - Math.sin(shT) * 9 + shDrop;
+    const flipS = r.flip ? -1 : 1;
+    const tLx = (r.contact.x - cx) / scale * flipS;
+    const tLy = (r.contact.y - groundY) / scale;
+    const NATURAL = (U_ARM + L_ARM) * 0.94;
+    const rigDist = Math.hypot(tLx - shX2, tLy - shY2) || 1;
+    let tLx2 = rigDist > NATURAL ? shX2 + (tLx - shX2) / rigDist * NATURAL : tLx;
+    let tLy2 = rigDist > NATURAL ? shY2 + (tLy - shY2) / rigDist * NATURAL : tLy;
+    const handRaw = r.contact.hand ?? pose.rHand ?? "mitten";
+    const handMode = handRaw === "palm" ? "point" : handRaw;
+    if (handMode === "point") {
+      const sG = Math.max(19, 20 / Math.max(0.5, scale));
+      const pull = Math.min(sG * 1.48 - 6 / scale, Math.max(0, rigDist - 14));
+      const dxA = tLx2 - shX2, dyA = tLy2 - shY2;
+      const dA = Math.hypot(dxA, dyA) || 1;
+      const pulled = Math.max(12, dA - pull);
+      tLx2 = shX2 + dxA / dA * pulled;
+      tLy2 = shY2 + dyA / dA * pulled;
+    }
+    const ik = armIk(shX2, shY2, tLx2, tLy2, U_ARM, L_ARM, r.contact.bend ?? 1);
+    if (r.contact.easeAt !== void 0) {
+      const ep = clamp01((t - r.contact.easeAt) / 480);
+      if (ep < 1) {
+        const eb = easeOutCubic(ep);
+        pose.rAU = lerp2(pose.rAU, ik.aU, eb);
+        pose.rAL = lerp2(pose.rAL, ik.aL, eb);
+        if (r.contact.hand) pose.rHand = r.contact.hand;
+      } else {
+        pose.rAU = ik.aU;
+        pose.rAL = ik.aL;
+        if (r.contact.hand) pose.rHand = r.contact.hand;
+      }
+    } else {
+      pose.rAU = ik.aU;
+      pose.rAL = ik.aL;
+      if (r.contact.hand) pose.rHand = r.contact.hand;
+    }
+    const hLx = shX2 + Math.sin(pose.rAU * D2R2) * U_ARM + Math.sin(pose.rAL * D2R2) * L_ARM;
+    const hLy = shY2 + Math.cos(pose.rAU * D2R2) * U_ARM + Math.cos(pose.rAL * D2R2) * L_ARM;
+    const hsx = cx + flipS * hLx * scale;
+    const hsy = groundY + hLy * scale;
+    registerRect(
+      `contact@${Math.round(hsx)},${Math.round(hsy)}`,
+      hsx - 30 * scale,
+      hsy - 30 * scale,
+      60 * scale,
+      60 * scale,
+      "contact"
+    );
+  }
+  if (r.pointAt && !r.contact) {
+    const shXp = neckX + 4 + Math.sin(shT) * 4;
+    const shYp = neckY + 3 - Math.sin(shT) * 9 + shDrop;
+    const flipP = r.flip ? -1 : 1;
+    const pt = r.pointAt;
+    const cl = pt.touch ? -(4 + hash01(seed * 3.7 + 2.1) * 4) : 40 + hash01(seed * 7.31 + 1.7) * 20;
+    const shSceneX = cx + flipP * shXp * scale;
+    const shSceneY = groundY + shYp * scale;
+    const ownAL = pose.rAL * D2R2;
+    const ownAU = pose.rAU * D2R2;
+    const ownRx = shXp + Math.sin(ownAU) * U_ARM + Math.sin(ownAL) * L_ARM;
+    const ownRy = shYp + Math.cos(ownAU) * U_ARM + Math.cos(ownAL) * L_ARM;
+    const ownSceneX = cx + flipP * ownRx * scale;
+    const ownSceneY = groundY + ownRy * scale;
+    const exp = { x: pt.x - cl, y: pt.y - cl, w: pt.w + cl * 2, h: pt.h + cl * 2 };
+    const nearOn = (sx2, sy2) => {
+      const qx = Math.max(exp.x, Math.min(sx2, exp.x + exp.w));
+      const qy = Math.max(exp.y, Math.min(sy2, exp.y + exp.h));
+      const insideExp = qx === sx2 && qy === sy2;
+      if (!insideExp) return { x: qx, y: qy, inside: false };
+      const cxr = pt.x + pt.w / 2;
+      const cyr = pt.y + pt.h / 2;
+      const dx2 = sx2 - cxr;
+      const dy2 = sy2 - cyr;
+      const l2 = Math.hypot(dx2, dy2) || 1;
+      const exX = Math.abs(dx2 / l2) > 1e-6 ? exp.w / 2 / Math.abs(dx2 / l2) : Infinity;
+      const exY = Math.abs(dy2 / l2) > 1e-6 ? exp.h / 2 / Math.abs(dy2 / l2) : Infinity;
+      const t2 = Math.min(exX, exY);
+      return { x: cxr + dx2 / l2 * t2, y: cyr + dy2 / l2 * t2, inside: true };
+    };
+    let fire = false;
+    if (pt.enforce) {
+      const dRect = Math.hypot(
+        Math.max(pt.x - ownSceneX, 0, ownSceneX - (pt.x + pt.w)),
+        Math.max(pt.y - ownSceneY, 0, ownSceneY - (pt.y + pt.h))
+      );
+      fire = dRect < cl;
+    } else {
+      fire = (pt.strength ?? 1) > 0.02;
+    }
+    if (fire) {
+      const target = nearOn(pt.enforce ? ownSceneX : shSceneX, pt.enforce ? ownSceneY : shSceneY);
+      const tLxp0 = (target.x - cx) / scale * flipP;
+      const tLyp0 = (target.y - groundY) / scale;
+      const natP = (U_ARM + L_ARM) * 0.92;
+      const dxT = tLxp0 - shXp, dyT = tLyp0 - shYp;
+      const distT = Math.hypot(dxT, dyT) || 1;
+      const tLxp = distT > natP ? shXp + dxT / distT * natP : tLxp0;
+      const tLyp = distT > natP ? shYp + dyT / distT * natP : tLyp0;
+      if (distT > natP) {
+        const leanDir = (r.flip ? -1 : 1) * Math.sign(dxT || 1);
+        pose.lean = (pose.lean ?? 0) + Math.min((distT - natP) * 0.06, 5) * leanDir;
+      }
+      const handRawP = pt.hand ?? pose.rHand ?? "mitten";
+      const handModeP = handRawP === "palm" ? "point" : handRawP;
+      let wx = tLxp, wy = tLyp;
+      if (pt.touch && handModeP === "point") {
+        const sG = Math.max(19, 20 / Math.max(0.5, scale));
+        const pull = Math.min(sG * 1.48 - 6 / scale, Math.max(0, distT - 14));
+        const dA = Math.hypot(tLxp - shXp, tLyp - shYp) || 1;
+        const pulled = Math.max(12, dA - pull);
+        wx = shXp + (tLxp - shXp) / dA * pulled;
+        wy = shYp + (tLyp - shYp) / dA * pulled;
+      }
+      const ikP = armIk(shXp, shYp, wx, wy, U_ARM, L_ARM, pt.bend ?? 1);
+      const st = pt.enforce ? 1 : pt.strength ?? 1;
+      pose.rAU = pose.rAU + (ikP.aU - pose.rAU) * st;
+      pose.rAL = pose.rAL + (ikP.aL - pose.rAL) * st;
+      if (pt.hand) pose.rHand = pt.hand;
+    }
+    {
+      const aUf = pose.rAU * D2R2;
+      const aLf = pose.rAL * D2R2;
+      const hfx = shXp + Math.sin(aUf) * U_ARM + Math.sin(aLf) * L_ARM;
+      const hfy = shYp + Math.cos(aUf) * U_ARM + Math.cos(aLf) * L_ARM;
+      const hsxP = cx + flipP * hfx * scale;
+      const hsyP = groundY + hfy * scale;
+      registerRect(
+        `point@${Math.round(hsxP)},${Math.round(hsyP)}`,
+        hsxP - 13 * scale,
+        hsyP - 13 * scale,
+        26 * scale,
+        26 * scale,
+        "contact"
+      );
+    }
+  }
+  if (r.satchel && scale >= 0.9) {
+    notePropDraw("satchel");
+    const bagW = 50, bagH = 40;
+    const bagX = hipRX + 24, bagY = pelvisY + 30 + Math.sin(t / 2400 + seed * 3.1) * 1.2;
+    taper(ctx, neckX - 5, neckY + 8, bagX - bagW * 0.3, bagY - bagH * 0.42, 10.5, 6.5, PALETTE.shadow);
+    taper(ctx, neckX - 5, neckY + 8, bagX - bagW * 0.3, bagY - bagH * 0.42, 8.5, 4.8, PALETTE.ink);
+    ctx.fillStyle = rgba(PALETTE.shadow, 0.3);
+    ctx.beginPath();
+    ctx.ellipse(bagX + 3, bagY + bagH / 2 + 7, bagW * 0.52, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    ctx.translate(bagX, bagY);
+    ctx.rotate((r.walkPhase !== void 0 ? Math.sin(t / 260 + seed) * 0.06 : 0) + (pose.pelvisTilt ?? 0) * 4e-3);
+    ctx.fillStyle = "#F6F1E3";
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 3.4;
+    roundRect(ctx, -bagW / 2, -bagH / 2, bagW, bagH, 7);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#EFE7D2";
+    roundRect(ctx, -bagW / 2 + 1.7, -bagH / 2 + 1.7, bagW - 3.4, bagH * 0.52, 6);
+    ctx.fill();
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = rgba(PALETTE.ink, 0.75);
+    ctx.beginPath();
+    ctx.moveTo(-bagW / 2 + 3, -bagH / 2 + bagH * 0.52);
+    ctx.lineTo(bagW / 2 - 3, -bagH / 2 + bagH * 0.52);
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.gold;
+    roundRect(ctx, -4.5, -bagH / 2 + bagH * 0.52 - 4, 9, 8, 2);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.ink, 0.55);
+    ctx.lineWidth = 1.6;
+    roundRect(ctx, -4.5, -bagH / 2 + bagH * 0.52 - 4, 9, 8, 2);
+    ctx.stroke();
+    ctx.fillStyle = "#FFFFFF";
+    roundRect(ctx, -bagW / 2 + 7, -2, bagW - 14, bagH / 2 - 6, 4);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.ink, 0.4);
+    ctx.lineWidth = 1.4;
+    roundRect(ctx, -bagW / 2 + 7, -2, bagW - 14, bagH / 2 - 6, 4);
+    ctx.stroke();
+    ctx.strokeStyle = PALETTE.up;
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-bagW / 2 + 13, bagH / 2 - 11);
+    ctx.lineTo(-bagW / 2 + 20, bagH / 2 - 19);
+    ctx.lineTo(-bagW / 2 + 26, bagH / 2 - 14);
+    ctx.lineTo(-bagW / 2 + 34, bagH / 2 - 22);
+    ctx.stroke();
+    ctx.restore();
+  }
+  const nearArmCol = ink;
+  if ((r.armSmear ?? 0) > 0.12) {
+    const asm = clamp01(r.armSmear ?? 0);
+    const aU5 = (pose.rAU - 24 * asm) * D2R2;
+    const aL5 = (pose.rAL - 26 * asm) * D2R2;
+    const shX3 = neckX + 4 + Math.sin(shT) * 4;
+    const shY3 = neckY + 3 - Math.sin(shT) * 9 + shDrop;
+    const hex = shX3 + Math.sin(pose.rAU * D2R2) * U_ARM + Math.sin((pose.rAU + pose.rAL) * D2R2) * L_ARM;
+    const hey = shY3 + Math.cos(pose.rAU * D2R2) * U_ARM + Math.cos((pose.rAU + pose.rAL) * D2R2) * L_ARM;
+    const hpX = shX3 + Math.sin(aU5) * U_ARM + Math.sin(aU5 + aL5) * L_ARM;
+    const hpY = shY3 + Math.cos(aU5) * U_ARM + Math.cos(aU5 + aL5) * L_ARM;
+    ctx.save();
+    const nx2 = -(hey - hpY), ny2 = hex - hpX;
+    const nl2 = Math.hypot(nx2, ny2) || 1;
+    for (const k of [-1, 0, 1]) {
+      const off = k * 10;
+      ctx.globalAlpha = alpha * (k === 0 ? 0.3 : 0.18) * asm;
+      taper(
+        ctx,
+        hpX + nx2 / nl2 * off,
+        hpY + ny2 / nl2 * off,
+        hex + (hex - hpX) * 0.12 + nx2 / nl2 * off,
+        hey + (hey - hpY) * 0.12 + ny2 / nl2 * off,
+        IKr.armNear[1] * 0.5,
+        IKr.armNear[2] * 0.25,
+        nearArmCol
+      );
+    }
+    ctx.restore();
+  }
+  const hand = limb2(ctx, neckX + 4 + Math.sin(shT) * 4, neckY + 3 - Math.sin(shT) * 9 + shDrop, pose.rAU, pose.rAL, U_ARM, L_ARM, IKr.armNear[0], IKr.armNear[1], IKr.armNear[2], nearArmCol, 0, 0.92);
+  bbTouch(hand.ex, hand.ey, 18);
+  if (r.kContact || r.contact) {
+    ctx.fillStyle = rgba(PALETTE.shadow, 0.42);
+    ctx.beginPath();
+    ctx.ellipse(hand.ex, hand.ey, 30, 12, Math.PI / 2 - pose.rAL * D2R2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  handGlyph(ctx, hand.ex, hand.ey, pose.rAL, r.contact ? 19 : 16, ink, scale, pose.rHand, grip);
+  if (pose.rHand && pose.rHand.startsWith("count") && !prof) {
+    const aL = pose.rAL * D2R2;
+    const sx3 = neckX + 4 + Math.sin(shT) * 4;
+    const sy3 = neckY + 3 - Math.sin(shT) * 9 + shDrop;
+    const aU3 = pose.rAU * Math.PI / 180;
+    const exU = sx3 + Math.sin(aU3) * U_ARM;
+    const eyU = sy3 + Math.cos(aU3) * U_ARM;
+    const cfx = exU + Math.sin(aL) * L_ARM * 0.3;
+    const cfy = eyU + Math.cos(aL) * L_ARM * 0.3;
+    ctx.save();
+    ctx.translate(cfx, cfy);
+    ctx.rotate(aL);
+    ctx.fillStyle = "#F7EFD8";
+    roundRect(ctx, -6.5, -9, 13, 18, 4);
+    ctx.fill();
+    ctx.restore();
+  }
+  if (r.prop === "holdCard") {
+    notePropDraw("holdCard");
+    ctx.save();
+    ctx.translate(hand.ex + 10, hand.ey - 26);
+    ctx.rotate(-0.12 + Math.sin(t / 900 + seed) * 0.02);
+    ctx.fillStyle = PALETTE.card;
+    roundRect(ctx, -4, -30, 52, 64, 7);
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 3;
+    roundRect(ctx, -4, -30, 52, 64, 7);
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.gold;
+    roundRect(ctx, 4, -20, 36, 14, 4);
+    ctx.fill();
+    if (r.holdCardData) {
+      ctx.font = "700 13px Inter, sans-serif";
+      let vSize = 13;
+      while (vSize > 8 && ctx.measureText(r.holdCardData.value).width > 40) {
+        vSize -= 1;
+        ctx.font = `700 ${vSize}px Inter, sans-serif`;
+      }
+      ctx.fillStyle = PALETTE.ink;
+      ctx.textAlign = "left";
+      ctx.fillText(r.holdCardData.value, 4, 9);
+      ctx.font = "600 6.5px Inter, sans-serif";
+      ctx.fillStyle = rgba(PALETTE.inkSoft, 0.9);
+      const lab = r.holdCardData.label.length > 20 ? r.holdCardData.label.slice(0, 19) + "..." : r.holdCardData.label;
+      ctx.fillText(lab, 4, 22);
+    } else {
+      ctx.fillStyle = rgba(PALETTE.inkSoft, 0.75);
+      roundRect(ctx, 4, 2, 30, 5, 2.5);
+      ctx.fill();
+      roundRect(ctx, 4, 12, 24, 5, 2.5);
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.fillStyle = ink;
+    roundRect(ctx, hand.ex + 2, hand.ey - 34, 12, 30, 5);
+    ctx.fill();
+  }
+  if (r.prop === "coinStack") {
+    notePropDraw("coinStack");
+    const sway = Math.sin(t / 2400 + seed * 3.1) * 1.6;
+    for (let c = 0; c < 5; c++) {
+      const cy2 = hand.ey - 8 - c * 7.5;
+      const cxo = hand.ex + 14 + sway * (c / 4);
+      ctx.fillStyle = PALETTE.goldDisplay;
+      ctx.beginPath();
+      ctx.ellipse(cxo, cy2, 13, 5.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  }
+  if (r.prop === "thumb") {
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 9;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(hand.ex, hand.ey - 4);
+    ctx.lineTo(hand.ex + 3, hand.ey - 24);
+    ctx.stroke();
+  }
+  if (r.prop === "coffee") {
+    notePropDraw("coffee");
+    ctx.save();
+    ctx.translate(hand.ex, hand.ey + 6);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 5;
+    roundRect(ctx, -14, -12, 28, 32, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(17, 4, 9, -Math.PI / 2.2, Math.PI / 2.2);
+    ctx.stroke();
+    ctx.fillStyle = rgba("#8F6E12", 0.9);
+    roundRect(ctx, -10, -9, 20, 6, 3);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.shadow, 0.55);
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    for (let s = 0; s < 2; s++) {
+      const ph = t / 640 + s * 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-4 + s * 9, -14);
+      ctx.quadraticCurveTo(
+        -4 + s * 9 + Math.sin(ph) * 7,
+        -26,
+        -4 + s * 9 + Math.sin(ph + 1.2) * 9,
+        -38
+      );
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  if ((r.briefcase || r.lunchbox) && farHandRef) {
+    const swing = Math.sin(t / 340 + seed * 2.2) * 0.09;
+    ctx.save();
+    ctx.translate(farHandRef.ex, farHandRef.ey + 2);
+    ctx.rotate(swing);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = ink;
+    if (r.briefcase) {
+      notePropDraw("briefcase");
+      ctx.fillStyle = PALETTE.ink;
+      roundRect(ctx, -27, -6, 54, 40, 7);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = rgba("#F7EFD8", 0.85);
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-27, 9);
+      ctx.lineTo(27, 9);
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.gold;
+      roundRect(ctx, -6, 5, 12, 9, 3);
+      ctx.fill();
+    } else {
+      notePropDraw("lunchbox");
+      ctx.fillStyle = "#F6F1E3";
+      roundRect(ctx, -22, -4, 44, 34, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.down;
+      roundRect(ctx, -22, -4, 44, 13, 6);
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 3.4;
+      ctx.beginPath();
+      ctx.arc(0, -6, 10, Math.PI * 1.08, Math.PI * 1.92);
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.gold;
+      roundRect(ctx, -5, 8, 10, 7, 2.5);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  const tiltR = (pose.lean + pose.headTilt) * D2R2;
+  const yawR = (pose.headYaw ?? 0) * D2R2;
+  const headCX = neckX + Math.sin(tiltR) * (10 + 24);
+  const headCY = neckY - Math.cos(tiltR) * (10 + 24);
+  bbTouch(headCX, headCY, 31 * (r.faceScale ?? 1) + 6);
+  const nod = (r.nod ?? 0) * 11;
+  const faceS = r.faceScale ?? 1.1;
+  const hostIvory = !r.variant || r.variant === "prof" || r.variant === "worker";
+  const headStyle = r.headStyle ?? (hostIvory ? "ivory" : "becker");
+  const becker = headStyle === "becker";
+  const ivory = headStyle === "ivory";
+  const headStroke = becker ? 0 : headStyle === "thin" || ivory ? 9.5 : INK.headStroke;
+  ctx.save();
+  if (yawR !== 0) {
+    ctx.translate(neckX, neckY);
+    ctx.rotate(yawR);
+    ctx.translate(-neckX, -neckY);
+  }
+  const neckBreak = Math.min(1, Math.abs(pose.headYaw ?? 0) / AMP.headYawDeg) * 5 * Math.sign((pose.headYaw ?? 0) || 1);
+  ctx.translate(headCX + neckBreak, headCY + nod);
+  const yawMag = Math.abs((pose.headYaw ?? 0) / AMP.headYawDeg);
+  let jawOpen = 0;
+  {
+    let vmPre = "X";
+    if (r.talk && r.talk > 0.15 && r.wordTexts && r.wordTimes) {
+      vmPre = visemeAt(r.beatT ?? 0, r.wordTimes ?? [], r.wordTexts ?? []);
+    }
+    const openShape = vmPre === "C" || vmPre === "E" || vmPre === "F" || vmPre === "H";
+    jawOpen = openShape ? clamp01(r.talk ?? 0) : (r.talk ?? 0) > 0.55 ? ((r.talk ?? 0) - 0.55) / 0.45 : 0;
+  }
+  const HEAD_SHRINK = 0.78;
+  ctx.scale(faceS * HEAD_SHRINK * (1 - 0.12 * yawMag) * (1 + jawOpen * 0.04), faceS * HEAD_SHRINK * (1 - jawOpen * 0.04));
+  ctx.rotate(tiltR * 0.6 + yawR * 0.45);
+  ctx.fillStyle = rgba(PALETTE.shadow, 0.1);
+  ctx.beginPath();
+  ctx.ellipse(-4, 4, 35, 42, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = becker ? inkDark : "#F6F1E3";
+  ctx.strokeStyle = inkDark;
+  ctx.lineWidth = headStroke === 0 ? 0 : 4.5 / (scale * faceS * HEAD_SHRINK);
+  const hb = boilOff();
+  const headTex = headStroke > 0 ? lineTexNext() : 1;
+  ctx.beginPath();
+  ctx.ellipse(hb.dx, -1 + hb.dy, 35, 42, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-9 + hb.dx, 37 + hb.dy);
+  ctx.quadraticCurveTo(hb.dx, 46 + hb.dy, 9 + hb.dx, 37 + hb.dy);
+  ctx.fill();
+  if (prof) {
+    ctx.fillStyle = becker ? scale < 1 ? "#F7EFD8" : "#FFFFFF" : inkDark;
+    ctx.beginPath();
+    ctx.ellipse(hb.dx, 33, 15.5, 10.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-13 + hb.dx, 30 + hb.dy);
+    ctx.quadraticCurveTo(hb.dx, 50 + hb.dy, 13 + hb.dx, 30 + hb.dy);
+    ctx.fill();
+  }
+  if (headStroke > 0) {
+    ctx.lineWidth = 4.5 / (scale * faceS * HEAD_SHRINK) * headTex;
+    ctx.beginPath();
+    ctx.ellipse(hb.dx, -1 + hb.dy, 35, 42, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (!worker) {
+    const tuftAnchor = (ti) => ({
+      x: -1 + Math.sin(ti / 460 + seed) * (r.talk ?? 0) * 1.2,
+      y: -26 + Math.sin(ti / 300 + seed * 1.7) * ((r.talk ?? 0) * 1.4 + (r.walkPhase !== void 0 ? 0.9 : 0))
+    });
+    const [tn1r, tn2r] = followChain(t, seed, tuftAnchor, { x: -0.1, y: -0.995 }, 10, 8, 0, 6e-4, 0.9);
+    const tn1 = { x: tn1r.x, y: Math.min(tn1r.y, -22) };
+    const tn2 = { x: Math.max(Math.min(tn2r.x, 6), -14), y: Math.min(tn2r.y, -17) };
+    const cr = scale < 1.5 ? 1.32 : 1;
+    ctx.fillStyle = inkDark;
+    ctx.beginPath();
+    ctx.moveTo(-13 * cr, -26 * cr);
+    ctx.quadraticCurveTo(tn1.x * cr, tn1.y * cr, tn2.x * cr, tn2.y * cr);
+    ctx.quadraticCurveTo(tn2.x * 0.35 * cr, tn2.y * 0.55 * cr, -4 * cr, -30 * cr);
+    ctx.quadraticCurveTo(-10 * cr, -33 * cr, -13 * cr, -26 * cr);
+    ctx.closePath();
+    ctx.fill();
+  }
+  if (worker) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(0, -1, 35, 42, 0, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = inkDark;
+    ctx.beginPath();
+    ctx.ellipse(0, -27, 35, 24, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = rgba("#F7EFD8", 0.9);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(0, -27, 35, 24, 0, Math.PI * 0.1, Math.PI * 0.9);
+    ctx.stroke();
+    ctx.restore();
+    const brimDir = (r.look ?? 0) >= 0 ? 1 : -1;
+    ctx.fillStyle = inkDark;
+    ctx.save();
+    ctx.translate(brimDir * 6, -23);
+    ctx.rotate(brimDir * -0.08);
+    roundRect(ctx, brimDir > 0 ? 0 : -26, -5, 26, 10, 4);
+    ctx.fill();
+    ctx.restore();
+  }
+  if (!becker) {
+    ctx.strokeStyle = rgba(inkDark, 0.5);
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(4.5, -1.5);
+    ctx.quadraticCurveTo(9.5, 5, 5.5, 9.5);
+    ctx.stroke();
+    ctx.fillStyle = rgba(inkDark, 0.28);
+    ctx.beginPath();
+    ctx.ellipse(3.5, 10.5, 3.2, 2.1, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  {
+    if (!ivory) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(0, -1, 35, 42, 0, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.strokeStyle = "#F7EFD8";
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.ellipse(0, -1, 35 - 1.8, 42 - 1.8, 0, -Math.PI * 0.52, -Math.PI * 0.02);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+  const lookBase = clamp01((r.look ?? 0) * 0.5 + 0.5) * 2 - 1;
+  const look = clamp(lookBase + Math.sin(t / 7400 + seed * 1.4) * 0.15, -1, 1);
+  const eyeDX = look * 7;
+  const bt = (t + seed * 700) % 4200;
+  let closed = 0;
+  if (bt < 60) closed = 0.5 * (1 - Math.cos(bt / 60 * Math.PI));
+  else if (bt < 90) closed = 1;
+  else if (bt < 150) closed = 0.5 * (1 + Math.cos((bt - 90) / 60 * Math.PI));
+  closed = Math.max(closed, pose.blinkT ?? 0);
+  const blink = 1 - closed * 0.88;
+  const surprise = clamp01((pose.browRaise - 0.55) / 0.45);
+  const concerned = clamp01((pose.browAngle - 8) / 12);
+  const squint = clamp01((0.35 - pose.browRaise) / 0.35) * clamp01(pose.smile) * 0.45;
+  const lid = Math.max(concerned * 0.5, squint);
+  const eyeOpen = blink * (1 - lid);
+  const eyeSL = pose.eyeL ?? 1;
+  const eyeSR = pose.eyeR ?? 1;
+  const headXform = scale * faceS * HEAD_SHRINK;
+  const featureFloor = (screenPx) => screenPx / headXform;
+  const eyeR = Math.max(5.2, featureFloor(9.1), scale >= 0.9 ? 8.4 : 0);
+  const smallHead = scale < 1;
+  const faceInk = smallHead ? "#39445A" : "#FFFFFF";
+  const beckerEyeR = Math.max(smallHead ? 7.5 : 8.5, featureFloor(11.5));
+  const scleraR = Math.max(5.5, featureFloor(6.2), scale >= 0.9 ? 7.4 : 0);
+  const lensR = Math.max(9, featureFloor(6.5), Math.min(scleraR * 1.18, scleraR + 2.5));
+  const ivoryPupR = Math.max(3.9, featureFloor(4.9), scleraR * 0.64);
+  if (becker) {
+    ctx.fillStyle = faceInk;
+    ctx.beginPath();
+    ctx.ellipse(-14 + eyeDX, -6, beckerEyeR * eyeSL, beckerEyeR * eyeOpen * eyeSL, 0, 0, Math.PI * 2);
+    ctx.ellipse(14 + eyeDX, -6, beckerEyeR * eyeSR, beckerEyeR * eyeOpen * eyeSR, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = inkDark;
+    const pupR = Math.max(3.8 * (1 + surprise * 0.28), featureFloor(5));
+    ctx.beginPath();
+    ctx.ellipse(-14 + eyeDX, -6, pupR * eyeSL, pupR * eyeOpen * eyeSL, 0, 0, Math.PI * 2);
+    ctx.ellipse(14 + eyeDX, -6, pupR * eyeSR, pupR * eyeOpen * eyeSR, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (ivory) {
+    const surSclera = scleraR * (1 + surprise * 0.12);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.beginPath();
+    ctx.ellipse(-14 + eyeDX, -6, surSclera * eyeSL, surSclera * eyeOpen * eyeSL, 0, 0, Math.PI * 2);
+    ctx.ellipse(14 + eyeDX, -6, surSclera * eyeSR, surSclera * eyeOpen * eyeSR, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = inkDark;
+    const pup = Math.min(ivoryPupR * (1 + surprise * 0.1), surSclera * (0.74 - 0.14 * surprise));
+    ctx.beginPath();
+    ctx.ellipse(-14 + eyeDX, -6, pup * eyeSL, pup * eyeOpen * eyeSL, 0, 0, Math.PI * 2);
+    ctx.ellipse(14 + eyeDX, -6, pup * eyeSR, pup * eyeOpen * eyeSR, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.beginPath();
+    ctx.arc(-14 + eyeDX - pup * 0.38, -6 - pup * 0.42, Math.max(1.5, pup * 0.18), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(14 + eyeDX + pup * 0.38, -6 - pup * 0.42, Math.max(1.5, pup * 0.18), 0, Math.PI * 2);
+    ctx.fill();
+  } else if (pose.browRaise > 0.55) {
+    ctx.fillStyle = "#FFFFFF";
+    ctx.beginPath();
+    ctx.ellipse(-14 + eyeDX, -6, eyeR * 1.19 * eyeSL, eyeR * 1.19 * eyeOpen * eyeSL, 0, 0, Math.PI * 2);
+    ctx.ellipse(14 + eyeDX, -6, eyeR * 1.19 * eyeSR, eyeR * 1.19 * eyeOpen * eyeSR, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = inkDark;
+    const pupR = 4.4 * (1 + surprise * 0.28);
+    ctx.beginPath();
+    ctx.ellipse(-14 + eyeDX, -6, pupR * eyeSL, pupR * eyeOpen * eyeSL, 0, 0, Math.PI * 2);
+    ctx.ellipse(14 + eyeDX, -6, pupR * eyeSR, pupR * eyeOpen * eyeSR, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = inkDark;
+    ctx.beginPath();
+    ctx.ellipse(-14 + eyeDX, -6, eyeR * eyeSL, eyeR * eyeOpen * eyeSL, 0, 0, Math.PI * 2);
+    ctx.ellipse(14 + eyeDX, -6, eyeR * eyeSR, eyeR * eyeOpen * eyeSR, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (lid > 0.08 && !becker) {
+    ctx.strokeStyle = inkDark;
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = "round";
+    const lidY = -6 - 5.2 * (1 - lid);
+    ctx.beginPath();
+    ctx.moveTo(-19 + eyeDX, lidY);
+    ctx.lineTo(-7.5 + eyeDX, lidY - 1.5);
+    ctx.moveTo(7.5 + eyeDX, lidY - 1.5);
+    ctx.lineTo(19 + eyeDX, lidY);
+    ctx.stroke();
+  }
+  if (!becker && scale >= 1.4) {
+    ctx.strokeStyle = rgba(inkDark, 0.45);
+    ctx.lineWidth = Math.max(1.8, featureFloor(2.6));
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(eyeDX * 0.35, 2);
+    ctx.quadraticCurveTo(eyeDX * 0.35 + 2.2, 8, eyeDX * 0.35 - 0.8, 11.5);
+    ctx.stroke();
+  }
+  const browEmo = surprise - concerned;
+  const drawBrow = (dir) => {
+    const bRaise = pose.browRaise * AMP.browTravelPx;
+    const bAng = pose.browAngle * D2R2;
+    const x0 = dir * (8 + eyeDX), x1 = dir * (24 + eyeDX);
+    const lift = (ivory ? 3.2 : 0) + 2;
+    const y0 = -15.5 - lift - bRaise - dir * Math.tan(bAng) * 4.5;
+    const y1 = -13.5 - lift - bRaise + dir * Math.tan(bAng) * 4.5;
+    ctx.strokeStyle = becker ? faceInk : inkDark;
+    ctx.lineWidth = Math.max(smallHead ? 4.2 : 4.6, featureFloor(4.6), scale >= 1.5 ? 5 : 0);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 - 12 * browEmo, x1, y1);
+    ctx.stroke();
+  };
+  drawBrow(-1);
+  drawBrow(1);
+  if (!becker && !ivory) {
+    ctx.fillStyle = "#FFFFFF";
+    ctx.beginPath();
+    ctx.arc(-12 + eyeDX, -7.5, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(15.5 + eyeDX, -7.5, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (ivory) {
+    ctx.strokeStyle = rgba(inkDark, 0.9);
+    ctx.lineWidth = Math.max(1, featureFloor(3.4));
+    ctx.lineCap = "round";
+    const gR = lensR;
+    ctx.beginPath();
+    ctx.arc(-14 + eyeDX, -6, gR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(14 + eyeDX, -6, gR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-14 + gR + eyeDX, -8.5);
+    ctx.quadraticCurveTo(eyeDX, -13, 14 - gR + eyeDX, -8.5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-14 - gR + eyeDX, -7);
+    ctx.lineTo(-36 + eyeDX * 0.4, -11);
+    ctx.moveTo(14 + gR + eyeDX, -7);
+    ctx.lineTo(36 + eyeDX * 0.4, -11);
+    ctx.stroke();
+  }
+  if (prof) {
+    ctx.fillStyle = "rgba(255,255,255,0.5)";
+    ctx.beginPath();
+    ctx.arc(-14 + eyeDX, -5.5, 15.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(14 + eyeDX, -5.5, 15.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = inkDark;
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(-14 + eyeDX, -5.5, 15.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(14 + eyeDX, -5.5, 15.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-2 + eyeDX, -8.5);
+    ctx.lineTo(2 + eyeDX, -8.5);
+    ctx.stroke();
+  }
+  {
+    let vm = "X";
+    if (r.talk && r.talk > 0.15 && r.wordTexts && r.wordTimes) {
+      vm = visemeAt(r.beatT ?? 0, r.wordTimes ?? [], r.wordTexts ?? []);
+    }
+    const mouthTalk = (r.talk ?? 0) > 0.18 ? r.talk ?? 0 : surprise > 0.55 ? Math.max(0.86, surprise) : r.talk ?? 0;
+    drawMouthV2(ctx, eyeDX, pose.smile, mouthTalk, jaw2x, becker ? faceInk : inkDark, scale > 1.5, vm);
+  }
+  if (!becker) {
+    ctx.fillStyle = rgba(PALETTE.down, 0.09);
+    ctx.beginPath();
+    ctx.ellipse(-21, 7, 5, 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(21, 7, 5, 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+  ctx.restore();
+  if (isSubject && FIG_BB.maxX > FIG_BB.minX) {
+    const fc = frameContext();
+    const bbX0 = r.flip ? cx - FIG_BB.maxX * scale : cx + FIG_BB.minX * scale;
+    const bbX1 = r.flip ? cx - FIG_BB.minX * scale : cx + FIG_BB.maxX * scale;
+    registerFigureArea(
+      fc.sceneKey,
+      r.figureTag ?? "subject",
+      bbX0,
+      groundY + FIG_BB.minY * scale,
+      bbX1 - bbX0,
+      (FIG_BB.maxY - FIG_BB.minY) * scale,
+      fc.W,
+      fc.H,
+      r.subjectGroup
+    );
+  }
+}
+
+// src/lib/engine/scene-context.ts
+var DEDUP_THRESHOLD = 0.6;
+var headlineWords = [];
+var normWord = (w) => w.toLowerCase().replace(/[^a-z0-9%]/g, "");
+function resetHeadlineDedup() {
+  headlineWords = [];
+}
+function declareOnScreenHeadline(text) {
+  const words = text.split(/\s+/).map(normWord).filter(Boolean);
+  if (words.length) headlineWords = words;
+}
+function captionDuplicatesHeadline(windowWords) {
+  if (!headlineWords.length || !windowWords.length) return false;
+  const ws = windowWords.map(normWord).filter(Boolean);
+  if (!ws.length) return false;
+  const head = new Set(headlineWords);
+  let hits = 0;
+  for (const w of ws) if (head.has(w)) hits++;
+  return hits / ws.length >= DEDUP_THRESHOLD;
+}
+var REACTIONS = {
+  // The AURUM reaction beats — three held-camera pushes per film, keyed by
+  // sceneKey. The pivots sit on each frame's hero mass (the colliding
+  // numerals, the statement block, the closing line), so the close-up
+  // frames the IDEA, not just a face.
+  "co-open": { atFrac: 0.55, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.paradox, px: 960, py: 540 },
+  "pe-close": { atFrac: 0.35, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.fund, px: 960, py: 470 },
+  "cl-kept": { atFrac: 0.35, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.three, px: 960, py: 500 }
+};
+function reactionAt(sceneKey, gt, d) {
+  const spec = REACTIONS[sceneKey];
+  if (!spec) return 0;
+  const dur = Math.min(spec.durMs, Math.max(900, d * 0.3));
+  let start = Math.max(1400, d * spec.atFrac);
+  start = Math.min(start, Math.max(800, d - dur - 250));
+  return window4(gt, start, start + 320, start + dur - 320, start + dur);
+}
+
+// src/lib/engine/textfx.ts
+function drawCaptions(ctx, W, H, tMs, lines, style) {
+  if (style.mode === "off" || !lines.length) return;
+  let active = null;
+  for (const l of lines) {
+    if (tMs >= l.start - 120 && tMs <= l.end + 260) active = l;
+  }
+  if (!active) return;
+  const words = active.words;
+  const maxRows = Math.max(1, Math.min(2, style.maxRows ?? 2));
+  const maxWords = Math.max(3, style.maxWords ?? 8);
+  const fontSize = 46;
+  const maxW = Math.min(W - 460, W * 0.66);
+  setFont(ctx, fontSize, 700, FONT_UI);
+  const spaceW = ctx.measureText(" ").width;
+  let lastSpoken = -1;
+  for (let i = 0; i < words.length; i++) {
+    if (tMs >= words[i].t) lastSpoken = i;
+  }
+  const len = words.length;
+  let winStart = len <= maxWords ? 0 : Math.max(0, Math.min(lastSpoken - 2, len - maxWords));
+  let winEnd = Math.min(len, winStart + maxWords);
+  if (lastSpoken >= 0 && winEnd <= lastSpoken) {
+    winStart = Math.max(0, lastSpoken - 1);
+    winEnd = Math.min(len, winStart + maxWords);
+  }
+  const continued = winStart > 0;
+  const MARK_W = 0;
+  const ellW = continued ? MARK_W : 0;
+  let trails = winEnd < len;
+  let trlW = trails ? MARK_W : 0;
+  let winWords = words.slice(winStart, winEnd);
+  const measure = (ws) => ws.reduce((n, wd) => n + ctx.measureText(wd.w).width + spaceW, 0) - (ws.length ? spaceW : 0);
+  let rows = [];
+  if (maxRows === 1) {
+    while (winWords.length && measure(winWords) + ellW + trlW > maxW && winWords.length > Math.min(3, lastSpoken - winStart + 1)) {
+      winWords = winWords.slice(0, -1);
+    }
+    if (winWords.length < winEnd - winStart) trails = true;
+    if (winWords.length) rows = [winWords];
+  } else {
+    const total = measure(winWords);
+    if (total + ellW + trlW <= maxW) {
+      rows = [winWords];
+    } else {
+      const breaks = [];
+      winWords.forEach((wd, i) => {
+        if (i < winWords.length - 1 && /[,;:.!?—–”)%]$/.test(wd.w)) breaks.push(i + 1);
+      });
+      let best = -1;
+      let bestScore = Infinity;
+      for (const b of breaks) {
+        const w1 = measure(winWords.slice(0, b));
+        const w2 = total - w1 - spaceW;
+        if (w1 + ellW <= maxW && w2 + trlW <= maxW) {
+          const score = Math.abs(w1 - total / 2);
+          if (score < bestScore) {
+            bestScore = score;
+            best = b;
+          }
+        }
+      }
+      if (best > 0) {
+        rows = [winWords.slice(0, best), winWords.slice(best)];
+      } else {
+        const r0 = [];
+        const r1 = [];
+        let rw = ellW;
+        let cur = 0;
+        let placed = 0;
+        for (const wd of winWords) {
+          const ww = ctx.measureText(wd.w).width;
+          if (rw + ww > maxW && (cur === 0 ? r0.length : r1.length) > 0) {
+            if (cur === 1) break;
+            cur = 1;
+          }
+          (cur === 0 ? r0 : r1).push(wd);
+          placed++;
+          rw = (cur === 0 ? measure(r0) : measure(r1)) + (cur === 0 ? ellW : 0);
+        }
+        if (placed < winWords.length) trails = true;
+        rows = [r0, r1].filter((r) => r.length);
+      }
+    }
+  }
+  if (!rows.length) return;
+  trlW = trails ? MARK_W : 0;
+  if (style.dedup && captionDuplicatesHeadline(rows.flat().map((wd) => wd.w))) return;
+  const rowH = fontSize + 22;
+  const totalH = rows.length * rowH + 24;
+  const baseY = style.baseY ?? H - 128;
+  const widest = Math.max(
+    ...rows.map((r, i) => measure(r) + (i === 0 ? ellW : 0) + (i === rows.length - 1 ? trlW : 0))
+  );
+  const fadeIn = clamp01((tMs - (active.start - 120)) / 120);
+  const fadeOut = 1 - clamp01((tMs - active.end) / 260);
+  const fade = Math.min(fadeIn, fadeOut);
+  const enterMs = tMs - (active.start - 120);
+  const enterE = springTo(0, 1, Math.min(Math.max(enterMs, 0), 420), 200, 24);
+  const enterDy = (1 - enterE) * 14;
+  registerPill(W / 2 - widest / 2 - 34, baseY - totalH + 4, widest + 68, totalH);
+  ctx.save();
+  const px = W / 2 - widest / 2 - 34;
+  const py = baseY - totalH + 4;
+  ctx.globalAlpha = fade;
+  ctx.translate(0, enterDy);
+  ctx.fillStyle = rgba(PALETTE.shadow, 0.5);
+  roundRect(ctx, px - 4, py, widest + 68, totalH, 18);
+  ctx.fill();
+  ctx.fillStyle = "rgba(13,18,28,0.88)";
+  roundRect(ctx, px, py, widest + 68, totalH, 18);
+  ctx.fill();
+  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = rgba(PALETTE.gold, 0.42);
+  roundRect(ctx, px, py, widest + 68, totalH, 18);
+  ctx.stroke();
+  ctx.fillStyle = rgba(PALETTE.gold, 0.55);
+  roundRect(ctx, px + 3, py + 24, 7, Math.max(10, totalH - 48), 3.5);
+  ctx.fill();
+  ctx.fillStyle = PALETTE.goldDisplay;
+  roundRect(ctx, px + 3, py + 24, 7, Math.max(10, (totalH - 48) * 0.42), 3.5);
+  ctx.fill();
+  ctx.restore();
+  ctx.save();
+  ctx.globalAlpha = fade;
+  ctx.translate(0, enterDy);
+  ctx.textBaseline = "middle";
+  setFont(ctx, fontSize, 700, FONT_UI);
+  rows.forEach((row, ri) => {
+    const last = ri === rows.length - 1;
+    const rowW = measure(row) + (ri === 0 ? ellW : 0) + (last ? trlW : 0);
+    let x = W / 2 - rowW / 2;
+    const y = py + 22 + ri * rowH + fontSize / 2;
+    for (const w of row) {
+      const spoken = tMs >= w.t;
+      const activeW = spoken && tMs <= w.t + w.d + 90;
+      const since = tMs - w.t;
+      const punch = activeW && since >= 0 && since < 260;
+      if (punch) {
+        const k = 1 + 0.06 * Math.sin(clamp01(since / 260) * Math.PI);
+        const ww = ctx.measureText(w.w).width;
+        ctx.save();
+        ctx.translate(x + ww / 2, y);
+        ctx.scale(k, k);
+        ctx.fillStyle = PALETTE.goldInk;
+        ctx.fillText(w.w, -ww / 2, 0);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = spoken ? PALETTE.ink : rgba("#98A2B4", 0.92);
+        ctx.fillText(w.w, x, y);
+      }
+      if (style.mode === "karaoke" && activeW) {
+        const ww = ctx.measureText(w.w).width;
+        const sweep = clamp01((tMs - w.t) / Math.max(w.d, 80));
+        ctx.fillStyle = PALETTE.goldDisplay;
+        roundRect(ctx, x - 2, y + fontSize * 0.6, (ww + 4) * easeOutQuad(sweep), 8, 4);
+        ctx.fill();
+      }
+      x += ctx.measureText(w.w).width + spaceW;
+    }
+  });
+  ctx.restore();
+}
+function drawChapterCard(ctx, W, H, t, dur, index, title2, progress, totalChapters = 10, tone = "up") {
+  const p = clamp01(t / Math.min(dur, 500));
+  const out = clamp01((t - (dur - 380)) / 380);
+  const a = Math.min(1, p * 1.4) * (1 - easeInOutSine(out));
+  ctx.save();
+  ctx.globalAlpha = a;
+  const base2 = ctx.createLinearGradient(0, 0, 0, H);
+  base2.addColorStop(0, PALETTE.bgTop);
+  base2.addColorStop(1, PALETTE.bgBottom);
+  ctx.fillStyle = base2;
+  ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  const toneMain = tone === "down" ? PALETTE.down : tone === "gold" ? PALETTE.gold : tone === "neutral" ? "#5A6C8C" : PALETTE.up;
+  glowBlob(ctx, W * 0.82, H * 0.16, W * 0.5, toneMain, 0.17);
+  glowBlob(ctx, W * 0.1, H * 0.9, W * 0.42, "#3E4E6E", 0.12);
+  ctx.restore();
+  drawStageWorld(ctx, W, H, t);
+  ctx.save();
+  ctx.globalAlpha = a * 0.88 * easeOutCubic(clamp01(t / 400));
+  setFont(ctx, 460, 700, FONT_DISPLAY);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = PALETTE.goldNumeral;
+  ctx.fillText(String(index).padStart(2, "0"), W / 2, H * 0.335);
+  ctx.restore();
+  {
+    const capTop = H * 0.335 - 460 * 0.73;
+    if (capTop < 12) {
+      throw new Error("chapterCard: ghost numeral cap enters the top crop-safe area (B6 regression)");
+    }
+  }
+  ctx.save();
+  ctx.globalAlpha = a * 0.5;
+  drawEmblem3D(ctx, W * 0.76, H * 0.44, 250, 0.4 + 0.6 * easeOutCubic(clamp01(t / 700)), t, false);
+  ctx.restore();
+  chapterAccent(ctx, W, H, t, tone);
+  {
+    const total2 = 8;
+    const mapY = H * 0.8;
+    setFont(ctx, 40, 700, FONT_DISPLAY);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    for (let i = 1; i <= total2; i++) {
+      const mx = W * (0.5 + (i - (total2 + 1) / 2) * 0.088);
+      const cur = i === index;
+      ctx.fillStyle = cur ? PALETTE.goldNumeral : rgba(PALETTE.ink, 0.3);
+      ctx.fillText(String(i).padStart(2, "0"), mx, mapY);
+      if (i < total2) {
+        ctx.strokeStyle = rgba(PALETTE.ink, 0.16);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(mx + 46, mapY - 13);
+        ctx.lineTo(mx + W * 0.088 - 46, mapY - 13);
+        ctx.stroke();
+      }
+    }
+  }
+  const cw = 120 + 480 * easeOutCubic(p);
+  ctx.strokeStyle = PALETTE.gold;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - cw / 2, H * 0.44);
+  ctx.lineTo(W / 2 + cw / 2, H * 0.44);
+  ctx.stroke();
+  setFont(ctx, 30, 600);
+  ctx.fillStyle = PALETTE.goldInk;
+  ctx.textAlign = "center";
+  const kicker2 = `CHAPTER ${String(index).padStart(2, "0")}`;
+  const kw = ctx.measureText(kicker2).width;
+  ctx.fillText(kicker2, W / 2, H * 0.485);
+  const kY = H * 0.485;
+  for (const side of [-1, 1]) {
+    const kx = W / 2 + side * (kw / 2 + 40);
+    ctx.save();
+    ctx.fillStyle = PALETTE.gold;
+    const u = 13;
+    ctx.fillRect(kx - 2.5, kY - u, 5, u * 2);
+    ctx.fillRect(kx - 7, kY - u - 3, 14, 4);
+    ctx.fillRect(kx - 8, kY + u, 16, 4);
+    ctx.restore();
+  }
+  setFont(ctx, 62, 700, FONT_DISPLAY);
+  ctx.fillStyle = PALETTE.ink;
+  const size = fitShrink(ctx, title2, W - 400, 62, FONT_DISPLAY);
+  void size;
+  ctx.fillText(title2, W / 2, H * 0.56);
+  const total = Math.max(2, totalChapters);
+  const dotR = 9;
+  const gap = 32;
+  const startX = W / 2 - (total - 1) * gap / 2;
+  const dotY = H * 0.63;
+  if (total > 1) {
+    ctx.strokeStyle = rgba(PALETTE.grid, 0.55);
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(startX, dotY);
+    ctx.lineTo(startX + (total - 1) * gap, dotY);
+    ctx.stroke();
+    const activeX = startX + (index - 1) * gap;
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(startX, dotY);
+    ctx.lineTo(activeX, dotY);
+    ctx.stroke();
+  }
+  for (let i = 0; i < total; i++) {
+    const filled = i / (total - 1) <= progress;
+    const active = i === index - 1;
+    const x = startX + i * gap;
+    if (active) {
+      ctx.beginPath();
+      ctx.arc(x, dotY, dotR + 6, 0, Math.PI * 2);
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.65);
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(x, dotY, active ? dotR + 3 : filled ? dotR : dotR * 0.62, 0, Math.PI * 2);
+    ctx.fillStyle = filled ? active ? PALETTE.goldDeep : PALETTE.gold : rgba(PALETTE.grid, 0.6);
+    ctx.fill();
+  }
+  {
+    ctx.save();
+    ctx.globalAlpha = a * 0.2 * easeOutCubic(clamp01((t - 150) / 600));
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = "round";
+    const kS = H * 0.4;
+    const kx = W * 0.3, ky = H * 0.46;
+    ctx.beginPath();
+    ctx.rect(kx - kS * 0.14, ky - kS, kS * 0.28, kS * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.rect(kx - kS * 0.2, ky - kS - kS * 0.09, kS * 0.4, kS * 0.09);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.rect(kx - kS * 0.22, ky + kS, kS * 0.44, kS * 0.08);
+    ctx.stroke();
+    ctx.restore();
+  }
+  {
+    const sy = H * 0.78;
+    ctx.save();
+    ctx.globalAlpha = a;
+    const wp = clamp01(t / 700);
+    const px = 196;
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.45);
+    ctx.lineWidth = 6;
+    ctx.lineCap = "round";
+    ctx.globalAlpha = a * wp;
+    ctx.beginPath();
+    ctx.moveTo(px, sy + 6);
+    ctx.lineTo(px, sy - 148);
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(px, sy - 148);
+    ctx.rotate(-0.05);
+    setFont(ctx, 26, 700);
+    const label = `CH. ${String(index).padStart(2, "0")}`;
+    const bw = ctx.measureText(label).width + 92;
+    ctx.fillStyle = PALETTE.goldWash;
+    roundRect(ctx, -14, -46, bw, 56, 12);
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = PALETTE.gold;
+    roundRect(ctx, -14, -46, bw, 56, 12);
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.goldInk;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, 0, -17);
+    ctx.strokeStyle = PALETTE.goldInk;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(bw - 62, -18);
+    ctx.lineTo(bw - 42, -18);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(bw - 50, -27);
+    ctx.lineTo(bw - 38, -18);
+    ctx.lineTo(bw - 50, -9);
+    ctx.stroke();
+    ctx.restore();
+    const arrivePose = Stickman.poseAt(t, { gesture: "pointR", speaking: false, seed: 3 });
+    const w = walkIn(t, -90, 150, 1250, arrivePose, 0.55, 3);
+    drawStickmanV2(ctx, w.x, sy + 58, 0.55, t, { pose: w.pose, alpha: a, look: 0.9, scarf: true }, 3);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+function fitShrink(ctx, text, maxW, size, family) {
+  let s = size;
+  setFont(ctx, s, 700, family);
+  while (ctx.measureText(text).width > maxW && s > 30) {
+    s -= 2;
+    setFont(ctx, s, 700, family);
+  }
+  return s;
+}
+function drawWatermark(ctx, W, channelName, alpha = 0.85) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(58, 52);
+  ctx.fillStyle = PALETTE.gold;
+  ctx.fillRect(-2.5, -14, 5, 28);
+  ctx.fillRect(-9, -17, 18, 5);
+  ctx.fillRect(-10, 13, 20, 5);
+  setFont(ctx, TYPE_FLOOR, 600);
+  ctx.fillStyle = rgba(PALETTE.ink, 0.92);
+  ctx.textAlign = "left";
+  const wn = channelName.toUpperCase();
+  ctx.fillText(wn, 24, 8);
+  const tw = ctx.measureText(wn).width;
+  ctx.restore();
+  registerFixed("watermark", 40, 30, Math.max(240, 42 + tw), 46);
+  void W;
+}
+function drawChapterLabel(ctx, W, label, t, showFor = 4200) {
+  if (t > showFor) return;
+  const aIn = clamp01(t / 400);
+  const aOut = 1 - clamp01((t - (showFor - 500)) / 500);
+  const a = aIn * aOut;
+  if (a <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = a * 0.9;
+  setFont(ctx, TYPE_FLOOR, 600);
+  const tw = ctx.measureText(label).width;
+  const x = W - 96 - tw - 40;
+  ctx.fillStyle = "rgba(13,18,28,0.85)";
+  roundRect(ctx, x, 44, tw + 44, 44, 22);
+  ctx.fill();
+  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = rgba(PALETTE.gold, 0.4);
+  roundRect(ctx, x, 44, tw + 44, 44, 22);
+  ctx.stroke();
+  ctx.fillStyle = PALETTE.inkSoft;
+  ctx.textAlign = "left";
+  ctx.fillText(label, x + 22, 73);
+  ctx.restore();
+}
+function drawProgressBar(ctx, W, H, progress, chapterFracs) {
+  const y = H - 8;
+  ctx.save();
+  ctx.fillStyle = rgba("#8B95A8", 0.35);
+  roundRect(ctx, 0, y, W, 8, 0);
+  ctx.fill();
+  ctx.fillStyle = PALETTE.goldDisplay;
+  roundRect(ctx, 0, y, W * clamp01(progress), 8, 0);
+  ctx.fill();
+  for (const f of chapterFracs) {
+    ctx.fillStyle = rgba(PALETTE.goldDisplay, 0.9);
+    ctx.beginPath();
+    ctx.arc(f * W, y + 4, 3.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// src/lib/engine/analytics-data.json
+var analytics_data_default = {
+  video: {
+    videoId: "",
+    publishedAt: "",
+    fetchedAt: ""
+  },
+  beats: {},
+  thumbnails: [
+    {
+      variant: 0,
+      label: "A",
+      hypothesis: 'The teal K + rocket chart + "FEELING BROKE?" \u2014 identity-first: the chart proves the story before the click.'
+    },
+    {
+      variant: 1,
+      label: "B",
+      hypothesis: "Gold K on the split field \u2014 warmth-first: the brand color carries the emotion the words don't have to."
+    },
+    {
+      variant: 2,
+      label: "C",
+      hypothesis: '"STILL BROKE?" stacked headline \u2014 question-first: skips the visual metaphor and goes straight at the viewer.'
+    }
+  ]
+};
+
+// src/lib/engine/analytics.ts
+var data = analytics_data_default;
+function beatKey(chapterId, beatIndex) {
+  return `${chapterId}-${beatIndex}`;
+}
+function beatRetention(chapterId, beatIndex) {
+  return data.beats[beatKey(chapterId, beatIndex)];
+}
+
+// src/lib/engine/timeline.ts
+var SENTENCE_GAP = 110;
+var BEAT_LEAD_IN = 70;
+var CHAPTER_CARD_DUR = 900;
+var END_SCREEN_HOLD = 6500;
+function gapAfter(sentence) {
+  const s = sentence.replace(/[""''\u201d\u2019]+$/u, "").trim();
+  let gap = 110;
+  if (/[.!?]/.test(s.slice(-2))) {
+    gap += 260;
+  } else if (/[,;:\u2014\u2013]/.test(s.slice(-2))) {
+    gap += 90;
+  }
+  if (/[.!?]$/.test(s) && /\b(twist|stark|paradox|record|ever|know|behind|hanging|flip)\b/i.test(s)) {
+    gap += 240;
+  }
+  return gap;
+}
+function buildTimeline(manifest, fps) {
+  const beats = [];
+  const chapterCards = [];
+  const captionLines = [];
+  const voIntervals = [];
+  let now = 0;
+  SCRIPT.forEach((chapter, ci) => {
+    const startOfChapter = now;
+    if (ci > 0) {
+      chapterCards.push({
+        startMs: now,
+        endMs: now + CHAPTER_CARD_DUR,
+        index: ci,
+        title: chapter.title,
+        chapter: ci
+      });
+      now += CHAPTER_CARD_DUR;
+    }
+    chapter.beats.forEach((beat, bi) => {
+      const sentences = [];
+      const chunks = beat.vo.split(/\n/).map((sx) => sx.trim()).filter(Boolean);
+      const prefix = `${ci}-${bi}-`;
+      const sentIdxs = [];
+      let k = 0;
+      while (manifest.lines[`${prefix}${k}`]) {
+        sentIdxs.push(k);
+        k++;
+      }
+      let local = BEAT_LEAD_IN;
+      let lastGap = SENTENCE_GAP;
+      for (const si of sentIdxs) {
+        const entry = manifest.lines[`${prefix}${si}`];
+        sentences.push({
+          lineId: `${prefix}${si}`,
+          startMs: now + local,
+          audioDurMs: entry.durationMs,
+          words: entry.words,
+          text: ""
+        });
+        const gap = chunks[si] !== void 0 ? gapAfter(chunks[si]) : SENTENCE_GAP;
+        lastGap = gap;
+        local += entry.durationMs + gap;
+      }
+      const speakDur = Math.max(0, local - BEAT_LEAD_IN - lastGap);
+      const pause = beat.pauseAfter ?? 350;
+      const isEndScreen = beat.scene.type === "endScreen";
+      const beatDur = BEAT_LEAD_IN + speakDur + pause + (isEndScreen ? END_SCREEN_HOLD : 0);
+      beats.push({
+        chapter: ci,
+        chapterTitle: chapter.title,
+        beatIndex: bi,
+        beat,
+        startMs: now,
+        endMs: now + beatDur,
+        sentences,
+        speakStartMs: BEAT_LEAD_IN,
+        speakEndMs: BEAT_LEAD_IN + speakDur,
+        // v6 (audit P2-3): measured retention rides on the beat, so the
+        // studio (and any render-time tooling) can see where viewers left
+        retention: beatRetention(chapter.id, bi)
+      });
+      if (sentences.length) {
+        voIntervals.push({ start: now + BEAT_LEAD_IN, end: now + BEAT_LEAD_IN + speakDur });
+        for (const s of sentences) {
+          captionLines.push({
+            start: s.startMs,
+            end: s.startMs + s.audioDurMs,
+            words: s.words.map((w) => ({ t: s.startMs + w.t, d: w.d, w: w.w }))
+          });
+        }
+      }
+      now += beatDur;
+    });
+  });
+  const chapters = SCRIPT.map((c, ci) => {
+    const first = beats.find((b) => b.chapter === ci);
+    const lastBeats = beats.filter((b) => b.chapter === ci);
+    const last = lastBeats[lastBeats.length - 1];
+    return { index: ci, title: c.title, startMs: first.startMs, endMs: last.endMs };
+  });
+  const durationMs = Math.ceil(now + 400);
+  const cutTimes = [];
+  for (let i = 0; i < beats.length; i++) {
+    const prevKey = i > 0 ? beats[i - 1].beat.scene.sceneKey : null;
+    if (beats[i].beat.scene.sceneKey !== prevKey && beats[i].startMs > 0) {
+      cutTimes.push(beats[i].startMs);
+    }
+  }
+  const dataDingTimes = [];
+  for (const b of beats) {
+    if (["statCards", "recessionGauge", "barsCompare"].includes(b.beat.scene.type)) {
+      dataDingTimes.push(b.startMs + 1400);
+    }
+  }
+  const silenceWindows = [];
+  for (const b of beats) {
+    if (b.beat.dropOut) {
+      const silenceDur = Math.min(1400, Math.max(400, (b.speakEndMs - b.speakStartMs) * 0.35));
+      const payoffStart = b.startMs + b.speakStartMs;
+      silenceWindows.push({ start: Math.max(0, payoffStart - silenceDur), end: payoffStart });
+    }
+  }
+  return {
+    durationMs,
+    fps,
+    totalFrames: Math.ceil(durationMs / 1e3 * fps),
+    beats,
+    chapterCards,
+    chapters,
+    captionLines,
+    voIntervals,
+    cutTimes,
+    dataDingTimes,
+    silenceWindows
+  };
+}
+function beatAt(tl, tMs) {
+  const beats = tl.beats;
+  let lo = 0;
+  let hi = beats.length - 1;
+  while (lo <= hi) {
+    const mid = lo + hi >> 1;
+    const b = beats[mid];
+    if (tMs < b.startMs) hi = mid - 1;
+    else if (tMs >= b.endMs) lo = mid + 1;
+    else return b;
+  }
+  return beats.length ? beats[Math.min(beats.length - 1, Math.max(0, lo))] : null;
+}
+function chapterAt(tl, tMs) {
+  let c = 0;
+  for (const ch of tl.chapters) {
+    if (tMs >= ch.startMs) c = ch.index;
+  }
+  return c;
+}
+function youtubeChapters(tl) {
+  return tl.chapters.map((c) => {
+    const s = Math.floor(c.startMs / 1e3);
+    const m = Math.floor(s / 60);
+    const sec = String(s % 60).padStart(2, "0");
+    return `${m}:${sec} ${c.title.replace(/[""]/g, '"')}`;
+  }).join("\n");
+}
+
+// src/lib/engine/scale-law.ts
+var STICK_BASE_HEIGHT = 258;
+function figureHeightPx(rig) {
+  return STICK_BASE_HEIGHT * rig;
+}
+var REGISTRY = [];
+function registerFigure(sceneKey, label, tier, rig, frameH, contact) {
+  REGISTRY.push({
+    sceneKey,
+    label,
+    tier,
+    heightPx: Math.round(figureHeightPx(rig)),
+    pctOfH: Math.round(figureHeightPx(rig) / frameH * 1e3) / 10,
+    contact
+  });
+}
+function resetFigureRegistry() {
+  REGISTRY.length = 0;
+}
+
+// src/lib/engine/charts.ts
+function pieChart(ctx, opts) {
+  const { cx, cy, r, slices, p, t } = opts;
+  const total = slices.reduce((n, s) => n + s.value, 0);
+  const sweep = easeInOutCubic(clamp01(p / 0.6)) * Math.PI * 2;
+  let a0 = -Math.PI / 2;
+  const gap = 0.028;
+  slices.forEach((s, i) => {
+    const frac = s.value / total;
+    const a1 = a0 + frac * Math.PI * 2;
+    const drawA1 = Math.min(a1, a0 + frac * sweep);
+    const appeared = clamp01((p - 0.08 * i) / 0.4);
+    if (appeared > 0 && drawA1 > a0 + 1e-3) {
+      const toneObj = TONE(s.tone);
+      const tone = toneObj.main;
+      const isHi = !!s.tone && s.tone !== "muted";
+      const pop = 1 + (isHi ? easeOutBack(appeared) * 0.028 : 0);
+      const rr = r * pop * (0.94 + 0.06 * easeOutQuad(appeared));
+      ctx.save();
+      ctx.fillStyle = isHi ? toneObj.vivid ?? tone : rgba(PALETTE.sage, 0.92);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, rr, a0 + gap, drawA1 - gap);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.ink, 0.9);
+      ctx.lineWidth = 2.5;
+      ctx.lineJoin = "round";
+      ctx.stroke();
+      ctx.restore();
+    }
+    a0 = a1;
+  });
+  if (opts.donut) {
+    ctx.fillStyle = PALETTE.bgTop;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.62, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = PALETTE.cardBorder;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.62, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (opts.centerBig && p > 0.55) {
+    const ap = clamp01((p - 0.55) / 0.3);
+    ctx.save();
+    ctx.globalAlpha = ap;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    setFont(ctx, Math.round(r * 0.52), 700);
+    ctx.fillStyle = PALETTE.ink;
+    ctx.fillText(opts.centerBig, cx, cy - 6);
+    setFont(ctx, Math.round(r * 0.13), 600);
+    ctx.fillStyle = PALETTE.inkSoft;
+    ctx.fillText("of the whole", cx, cy + r * 0.26);
+    ctx.restore();
+  }
+  void t;
+}
+function wrapText(ctx, text, maxW, size, weight = 400) {
+  setFont(ctx, size, weight);
+  const words = text.split(" ");
+  const lines = [];
+  let cur = "";
+  for (const w of words) {
+    const test = cur ? cur + " " + w : w;
+    if (ctx.measureText(test).width > maxW && cur) {
+      lines.push(cur);
+      cur = w;
+    } else {
+      cur = test;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+function sourceTag(ctx, W, source, y, alpha = 1) {
+  if (!source) return;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = alpha;
+  setFont(ctx, TYPE_FLOOR, 400);
+  ctx.fillStyle = PALETTE.inkFaint;
+  ctx.textAlign = "right";
+  const txt = `Source: ${source}`;
+  const tw = ctx.measureText(txt).width;
+  ctx.fillText(txt, W - 110, y);
+  registerFixed(`sourceTag:${source.slice(0, 14)}`, W - 130 - tw, y - 26, tw + 40, 38);
+  registerText(`sourceTag:${source.slice(0, 14)}`, W - 130 - tw, y - 26, tw + 40, 38, true);
+  ctx.restore();
+}
+
+// src/lib/engine/scenes-host.ts
+function bg(g, opts = {}) {
+  const { ctx, W, H, t, chapterTone } = g;
+  const tone = chapterTone ?? "neutral";
+  paintBg(ctx, W, H, t, tone);
+  scenePlate(ctx, W, H, tone, 0.8, chapterFamily(g.chapterIdx), { furniture: opts.furniture !== false });
+}
+var HOST_SCALE = 2.55;
+var HOST_GROUND = (H) => H * 0.66;
+var HOST_X = (W, side) => side === "left" ? W * 0.215 : W * 0.775;
+function drawSteward(g, side, opts = {}) {
+  const { ctx, W, H, t, beatT, speaking, wordTimes, wordTexts, s } = g;
+  const seed = opts.seed ?? 3;
+  const groundY = HOST_GROUND(H);
+  const scale = opts.scale ?? HOST_SCALE;
+  const faceBoost = opts.faceScale ?? (reactionAt(g.beat.scene.sceneKey, t, g.d) > 0.2 ? 1.45 : 1.12);
+  let x = HOST_X(W, side);
+  let pose;
+  let walkPhase;
+  const enterMs = opts.entrance === "walk" ? opts.walkMs ?? 1100 : 0;
+  if (enterMs > 0 && beatT < enterMs + 260) {
+    const arrived = Stickman.poseAt(beatT, { gesture: opts.gesture ?? "idle", speaking: false, seed });
+    const w = walkIn(beatT, side === "left" ? -140 : W + 140, x, enterMs, arrived, scale, seed);
+    x = w.x;
+    pose = w.pose;
+    walkPhase = w.phase;
+  } else {
+    pose = Stickman.poseAt(beatT, {
+      gesture: opts.gesture ?? "present",
+      speaking,
+      seed,
+      sentenceId: g.sentenceId,
+      prevSentenceId: g.prevSentenceId,
+      sentenceT: g.sentenceT,
+      wordTimes,
+      words: wordTexts
+    });
+    if (opts.expression === "serious") pose = blendPose(pose, POSES.serious, 0.6);
+    if (opts.expression === "warm") pose = blendPose(pose, POSES.warm, 0.6);
+  }
+  const exitP = camState.exitCharP;
+  if (exitP > 0) {
+    x += exitP * (side === "left" ? 460 : -460);
+    walkPhase = (walkPhase ?? 0) + exitP * 2.4;
+    pose = Stickman.walkPose((walkPhase ?? 0) % 1, 1);
+  }
+  subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 240 * scale * 0.62, 0.5);
+  drawStickmanV2(ctx, x, groundY, scale, t, {
+    pose,
+    walkPhase,
+    look: opts.look ?? (side === "left" ? 0.72 : -0.72),
+    talk: speaking ? talkAt(beatT, wordTimes) : 0,
+    nod: g.speaking ? 1 : 0,
+    scarf: true,
+    faceScale: faceBoost,
+    wordTimes,
+    wordTexts,
+    beatT,
+    hostBody: true,
+    subject: true,
+    figureTag: "steward",
+    subjectGroup: g.beat.scene.sceneKey
+  }, seed);
+  registerFigure(g.beat.scene.sceneKey, "steward", "subject", scale, H, false);
+}
+function kicker(ctx, text, x, y, t, alpha = 1) {
+  ctx.save();
+  ctx.globalAlpha = alpha * clamp01(t / 320);
+  setFont(ctx, LABEL_FLOOR, 700, FONT_UI);
+  ctx.fillStyle = PALETTE.goldInk;
+  const tx = x + 34;
+  ctx.textAlign = "left";
+  ctx.fillText(text.toUpperCase(), tx, y);
+  ctx.fillStyle = rgba(PALETTE.gold, 0.9);
+  roundRect(ctx, x, y - 18, 22, 5, 2.5);
+  ctx.fill();
+  ctx.restore();
+  return tx + ctx.measureText(text.toUpperCase()).width;
+}
+function serifHeadline(ctx, text, x, y, maxW, size, p) {
+  const lines = wrapText(ctx, text, maxW, size, 700);
+  const lh = size * 1.14;
+  const shown = Math.max(1, Math.round(lines.length * clamp01(p * 1.6)));
+  let yy = y;
+  for (let i = 0; i < shown; i++) {
+    const lp = clamp01((p * 1.6 - i) * 2.2);
+    ctx.save();
+    ctx.globalAlpha = lp;
+    const slide = (1 - easeOutCubic(lp)) * 26;
+    setFont(ctx, size, 700, FONT_DISPLAY);
+    ctx.fillStyle = i === 1 ? PALETTE.goldDisplay : PALETTE.inkDeep;
+    ctx.textAlign = "left";
+    ctx.fillText(lines[i], x, yy + slide);
+    registerText(`headline:${i}`, x, yy - size, Math.min(maxW, ctx.measureText(lines[i]).width), size * 1.2);
+    ctx.restore();
+    yy += lh;
+  }
+  declareOnScreenHeadline(lines.slice(0, shown).join(" "));
+  return yy;
+}
+function hostScene(g) {
+  const { ctx, W, H, t, s } = g;
+  bg(g);
+  const side = "left";
+  drawSteward(g, side, {
+    gesture: s.gesture ?? "present",
+    expression: s.expression ?? void 0,
+    entrance: s.entrance ?? "walk",
+    walkMs: s.walkMs ?? void 0
+  });
+  const colX = W * 0.42;
+  const colW = W * 0.52;
+  const headY = H * 0.3;
+  if (s.kicker) {
+    kicker(ctx, String(s.kicker), colX, headY - 64, t, slideUp(t, 560, 24).a);
+  }
+  if (s.headline) {
+    const sup = slideUp(t, 620, 40);
+    ctx.save();
+    ctx.translate(0, sup.dy);
+    serifHeadline(ctx, String(s.headline), colX, headY + 34, colW, 84, clamp01(t / 900));
+    ctx.restore();
+    const rw = Math.min(colW * 0.42, 420) * easeOutCubic(clamp01((t - 500) / 700));
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.85);
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(colX + 2, headY + 130);
+    ctx.lineTo(colX + 2 + rw, headY + 130);
+    ctx.stroke();
+  }
+  if (s.sub) {
+    const sa = clamp01((t - 700) / 500);
+    if (sa > 0) {
+      ctx.save();
+      ctx.globalAlpha = sa;
+      setFont(ctx, 42, 400, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      const lines = wrapText(ctx, String(s.sub), colW - 60, 42, 400);
+      lines.forEach((ln, i) => ctx.fillText(ln, colX, headY + 186 + i * 56));
+      registerText("hostSub", colX, headY + 150, colW, lines.length * 56 + 20);
+      ctx.restore();
+    }
+  }
+  if (s.stage === "desk") {
+    ctx.save();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.16);
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    const dy = H * 0.86, dx0 = W * 0.06, dw = W * 0.26;
+    ctx.beginPath();
+    ctx.moveTo(dx0, dy);
+    ctx.lineTo(dx0 + dw, dy);
+    ctx.moveTo(dx0 + dw * 0.1, dy);
+    ctx.lineTo(dx0 + dw * 0.1, dy + H * 0.05);
+    ctx.moveTo(dx0 + dw * 0.9, dy);
+    ctx.lineTo(dx0 + dw * 0.9, dy + H * 0.05);
+    ctx.stroke();
+    ctx.fillStyle = rgba("#3A4763", 0.5);
+    roundRect(ctx, dx0 + dw * 0.34, dy - 26, dw * 0.3, 26, 4);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.3);
+    ctx.lineWidth = 2;
+    roundRect(ctx, dx0 + dw * 0.34, dy - 26, dw * 0.3, 26, 4);
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (s.stage === "shelf") {
+    ctx.save();
+    const sx0 = W * 0.055, sx1 = W * 0.3, sy1 = H * 0.24, sy2 = H * 0.4;
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.18);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(sx0, sy1);
+    ctx.lineTo(sx1, sy1);
+    ctx.moveTo(sx0, sy2);
+    ctx.lineTo(sx1, sy2);
+    ctx.stroke();
+    const heights = [44, 32, 38, 28, 36, 30, 40];
+    heights.forEach((bh, i) => {
+      const bx = sx0 + 16 + i * ((sx1 - sx0 - 40) / 7);
+      ctx.fillStyle = rgba("#2E3A54", 0.55);
+      ctx.fillRect(bx, sy1 - bh, 13, bh);
+      ctx.fillStyle = rgba(PALETTE.gold, 0.3);
+      ctx.fillRect(bx + 2, sy1 - bh + 7, 9, 4);
+    });
+    ctx.restore();
+  }
+}
+function twinNumbersScene(g) {
+  const { ctx, W, H, t, s } = g;
+  bg(g, { furniture: false });
+  const phase = String(s.phase ?? "intro");
+  const cy = H * 0.4;
+  const noteA = { big: "67%", label: "highly confident their plan", tone: "gold" };
+  const noteB = { big: "53%", label: "admit the plan is unfinished", tone: "down" };
+  const corner = String(s.cornerNote ?? "");
+  if (corner && phase === "intro") {
+    const ia = clamp01(t / 500);
+    ctx.save();
+    ctx.globalAlpha = ia;
+    setFont(ctx, 34, 600, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    ctx.textAlign = "center";
+    ctx.fillText(corner, W / 2, H * 0.615);
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.35);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - 330, H * 0.645);
+    ctx.lineTo(W / 2 + 330, H * 0.645);
+    ctx.stroke();
+    ctx.restore();
+  }
+  const numeral = (n, x, showAt, big = 218) => {
+    const a = clamp01((t - showAt) / 420);
+    if (a <= 0) return;
+    const pop = popIn(t - showAt, 560);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.translate(x, cy);
+    ctx.scale(pop.s, pop.s);
+    ctx.textAlign = "center";
+    setFont(ctx, big, 800, FONT_DISPLAY);
+    ctx.fillStyle = n.tone === "gold" ? PALETTE.goldDisplay : PALETTE.downVivid;
+    ctx.fillText(n.big, 0, big * 0.34);
+    registerText(`twin:${n.big}`, x - big, cy - big * 0.2, big * 2, big * 0.9);
+    setFont(ctx, 36, 600, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    ctx.fillText(n.label, 0, big * 0.34 + 66);
+    ctx.restore();
+    if (t - showAt < 900 && t - showAt > 0) {
+      impactRing(ctx, x, cy, t, showAt, 210, 1, n.tone === "gold" ? PALETTE.gold : PALETTE.down);
+      sparkles(ctx, x, cy - 60, t, showAt, { count: 9, radius: 150 });
+    }
+  };
+  let ax = W * 0.36, bx = W * 0.64;
+  let aAt = -1, bAt = -1;
+  if (phase === "intro") {
+    ax = W / 2;
+    bx = W / 2;
+  }
+  if (phase === "beside") {
+    aAt = 200;
+    bAt = 700;
+  }
+  if (phase === "revealA") {
+    aAt = 120;
+    bAt = -1;
+  }
+  if (phase === "revealB") {
+    aAt = -400;
+    bAt = 120;
+  }
+  if (phase === "collide" || phase === "verdict" || phase === "reprise") {
+    aAt = -600;
+    bAt = -500;
+  }
+  if (phase === "collide") {
+    const cp = easeInOutSine(clamp01(t / 1100));
+    ax = lerp(W * 0.36, W * 0.395, cp);
+    bx = lerp(W * 0.64, W * 0.605, cp);
+    aAt = -800;
+    bAt = -800;
+  }
+  if (phase === "verdict" || phase === "reprise") {
+    ax = W * 0.37;
+    bx = W * 0.63;
+    aAt = -800;
+    bAt = -800;
+  }
+  if (phase !== "intro") {
+    numeral(noteA, ax, aAt);
+    numeral(noteB, bx, bAt);
+  }
+  if (phase === "collide" && t > 900) {
+    const a = clamp01((t - 900) / 400);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.textAlign = "center";
+    setFont(ctx, 66, 800, FONT_DISPLAY);
+    ctx.fillStyle = PALETTE.inkDeep;
+    ctx.fillText("Confident.", W / 2, H * 0.685);
+    ctx.fillStyle = PALETTE.goldDisplay;
+    ctx.fillText("And unfinished.", W / 2, H * 0.685 + 74);
+    ctx.restore();
+    if (t < 1500) microShake(t, 900);
+  }
+  if (phase === "verdict") {
+    const a = clamp01((t - 300) / 500);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.textAlign = "center";
+    setFont(ctx, 54, 700, FONT_DISPLAY);
+    ctx.fillStyle = PALETTE.inkDeep;
+    ctx.fillText("Not a documentation problem.", W / 2, H * 0.7);
+    ctx.fillStyle = PALETTE.goldDisplay;
+    ctx.fillText("A perception problem.", W / 2, H * 0.7 + 64);
+    const rw = 360 * easeOutCubic(clamp01((t - 600) / 600));
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - rw / 2, H * 0.7 + 106);
+    ctx.lineTo(W / 2 + rw / 2, H * 0.7 + 106);
+    ctx.stroke();
+    ctx.restore();
+    declareOnScreenHeadline("not a documentation problem \u2014 a perception problem");
+  }
+  if (phase === "reprise") {
+    const a = clamp01((t - 400) / 500);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.textAlign = "center";
+    setFont(ctx, 34, 600, FONT_UI);
+    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.fillText("where we started", W / 2, H * 0.175);
+    ctx.restore();
+  }
+}
+var TAKE_TITLES = [
+  "Run the scorecard with your attorney",
+  "Tell me your weakest layer",
+  "Send it to the family with the binder"
+];
+function takeawaysScene(g) {
+  const { ctx, W, H, t, s } = g;
+  bg(g);
+  const focus = typeof s.focus === "number" ? s.focus : -1;
+  const railY = H * 0.185;
+  const railX0 = W * 0.1;
+  ctx.save();
+  setFont(ctx, 46, 800, FONT_DISPLAY);
+  for (let i2 = 0; i2 < 3; i2++) {
+    const x = railX0 + i2 * 92;
+    const done = focus >= 0 ? i2 < focus : false;
+    const active = i2 === focus;
+    ctx.fillStyle = active ? PALETTE.goldDisplay : done ? rgba(PALETTE.gold, 0.75) : rgba(PALETTE.inkFaint, 0.55);
+    ctx.fillText(String(i2 + 1), x, railY);
+    if (i2 < 2) {
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.3);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x + 34, railY - 14);
+      ctx.lineTo(x + 74, railY - 14);
+      ctx.stroke();
+    }
+  }
+  ctx.fillStyle = PALETTE.goldInk;
+  setFont(ctx, LABEL_FLOOR, 700, FONT_UI);
+  ctx.fillText("THREE THINGS BEFORE YOU GO", railX0 + 300, railY);
+  ctx.restore();
+  if (focus < 0) {
+    TAKE_TITLES.forEach((title3, i2) => {
+      const st = stagger(t, i2, 160, 620);
+      if (st <= 0) return;
+      const sup2 = slideUp(t - i2 * 160, 620, 36);
+      const cw2 = W * 0.24, chh2 = 250;
+      const cx2 = W * (0.14 + i2 * 0.29), cy2 = H * 0.36;
+      ctx.save();
+      ctx.globalAlpha = sup2.a;
+      ctx.translate(0, sup2.dy);
+      card(ctx, cx2, cy2, cw2, chh2, { r: 22 });
+      ctx.beginPath();
+      ctx.arc(cx2 + 74, cy2 + 74, 40, 0, Math.PI * 2);
+      ctx.fillStyle = rgba(PALETTE.gold, 0.16);
+      ctx.fill();
+      ctx.strokeStyle = PALETTE.gold;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      setFont(ctx, 40, 800, FONT_DISPLAY);
+      ctx.fillStyle = PALETTE.goldDisplay;
+      ctx.textAlign = "center";
+      ctx.fillText(String(i2 + 1), cx2 + 74, cy2 + 88);
+      setFont(ctx, 34, 600, FONT_UI);
+      ctx.fillStyle = PALETTE.ink;
+      ctx.textAlign = "left";
+      const lines = wrapText(ctx, title3, cw2 - 64, 34, 600);
+      lines.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, cx2 + 34, cy2 + 150 + li * 40));
+      ctx.restore();
+    });
+    return;
+  }
+  const i = focus;
+  const sup = slideUp(t, 620, 40);
+  const cw = W * 0.6, chh = 440;
+  const cx = W * 0.155, cy = H * 0.3;
+  ctx.save();
+  ctx.globalAlpha = sup.a;
+  ctx.translate(0, sup.dy);
+  card(ctx, cx, cy, cw, chh, { r: 28, glow: rgba(PALETTE.gold, 0.1) });
+  ctx.beginPath();
+  ctx.arc(cx + 120, cy + 130, 66, 0, Math.PI * 2);
+  ctx.fillStyle = rgba(PALETTE.gold, 0.14);
+  ctx.fill();
+  ctx.strokeStyle = PALETTE.gold;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  setFont(ctx, 64, 800, FONT_DISPLAY);
+  ctx.fillStyle = PALETTE.goldDisplay;
+  ctx.textAlign = "center";
+  ctx.fillText(String(i + 1), cx + 120, cy + 152);
+  const title2 = s.title ?? TAKE_TITLES[i] ?? "";
+  setFont(ctx, 52, 700, FONT_DISPLAY);
+  ctx.fillStyle = PALETTE.inkDeep;
+  ctx.textAlign = "left";
+  const tl = wrapText(ctx, title2, cw - 260, 52, 700);
+  tl.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, cx + 220, cy + 96 + li * 62));
+  registerText("takeTitle", cx + 220, cy + 40, cw - 260, tl.length * 62 + 20);
+  const points = s.points ?? [];
+  points.forEach((pt, pi) => {
+    const pa = clamp01((t - 700 - pi * 900) / 420);
+    if (pa <= 0) return;
+    const py = cy + 250 + pi * 58;
+    ctx.save();
+    ctx.globalAlpha = pa;
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(cx + 60, py - 10);
+    ctx.lineTo(cx + 72, py + 2);
+    ctx.lineTo(cx + 94, py - 22);
+    ctx.stroke();
+    setFont(ctx, 34, 400, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    ctx.fillText(pt, cx + 118, py);
+    ctx.restore();
+  });
+  ctx.restore();
+}
+var BUBBLES = [
+  { text: "documents \u2014 titling is our gap", dot: PALETTE.up },
+  { text: "governance. we have no council", dot: PALETTE.gold },
+  { text: "rhythm \u2014 nothing on the calendar", dot: PALETTE.down },
+  { text: "people \u2014 the heirs are not ready", dot: PALETTE.up }
+];
+function commentPromptScene(g) {
+  const { ctx, W, H, t, s } = g;
+  bg(g);
+  const q = String(s.question ?? "");
+  const sub = String(s.sub ?? "");
+  kicker(ctx, "YOUR TURN", W * 0.3, H * 0.2, t);
+  ctx.save();
+  const sup = slideUp(t, 620, 34);
+  ctx.translate(0, sup.dy);
+  ctx.globalAlpha = sup.a;
+  ctx.textAlign = "left";
+  const size = 72;
+  setFont(ctx, size, 800, FONT_DISPLAY);
+  ctx.fillStyle = PALETTE.inkDeep;
+  const lines = wrapText(ctx, q, W * 0.62, size, 800);
+  lines.slice(0, 2).forEach((ln, i) => ctx.fillText(ln, W * 0.115, H * 0.3 + i * 86));
+  ctx.restore();
+  declareOnScreenHeadline(q);
+  registerText("commentQ", W * 0.115, H * 0.22, W * 0.62, lines.length * 86 + 30);
+  if (sub) {
+    const a = clamp01((t - 500) / 450);
+    ctx.save();
+    ctx.globalAlpha = a;
+    setFont(ctx, 34, 600, FONT_UI);
+    ctx.fillStyle = PALETTE.goldInk;
+    ctx.fillText(sub, W * 0.115, H * 0.3 + lines.length * 86 + 40);
+    ctx.restore();
+  }
+  BUBBLES.forEach((b, i) => {
+    const bt = t - 900 - i * 420;
+    if (bt <= 0) return;
+    const sup2 = slideUp(bt, 560, 30);
+    const bw = 520, bh = 86;
+    const bx = W * 0.6, by = H * 0.42 + i * 108;
+    ctx.save();
+    ctx.globalAlpha = sup2.a;
+    ctx.translate(0, sup2.dy);
+    card(ctx, bx, by, bw, bh, { r: 18 });
+    ctx.beginPath();
+    ctx.arc(bx + 44, by + bh / 2, 16, 0, Math.PI * 2);
+    ctx.fillStyle = rgba(b.dot, 0.8);
+    ctx.fill();
+    setFont(ctx, 30, 500, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    ctx.textAlign = "left";
+    ctx.fillText(b.text, bx + 78, by + bh / 2 + 10);
+    ctx.fillStyle = PALETTE.card;
+    ctx.beginPath();
+    ctx.moveTo(bx, by + 30);
+    ctx.lineTo(bx - 18, by + 40);
+    ctx.lineTo(bx, by + 52);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  });
+  drawSteward(g, "right", { gesture: "pointL", entrance: "none", scale: 2, look: -0.85 });
+}
+function endScreenScene(g) {
+  const { ctx, W, H, t, s } = g;
+  bg(g, { furniture: false });
+  const name = g.channelName || "BEYOND THE DOCUMENT";
+  kicker(ctx, name, W * 0.075, H * 0.135, t, 0.9);
+  const cx = W * 0.065, cy = H * 0.2, cw = W * 0.46, chh = H * 0.52;
+  const sup = slideUp(t, 680, 44);
+  ctx.save();
+  ctx.globalAlpha = sup.a;
+  ctx.translate(0, sup.dy);
+  card(ctx, cx, cy, cw, chh, { r: 26, glow: rgba(PALETTE.gold, 0.12) });
+  ctx.save();
+  ctx.translate(cx + cw * 0.5, cy + chh * 0.34);
+  drawEmblem3D(ctx, 0, 0, 92, clamp01(t / 900), t, false);
+  ctx.restore();
+  const wt = clamp01((t - 500) / 400);
+  if (wt > 0) {
+    ctx.save();
+    ctx.globalAlpha = wt;
+    setFont(ctx, LABEL_FLOOR, 800, FONT_UI);
+    ctx.fillStyle = PALETTE.goldInk;
+    ctx.textAlign = "left";
+    ctx.fillText("WATCH NEXT", cx + 48, cy + chh * 0.62);
+    setFont(ctx, 44, 700, FONT_DISPLAY);
+    ctx.fillStyle = PALETTE.inkDeep;
+    const nx = String(s.nextTitle ?? g.nextVideoTitle ?? "");
+    const nls = wrapText(ctx, nx, cw - 96, 44, 700);
+    nls.slice(0, 2).forEach((ln, i) => ctx.fillText(ln, cx + 48, cy + chh * 0.62 + 56 + i * 52));
+    const bounce = Math.sin(t / 320) * 6;
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(cx + cw - 88, cy + chh * 0.56 + bounce);
+    ctx.lineTo(cx + cw - 64, cy + chh * 0.56 + 18 + bounce);
+    ctx.lineTo(cx + cw - 88, cy + chh * 0.56 + 36 + bounce);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+  const sa = clamp01((t - 700) / 450);
+  if (sa > 0) {
+    ctx.save();
+    ctx.globalAlpha = sa;
+    const sx = W * 0.065, sy = H * 0.78, sw = W * 0.46, sh = 92;
+    card(ctx, sx, sy, sw, sh, { r: 18 });
+    ctx.fillStyle = rgba(PALETTE.gold, 0.2);
+    ctx.beginPath();
+    ctx.arc(sx + 52, sy + sh / 2, 28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.gold;
+    ctx.fillRect(sx + 49, sy + sh / 2 - 14, 6, 28);
+    ctx.fillRect(sx + 42, sy + sh / 2 - 17, 20, 5);
+    ctx.fillRect(sx + 41, sy + sh / 2 + 12, 22, 5);
+    setFont(ctx, 34, 700, FONT_UI);
+    ctx.fillStyle = PALETTE.ink;
+    ctx.textAlign = "left";
+    ctx.fillText("SUBSCRIBE \u2014 sourced, both sides, no hype", sx + 96, sy + sh / 2 + 12);
+    ctx.restore();
+  }
+  drawSteward(g, "right", { gesture: "present", entrance: "none", scale: 1.9, look: -0.8 });
+}
+
+// src/lib/engine/scenes-data.ts
+function bg2(g, opts = {}) {
+  const { ctx, W, H, t, chapterTone } = g;
+  const tone = chapterTone ?? "neutral";
+  setRoomLook(opts.vault ? "lab" : "studio");
+  paintBg(ctx, W, H, t, tone);
+  scenePlate(ctx, W, H, tone, 0.8, chapterFamily(g.chapterIdx), { furniture: opts.furniture !== false });
+}
+function title(g, text, x, y, maxW = 1500) {
+  const { ctx, t } = g;
+  const a = clamp01(t / 420);
+  ctx.save();
+  ctx.globalAlpha = a;
+  setFont(ctx, 54, 700, FONT_DISPLAY);
+  ctx.fillStyle = PALETTE.inkDeep;
+  ctx.textAlign = "left";
+  const size = fitShrink2(ctx, text, maxW, 54, FONT_DISPLAY);
+  ctx.font = `700 ${size}px ${FONT_DISPLAY}`;
+  ctx.fillText(text, x, y);
+  registerText("sceneTitle", x, y - size, Math.min(maxW, ctx.measureText(text).width), size * 1.2);
+  const vw = ctx.measureText(text).width;
+  const rw = vw * 0.42 * easeOutCubic(clamp01((t - 260) / 620));
+  ctx.strokeStyle = rgba(PALETTE.gold, 0.9);
+  ctx.lineWidth = 4.5;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(x + 2, y + 22);
+  ctx.lineTo(x + 2 + rw, y + 22);
+  ctx.stroke();
+  ctx.restore();
+  declareOnScreenHeadline(text);
+}
+function fitShrink2(ctx, text, maxW, size, family) {
+  let s = size;
+  setFont(ctx, s, 700, family);
+  while (ctx.measureText(text).width > maxW && s > 30) {
+    s -= 2;
+    setFont(ctx, s, 700, family);
+  }
+  return s;
+}
+function statCardsScene(g) {
+  const { ctx, W, H, t, s } = g;
+  bg2(g);
+  const cards = s.cards ?? [];
+  const n = cards.length;
+  const heroW = n === 1 ? 900 : 700;
+  const gap = 80;
+  const totalW = n * heroW + (n - 1) * gap;
+  const x0 = (W - totalW) / 2;
+  const cy = H * 0.36;
+  const ch = 380;
+  cards.forEach((c, i) => {
+    const st = stagger(t, i, 220, 680);
+    if (st <= 0) return;
+    const sup = slideUp(t - i * 220, 680, 42);
+    const x = x0 + i * (heroW + gap);
+    ctx.save();
+    ctx.globalAlpha = sup.a;
+    ctx.translate(0, sup.dy);
+    card(ctx, x, cy, heroW, ch, { r: 30, glow: c.tone === "gold" ? rgba(PALETTE.gold, 0.14) : void 0 });
+    const barW = 120 * easeOutCubic(clamp01((t - 400 - i * 220) / 500));
+    ctx.fillStyle = c.tone === "down" ? PALETTE.down : c.tone === "gold" ? PALETTE.gold : PALETTE.up;
+    roundRect(ctx, x + 44, cy + 44, barW, 8, 4);
+    ctx.fill();
+    const numA = clamp01((t - 260 - i * 220) / 520);
+    const num = /^\d+$/.test(c.big) ? fmtCountUp(parseInt(c.big, 10), numA, {}) : c.big;
+    const bigSize = c.big.length > 5 ? 110 : 150;
+    setFont(ctx, bigSize, 800, FONT_DISPLAY);
+    ctx.textAlign = "left";
+    ctx.fillStyle = c.tone === "down" ? PALETTE.downVivid : c.tone === "gold" ? PALETTE.goldDisplay : PALETTE.inkDeep;
+    ctx.fillText(num, x + 44, cy + 44 + 8 + bigSize);
+    registerText(`statBig:${i}`, x + 44, cy + 44, heroW - 88, bigSize * 1.15);
+    setFont(ctx, 36, 500, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    const ls = wrapText(ctx, c.label, heroW - 88, 36, 500);
+    ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, x + 44, cy + 44 + bigSize + 58 + li * 46));
+    if (c.tag) {
+      const ta = clamp01((t - 800 - i * 220) / 420);
+      if (ta > 0) chip(ctx, c.tag.toUpperCase(), x + 44, cy + ch - 78, { size: 28, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45), alpha: ta });
+    }
+    ctx.restore();
+    const landT = 420 + i * 220;
+    if (t - landT > 0 && t - landT < 700) {
+      impactRing(ctx, x + heroW / 2, cy + ch / 2, t, landT, 260, 1, PALETTE.gold);
+      sparkles(ctx, x + heroW - 90, cy + 120, t, landT, { count: 8, radius: 130 });
+    }
+  });
+  if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
+}
+function barsCompareScene(g) {
+  const { ctx, W, H, t, s } = g;
+  bg2(g);
+  const bars = s.bars ?? [];
+  const yMax = s.yMax ?? 100;
+  const x0 = W * 0.085;
+  const chartW = W * 0.8;
+  const topY = H * 0.26;
+  const rowH = Math.min(108, H * 0.44 / Math.max(1, bars.length));
+  if (s.title) title(g, String(s.title), x0, H * 0.165);
+  bars.forEach((b, i) => {
+    const bt = t - 500 - i * 320;
+    if (bt <= 0) return;
+    const p = clamp01(bt / 900);
+    const y = topY + i * rowH;
+    ctx.fillStyle = rgba(PALETTE.track, 0.36);
+    roundRect(ctx, x0, y, chartW, 30, 15);
+    ctx.fill();
+    const growE = easeOutQuad(p);
+    const bw = Math.max(8, b.value / yMax * chartW * growE);
+    const col = b.tone === "down" ? PALETTE.downVivid : b.tone === "gold" ? PALETTE.gold : PALETTE.upVivid;
+    const grad = ctx.createLinearGradient(x0, 0, x0 + bw, 0);
+    grad.addColorStop(0, hexLerp(col, PALETTE.bgTop, 0.35));
+    grad.addColorStop(1, col);
+    ctx.fillStyle = grad;
+    roundRect(ctx, x0, y, bw, 30, 15);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.ink, 0.5);
+    ctx.lineWidth = 2;
+    roundRect(ctx, x0, y, bw, 30, 15);
+    ctx.stroke();
+    const va = clamp01((bt - 380) / 380);
+    if (va > 0) {
+      ctx.save();
+      ctx.globalAlpha = va;
+      setFont(ctx, 42, 800, FONT_DISPLAY);
+      ctx.textAlign = "left";
+      const label = b.big ?? `${b.value}%`;
+      const vx = Math.max(x0 + bw + 20, x0 + 130);
+      ctx.fillStyle = col;
+      ctx.fillText(label, Math.min(vx, x0 + chartW - 60), y + 27);
+      ctx.restore();
+    }
+    if (b.tag && p > 0.8) {
+      ctx.save();
+      ctx.globalAlpha = clamp01((bt - 780) / 300);
+      chip(ctx, b.tag, x0 + chartW - 300, y - 6, { size: 26, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.4) });
+      ctx.restore();
+    }
+    setFont(ctx, 32, 500, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    ctx.textAlign = "left";
+    ctx.fillText(b.label, x0 + 4, y - 12);
+    const landT = 500 + i * 320 + 480;
+    if (t - landT > 0 && t - landT < 500) {
+      microShake(t, landT, 5);
+      impactRing(ctx, x0 + bw, y + 15, t, landT, 66, 1, col);
+    }
+  });
+  ctx.strokeStyle = rgba(PALETTE.grid, 0.6);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x0, topY + bars.length * rowH + 8);
+  ctx.lineTo(x0 + chartW, topY + bars.length * rowH + 8);
+  ctx.stroke();
+  if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
+}
+function splitNumbersScene(g) {
+  const { ctx, W, H, t, s } = g;
+  bg2(g);
+  const stats = s.stats ?? [];
+  const mode = String(s.mode ?? "vs");
+  const panelW = W * 0.37, panelH = H * 0.42;
+  const py = H * 0.3;
+  const px1 = W * 0.075, px2 = W * 0.555;
+  if (mode !== "vs-punch") {
+    stats.slice(0, 2).forEach((st, i) => {
+      const sup = slideUp(t - i * 260, 660, 40);
+      if (sup.a <= 0) return;
+      const x = i === 0 ? px1 : px2;
+      ctx.save();
+      ctx.globalAlpha = sup.a;
+      ctx.translate(0, sup.dy);
+      card(ctx, x, py, panelW, panelH, { r: 30, glow: st.tone === "gold" ? rgba(PALETTE.gold, 0.12) : void 0 });
+      setFont(ctx, 128, 800, FONT_DISPLAY);
+      ctx.textAlign = "center";
+      ctx.fillStyle = st.tone === "down" ? PALETTE.downVivid : st.tone === "gold" ? PALETTE.goldDisplay : PALETTE.inkDeep;
+      ctx.fillText(st.big, x + panelW / 2, py + 190);
+      registerText(`split:${i}`, x + 40, py + 60, panelW - 80, 150);
+      setFont(ctx, 34, 500, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      const ls = wrapText(ctx, st.label, panelW - 100, 34, 500);
+      ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, x + panelW / 2, py + 248 + li * 44));
+      ctx.restore();
+      const landT = 420 + i * 260;
+      if (t - landT > 0 && t - landT < 600) impactRing(ctx, x + panelW / 2, py + 150, t, landT, 220, 1, st.tone === "down" ? PALETTE.down : PALETTE.gold);
+    });
+    const da = clamp01((t - 500) / 400);
+    ctx.save();
+    ctx.globalAlpha = da;
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([2, 10]);
+    ctx.beginPath();
+    ctx.moveTo(W / 2, py + 30);
+    ctx.lineTo(W / 2, py + panelH - 30);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(W / 2, py + panelH / 2, 40, 0, Math.PI * 2);
+    ctx.fillStyle = PALETTE.chipBg;
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    setFont(ctx, 30, 800, FONT_UI);
+    ctx.fillStyle = PALETTE.goldInk;
+    ctx.textAlign = "center";
+    ctx.fillText("VS", W / 2, py + panelH / 2 + 11);
+    ctx.restore();
+  }
+  if (s.cornerNote) {
+    const a = clamp01((t - 900) / 400);
+    if (a > 0) {
+      ctx.save();
+      ctx.globalAlpha = a;
+      setFont(ctx, 30, 500, FONT_UI);
+      ctx.fillStyle = PALETTE.inkFaint;
+      ctx.textAlign = "center";
+      ctx.fillText(String(s.cornerNote), W / 2, H * 0.225);
+      ctx.restore();
+    }
+  }
+  if (mode === "vs-punch" && stats.length === 0) {
+    const a = clamp01((t - 200) / 450);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.textAlign = "center";
+    setFont(ctx, 96, 800, FONT_DISPLAY);
+    ctx.fillStyle = PALETTE.inkDeep;
+    ctx.fillText("The gap is the thesis.", W / 2, H * 0.46);
+    setFont(ctx, 46, 600, FONT_UI);
+    ctx.fillStyle = PALETTE.goldInk;
+    ctx.fillText("who receives is solved \u2014 who runs is not", W / 2, H * 0.55);
+    ctx.restore();
+    declareOnScreenHeadline("the gap is the thesis");
+    if (t < 700) microShake(t, 200);
+  }
+}
+function pieChartScene(g) {
+  const { ctx, W, H, t, s } = g;
+  bg2(g);
+  const slices = s.slices ?? [];
+  const cx = W * 0.28, cy = H * 0.46, r = H * 0.24;
+  const p = clamp01(t / 1500);
+  if (s.title) title(g, String(s.title), W * 0.085, H * 0.165);
+  pieChart(ctx, { cx, cy, r, slices, p, t, donut: s.donut, centerBig: s.centerBig });
+  const lx = W * 0.5;
+  const total = slices.reduce((n, x) => n + x.value, 0);
+  slices.forEach((sl, i) => {
+    const la = clamp01((t - 600 - i * 340) / 420);
+    if (la <= 0) return;
+    const ly = H * 0.3 + i * 128;
+    ctx.save();
+    ctx.globalAlpha = la;
+    const col = sl.tone === "gold" ? PALETTE.goldDisplay : sl.tone === "sage" ? PALETTE.sage : sl.tone === "down" ? PALETTE.down : PALETTE.ink;
+    roundRect(ctx, lx, ly - 30, 26, 26, 6);
+    ctx.fillStyle = col;
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.ink, 0.6);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    setFont(ctx, 60, 800, FONT_DISPLAY);
+    ctx.fillStyle = PALETTE.inkDeep;
+    ctx.textAlign = "left";
+    ctx.fillText(`${sl.value}%`, lx + 52, ly + 10);
+    setFont(ctx, 32, 500, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    const ls = wrapText(ctx, sl.label, W - 40 - (lx + 230), 32, 500);
+    ls.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, lx + 230, ly - 8 + li * 40));
+    ctx.restore();
+  });
+  if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
+}
+function dotGridScene(g) {
+  const { ctx, W, H, t, s } = g;
+  bg2(g, { vault: true });
+  const total = s.total ?? 100;
+  const highlight = s.highlight ?? 55;
+  const p = clamp01(t / 1800);
+  const capA = clamp01((t - 400) / 500);
+  ctx.save();
+  ctx.globalAlpha = capA;
+  ctx.textAlign = "center";
+  setFont(ctx, 92, 800, FONT_DISPLAY);
+  ctx.fillStyle = PALETTE.goldDisplay;
+  const shown = fmtCountUp(highlight, p, { suffix: "%" });
+  ctx.fillText(shown, W / 2, H * 0.225);
+  setFont(ctx, 40, 500, FONT_UI);
+  ctx.fillStyle = PALETTE.inkSoft;
+  ctx.fillText(String(s.caption ?? ""), W / 2, H * 0.285);
+  ctx.restore();
+  declareOnScreenHeadline(`${shown} ${String(s.caption ?? "")}`);
+  {
+    const fx = W * 0.16, fy = H * 0.33, fw = W * 0.68, fh = H * 0.36;
+    registerRect(`dotField@${Math.round(fx)}`, fx, fy, fw, fh);
+    const cols = 10;
+    const rows = Math.ceil(total / cols);
+    const cw = fw / cols, chh = fh / rows;
+    const dotR = Math.min(cw, chh) * 0.21;
+    for (let i = 0; i < total; i++) {
+      const col = i % cols, row = Math.floor(i / cols);
+      const idx = row * cols + col;
+      const appear = clamp01((p * total * 1.35 - idx) / 10);
+      if (appear <= 0) continue;
+      const cx = fx + col * cw + cw / 2;
+      const cy = fy + row * chh + chh / 2;
+      const isHi = idx < highlight;
+      const pulse = isHi ? 1 + 0.14 * Math.sin(t / 300 + idx * 1.7) : 1;
+      const r = dotR * (isHi ? 1.55 : 1) * pulse * appear;
+      ctx.fillStyle = isHi ? PALETTE.gold : rgba(PALETTE.inkSoft, 0.55);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      if (isHi && appear > 0.9) {
+        ctx.strokeStyle = rgba(PALETTE.ink, 0.4);
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r + 3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+  }
+  if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
+}
+var STACK_TIERS = [
+  {
+    tag: "WHY",
+    name: "The family constitution",
+    tone: "gold",
+    desc: "a moral instrument \u2014 why the wealth exists, the family\u2019s history, its values, the rights and responsibilities of members"
+  },
+  {
+    tag: "HOW",
+    name: "The governance charter",
+    tone: "up",
+    desc: "the operating layer \u2014 the family council, trustee selection and replacement, the investment committee, mediation before litigation"
+  },
+  {
+    tag: "WHAT",
+    name: "The trusts & entities",
+    tone: "neutral",
+    desc: "the legal instruments \u2014 the will, the trusts, the entities. The layer most families stop at."
+  }
+];
+function stackDiagramScene(g) {
+  const { ctx, W, H, t, s } = g;
+  bg2(g, { furniture: false });
+  const tier = typeof s.tier === "number" ? s.tier : 1;
+  const cw = W * 0.62;
+  const cx = W * 0.115;
+  const rowH = 190;
+  const topY = H * 0.24;
+  title(g, "What sits above the will", cx, H * 0.155);
+  STACK_TIERS.forEach((tr, i) => {
+    const visible = i === 0 ? true : tier >= 1;
+    if (!visible) return;
+    const st = stagger(t - i * 500, 0, 0, 640);
+    const sup = slideUp(Math.max(120, t - i * 500), 640, 36);
+    const y = topY + i * (rowH + 34);
+    ctx.save();
+    ctx.globalAlpha = sup.a;
+    ctx.translate(0, sup.dy);
+    const isGold = tr.tone === "gold";
+    ctx.fillStyle = isGold ? mixHex(PALETTE.goldWash, PALETTE.goldDeep, 0.22) : i === 2 ? "#161F30" : "#1C2638";
+    roundRect(ctx, cx, y, cw, rowH, 14);
+    ctx.fill();
+    ctx.strokeStyle = i === 0 ? rgba(PALETTE.gold, 0.65) : rgba(PALETTE.gold, 0.3);
+    ctx.lineWidth = i === 0 ? 2.5 : 1.8;
+    roundRect(ctx, cx, y, cw, rowH, 14);
+    ctx.stroke();
+    ctx.fillStyle = rgba(PALETTE.gold, 0.18);
+    roundRect(ctx, cx + 28, y + 28, 96, 42, 8);
+    ctx.fill();
+    setFont(ctx, 26, 800, FONT_UI);
+    ctx.fillStyle = PALETTE.goldInk;
+    ctx.textAlign = "center";
+    ctx.fillText(tr.tag, cx + 76, y + 56);
+    setFont(ctx, 42, 700, FONT_DISPLAY);
+    ctx.fillStyle = PALETTE.inkDeep;
+    ctx.textAlign = "left";
+    ctx.fillText(tr.name, cx + 152, y + 62);
+    setFont(ctx, 30, 400, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    const ds = wrapText(ctx, tr.desc, cw - 200, 30, 400);
+    ds.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, cx + 152, y + 108 + li * 38));
+    registerText(`stack:${i}`, cx, y, cw, rowH);
+    ctx.restore();
+    if (i < 2 && tier >= 1) {
+      const fa = clamp01((t - (i + 1) * 500) / 400);
+      if (fa > 0) {
+        ctx.save();
+        ctx.globalAlpha = fa;
+        ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
+        ctx.lineWidth = 3;
+        ctx.lineCap = "round";
+        const fy0 = y + rowH + 4;
+        const fy1 = fy0 + 26;
+        ctx.beginPath();
+        ctx.moveTo(cx + cw * 0.24, fy0);
+        ctx.lineTo(cx + cw * 0.24, fy1);
+        ctx.moveTo(cx + cw * 0.5, fy0);
+        ctx.lineTo(cx + cw * 0.5, fy1);
+        ctx.moveTo(cx + cw * 0.76, fy0);
+        ctx.lineTo(cx + cw * 0.76, fy1);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  });
+  if (tier >= 1) {
+    const a = clamp01((t - 1500) / 500);
+    if (a > 0) {
+      ctx.save();
+      ctx.globalAlpha = a;
+      setFont(ctx, 40, 700, FONT_DISPLAY);
+      ctx.fillStyle = PALETTE.goldDisplay;
+      ctx.textAlign = "center";
+      ctx.fillText("\u201CWhat is this money for?\u201D", W * 0.72 + 40, H * 0.3);
+      setFont(ctx, 30, 400, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      const ls = wrapText(ctx, "the question every heir eventually asks \u2014\nanswered once, in writing, above the legal layer", 470, 30, 400);
+      ls.forEach((ln, li) => ctx.fillText(ln, W * 0.72 + 40, H * 0.355 + li * 42));
+      ctx.restore();
+      declareOnScreenHeadline("what is this money for");
+    }
+  }
+  if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
+}
+function balanceScaleScene(g) {
+  const { ctx, W, H, t, s } = g;
+  bg2(g, { furniture: false });
+  const side = String(s.side ?? "left");
+  const headline = String(s.headline ?? "");
+  const sub = String(s.sub ?? "");
+  if (headline) title(g, headline, W * 0.085, H * 0.155, 1300);
+  const pivot = { x: W / 2, y: H * 0.36 };
+  const armW = W * 0.3;
+  const target = side === "left" ? -1 : 1;
+  const tilt = springTo(0, target * 0.075, clamp01(t / 900) * 1100, 70, 9);
+  const baseY = H * 0.72;
+  ctx.save();
+  ctx.fillStyle = "#232E44";
+  ctx.strokeStyle = rgba(PALETTE.gold, 0.55);
+  ctx.lineWidth = 2.5;
+  roundRect(ctx, pivot.x - 16, pivot.y, 32, baseY - pivot.y, 8);
+  ctx.fill();
+  ctx.stroke();
+  roundRect(ctx, pivot.x - 110, baseY, 220, 26, 8);
+  ctx.fill();
+  ctx.stroke();
+  roundRect(ctx, pivot.x - 70, baseY - 20, 140, 22, 6);
+  ctx.fill();
+  ctx.stroke();
+  roundRect(ctx, pivot.x - 40, pivot.y - 18, 80, 18, 6);
+  ctx.fill();
+  ctx.stroke();
+  ctx.translate(pivot.x, pivot.y);
+  ctx.rotate(tilt);
+  roundRect(ctx, -armW, -9, armW * 2, 18, 9);
+  ctx.fillStyle = "#2A364E";
+  ctx.fill();
+  ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, -14, 10, 0, Math.PI * 2);
+  ctx.fillStyle = PALETTE.gold;
+  ctx.fill();
+  const pans = [
+    { x: -armW, label: "GIFT NOW", tone: "up", notes: "freeze the value \xB7 remove growth \xB7 heirs keep YOUR low basis" },
+    { x: armW, label: "HOLD UNTIL DEATH", tone: "gold", notes: "keep the step-up \xB7 the gain is erased \xB7 stay in the estate" }
+  ];
+  pans.forEach((p, i) => {
+    const active = i === 0 && side === "left" || i === 1 && side === "right";
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
+    ctx.lineWidth = 2;
+    for (const dx of [-52, 52]) {
+      ctx.beginPath();
+      ctx.moveTo(p.x + dx * 0.4, 9);
+      ctx.lineTo(p.x + dx, 64);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(p.x - 74, 64);
+    ctx.quadraticCurveTo(p.x, 108, p.x + 74, 64);
+    ctx.closePath();
+    ctx.fillStyle = active ? "rgba(212,178,110,0.22)" : "#1E2838";
+    ctx.fill();
+    ctx.strokeStyle = active ? PALETTE.goldDisplay : rgba(PALETTE.gold, 0.4);
+    ctx.lineWidth = active ? 3.5 : 2.5;
+    ctx.stroke();
+    setFont(ctx, 30, 800, FONT_UI);
+    ctx.textAlign = "center";
+    ctx.fillStyle = active ? PALETTE.goldDisplay : PALETTE.inkSoft;
+    ctx.fillText(p.label, p.x, 148);
+    if (active) {
+      const na = clamp01((t - 500) / 450);
+      ctx.save();
+      ctx.globalAlpha = na;
+      setFont(ctx, 28, 400, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      const ls = wrapText(ctx, p.notes, 520, 28, 400);
+      ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, p.x, 190 + li * 40));
+      ctx.restore();
+      impactRing(ctx, p.x, 64, t, 100, 120, 1, PALETTE.gold);
+    }
+  });
+  ctx.restore();
+  const sa = clamp01((t - 800) / 450);
+  if (sa > 0 && sub) {
+    ctx.save();
+    ctx.globalAlpha = sa;
+    setFont(ctx, 26, 600, FONT_UI);
+    const chipText = sub.toUpperCase().slice(0, Math.floor(W * 0.55 / (ctx.measureText("N").width || 14)));
+    chip(ctx, chipText, W * 0.085, H * 0.205, { size: 26, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.4) });
+    ctx.restore();
+  }
+}
+function stateMapScene(g) {
+  const { ctx, W, H, t, s } = g;
+  bg2(g);
+  const states = s.states ?? [];
+  const caption = String(s.caption ?? "");
+  title(g, "State law does not follow federal law", W * 0.085, H * 0.155, 1300);
+  {
+    const a = clamp01((t - 300) / 400);
+    if (a > 0) {
+      ctx.save();
+      ctx.globalAlpha = a;
+      chip(ctx, caption.toUpperCase(), W * 0.085, H * 0.205, { size: 28, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45) });
+      ctx.restore();
+    }
+  }
+  const pw = W * 0.185, gap = W * 0.023;
+  const x0 = W * 0.085;
+  const py = H * 0.3, ph = H * 0.42;
+  states.slice(0, 4).forEach((st, i) => {
+    const delay = 500 + i * 280;
+    const sup = slideUp(t - delay, 620, 38);
+    if (sup.a <= 0) return;
+    const x = x0 + i * (pw + gap);
+    const code = st.label.slice(0, 2);
+    const rest = st.label.slice(5).trim();
+    ctx.save();
+    ctx.globalAlpha = sup.a;
+    ctx.translate(0, sup.dy);
+    card(ctx, x, py, pw, ph, { r: 22 });
+    ctx.beginPath();
+    ctx.arc(x + pw / 2, py + 108, 52, 0, Math.PI * 2);
+    ctx.fillStyle = rgba(PALETTE.down, 0.16);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.down, 0.75);
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    setFont(ctx, 44, 800, FONT_DISPLAY);
+    ctx.fillStyle = PALETTE.inkDeep;
+    ctx.textAlign = "center";
+    ctx.fillText(code, x + pw / 2, py + 124);
+    setFont(ctx, 32, 600, FONT_UI);
+    ctx.fillStyle = PALETTE.ink;
+    const ls = wrapText(ctx, rest, pw - 56, 32, 600);
+    ls.slice(0, 4).forEach((ln, li) => ctx.fillText(ln, x + pw / 2, py + 224 + li * 42));
+    registerText(`regime:${i}`, x, py, pw, ph);
+    ctx.restore();
+    if (t - delay < 600 && t - delay > 0) {
+      impactRing(ctx, x + pw / 2, py + 108, t, delay, 110, 1, PALETTE.down);
+    }
+  });
+  {
+    const a = clamp01((t - 1700) / 450);
+    if (a > 0) {
+      ctx.save();
+      ctx.globalAlpha = a;
+      setFont(ctx, 34, 600, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      ctx.textAlign = "center";
+      ctx.fillText("federal exemption 2026: $15M per person \u2014 the states above start at $1M", W * 0.475, H * 0.8);
+      ctx.restore();
+    }
+  }
+  if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
+}
+var TRIO = [
+  {
+    code: "SLAT",
+    name: "Spousal Lifetime Access Trust",
+    what: "One spouse gifts into an irrevocable trust; the beneficiary spouse keeps indirect access. The workhorse of married UHNW planning.",
+    prices: ["no step-up on gifted assets", "divorce or death can sever access", "mirror SLATs \u2192 Estate of Grace risk"]
+  },
+  {
+    code: "GRAT",
+    name: "Grantor Retained Annuity Trust",
+    what: "Transfer an asset, take back annuity payments; growth above the \xA77520 hurdle passes gift-tax-free. A bet on outperformance.",
+    prices: ["miss the hurdle \u2192 a zero", "death in term \u2192 snaps back into the estate", "the remainder carries no step-up"]
+  },
+  {
+    code: "DAPT",
+    name: "Domestic Asset Protection Trust",
+    what: "An irrevocable trust (AK \xB7 NV \xB7 SD \xB7 WY) where you stay a discretionary beneficiary \u2014 shielded from future creditors, proactively.",
+    prices: ["only as strong as the court that respects it", "In re Huber: Washington law voided an Alaska trust", "post-claim transfers \u2192 fraudulent conveyance"]
+  }
+];
+function trioColumnsScene(g) {
+  const { ctx, W, H, t, s } = g;
+  bg2(g, { furniture: false });
+  const col = typeof s.col === "number" ? s.col : -1;
+  const isPrice = s.price === true;
+  const isSummary = s.summary === true;
+  const chipProp = s.chip;
+  const cw = W * 0.27, gap = W * 0.025;
+  const x0 = W * 0.055;
+  const topY = H * 0.2;
+  const chh = H * 0.58;
+  TRIO.forEach((tr, i) => {
+    const x = x0 + i * (cw + gap);
+    const built = col < 0 ? isSummary || i <= 2 : i <= col;
+    if (!built) return;
+    const active = i === col || isSummary;
+    const delay = 260 + i * 260;
+    const sup = slideUp(t - delay + (col < 0 ? 600 : 0), 640, 36);
+    if (sup.a <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = sup.a;
+    ctx.translate(0, sup.dy);
+    const lift = active && !isSummary ? -14 : 0;
+    card(ctx, x, topY + lift, cw, chh, {
+      r: 24,
+      glow: active ? rgba(PALETTE.gold, 0.14) : void 0
+    });
+    ctx.fillStyle = active ? mixHex(PALETTE.goldWash, PALETTE.goldDeep, 0.24) : "rgba(46,58,84,0.5)";
+    roundRect(ctx, x, topY + lift, cw, 96, 24);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.gold, active ? 0.6 : 0.25);
+    ctx.lineWidth = 2;
+    roundRect(ctx, x, topY + lift, cw, 96, 24);
+    ctx.stroke();
+    setFont(ctx, 52, 800, FONT_DISPLAY);
+    ctx.textAlign = "center";
+    ctx.fillStyle = active ? PALETTE.goldDisplay : PALETTE.inkSoft;
+    ctx.fillText(tr.code, x + cw / 2, topY + lift + 66);
+    setFont(ctx, 26, 600, FONT_UI);
+    ctx.fillStyle = PALETTE.inkFaint;
+    const nls = wrapText(ctx, tr.name, cw - 48, 26, 600);
+    nls.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, x + cw / 2, topY + lift + 132 + li * 32));
+    const whatA = clamp01((t - delay - 300) / 420);
+    if (whatA > 0 && (active || isSummary)) {
+      ctx.save();
+      ctx.globalAlpha = whatA;
+      ctx.textAlign = "left";
+      setFont(ctx, 24, 700, FONT_UI);
+      ctx.fillStyle = PALETTE.goldInk;
+      ctx.fillText("WHAT IT DOES", x + 30, topY + lift + 208);
+      setFont(ctx, 27, 400, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      const ws = wrapText(ctx, tr.what, cw - 60, 27, 400);
+      ws.slice(0, 5).forEach((ln, li) => ctx.fillText(ln, x + 30, topY + lift + 244 + li * 36));
+      ctx.restore();
+    }
+    if (isPrice || isSummary) {
+      const prA = clamp01((t - delay - 600) / 420);
+      if (prA > 0 && active) {
+        ctx.save();
+        ctx.globalAlpha = prA;
+        ctx.textAlign = "left";
+        setFont(ctx, 24, 700, FONT_UI);
+        ctx.fillStyle = PALETTE.downVivid;
+        ctx.fillText("WHAT IT COSTS", x + 30, topY + lift + 420);
+        tr.prices.forEach((pr, pi) => {
+          const pa = clamp01((t - delay - 700 - pi * 380) / 380);
+          if (pa <= 0) return;
+          ctx.save();
+          ctx.globalAlpha = pa;
+          ctx.strokeStyle = PALETTE.down;
+          ctx.lineWidth = 3;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(x + 34, topY + lift + 462 + pi * 62 - 8);
+          ctx.lineTo(x + 46, topY + lift + 462 + pi * 62 + 4);
+          ctx.stroke();
+          setFont(ctx, 25, 500, FONT_UI);
+          ctx.fillStyle = PALETTE.inkSoft;
+          const pls = wrapText(ctx, pr, cw - 100, 25, 500);
+          pls.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, x + 62, topY + lift + 462 + pi * 62 + li * 30));
+          ctx.restore();
+        });
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+    if (active && t - delay < 700 && t - delay > 0) {
+      impactRing(ctx, x + cw / 2, topY + 48, t, delay, 150, 1, PALETTE.gold);
+    }
+  });
+  if (chipProp && col === 1) {
+    const a = clamp01((t - 900) / 420);
+    if (a > 0) {
+      ctx.save();
+      ctx.globalAlpha = a;
+      chip(ctx, `${chipProp.big} \u2014 ${chipProp.label}`, x0 + cw * 2 + gap + 10, topY - 52, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.5) });
+      ctx.restore();
+    }
+  }
+  if (isSummary) {
+    const a = clamp01((t - 700) / 450);
+    if (a > 0) {
+      ctx.save();
+      ctx.globalAlpha = a;
+      setFont(ctx, 40, 700, FONT_DISPLAY);
+      ctx.fillStyle = PALETTE.inkDeep;
+      ctx.textAlign = "center";
+      ctx.fillText("Every structure buys protection with a trade-off.", W / 2, H * 0.865);
+      ctx.restore();
+      declareOnScreenHeadline("every structure buys protection with a trade-off");
+    }
+  }
+}
+
+// src/lib/engine/scenes-text.ts
+function bg3(g) {
+  const { ctx, W, H, t, chapterTone } = g;
+  const tone = chapterTone ?? "neutral";
+  paintBg(ctx, W, H, t, tone);
+  scenePlate(ctx, W, H, tone, 0.88, null, { furniture: false });
+}
+function bigTextScene(g) {
+  const { ctx, W, H, t, s } = g;
+  bg3(g);
+  const lines = s.lines ?? [];
+  const n = lines.length;
+  const size = n >= 3 ? 84 : n === 2 ? 92 : 100;
+  const lh = size * 1.24;
+  const startY = H / 2 - (n - 1) * lh / 2 + 10;
+  lines.forEach((ln, i) => {
+    const la = clamp01((t - i * 240) / 380);
+    if (la <= 0) return;
+    const sc = 1 + (1 - easeOutBack(clamp01((t - i * 240) / 520))) * 0.05;
+    ctx.save();
+    ctx.globalAlpha = la;
+    ctx.translate(W / 2, startY + i * lh);
+    ctx.scale(sc, sc);
+    ctx.textAlign = "center";
+    setFont(ctx, size, 800, FONT_DISPLAY);
+    ctx.fillStyle = i === n - 1 && n > 1 ? PALETTE.goldDisplay : PALETTE.inkDeep;
+    ctx.fillText(ln, 0, 0);
+    registerText(`bigText:${i}`, W / 2 - 700, startY + i * lh - size, 1400, size * 1.3);
+    ctx.restore();
+  });
+  declareOnScreenHeadline(lines.join(" "));
+  const landT = (n - 1) * 240 + 160;
+  if (t > landT && t < landT + 700) {
+    impactRing(ctx, W / 2, startY + (n - 1) * lh, t, landT, 340, 1.3, PALETTE.gold);
+    microShake(t, landT);
+  }
+  const ua = clamp01((t - landT) / 500);
+  if (ua > 0) {
+    const uw = 560 * easeOutCubic(ua);
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.85);
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - uw / 2, startY + (n - 1) * lh + 64);
+    ctx.lineTo(W / 2 + uw / 2, startY + (n - 1) * lh + 64);
+    ctx.stroke();
+  }
+}
+function stampCardScene(g) {
+  const { ctx, W, H, t, s } = g;
+  bg3(g);
+  const stamp = String(s.stamp ?? "STAMPED");
+  const sub = String(s.sub ?? "");
+  const dataChip = s.dataChip;
+  const tone = s.tone ?? "gold";
+  const p = clamp01(t / 560);
+  const sc = 1.5 - 0.5 * easeOutBack(p);
+  const rot = -0.1 + hash01(3) * 0.05;
+  const main = tone === "down" ? PALETTE.down : PALETTE.gold;
+  const cx = W / 2, cy = H * 0.4;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(rot);
+  ctx.scale(sc, sc);
+  ctx.globalAlpha = clamp01(t / 240);
+  setFont(ctx, 108, 900, FONT_DISPLAY);
+  const tw = ctx.measureText(stamp).width;
+  const pw = tw + 150, ph = 190;
+  ctx.strokeStyle = rgba(main, 0.95);
+  ctx.lineWidth = 6;
+  roundRect(ctx, -pw / 2, -ph / 2, pw, ph, 18);
+  ctx.stroke();
+  ctx.lineWidth = 2.5;
+  roundRect(ctx, -pw / 2 + 16, -ph / 2 + 16, pw - 32, ph - 32, 12);
+  ctx.stroke();
+  ctx.fillStyle = main;
+  ctx.textAlign = "center";
+  ctx.fillText(stamp, 0, 38);
+  registerText("stamp", cx - pw / 2, cy - ph / 2, pw, ph);
+  ctx.restore();
+  if (t < 800) {
+    microShake(t, 340);
+    impactRing(ctx, cx, cy, t, 340, 320, 1.4, main);
+  }
+  if (sub) {
+    const sa = clamp01((t - 620) / 450);
+    if (sa > 0) {
+      ctx.save();
+      ctx.globalAlpha = sa;
+      setFont(ctx, 44, 500, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      ctx.textAlign = "center";
+      ctx.fillText(sub, W / 2, H * 0.585);
+      ctx.restore();
+    }
+  }
+  if (dataChip) {
+    const a = clamp01((t - 900) / 420);
+    if (a > 0) {
+      ctx.save();
+      ctx.globalAlpha = a;
+      const label = `${dataChip.big} \u2014 ${dataChip.label}`;
+      chip(ctx, label, W / 2 - 380, H * 0.66, { size: 32, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.5) });
+      ctx.restore();
+    }
+  }
+  declareOnScreenHeadline(stamp);
+}
+function quoteCardScene(g) {
+  const { ctx, W, H, t, s } = g;
+  bg3(g);
+  const lines = s.lines ?? [];
+  const kicker2 = String(s.kicker ?? "");
+  const icon = String(s.icon ?? "quote");
+  const by = H * 0.235, bh = H * 0.52;
+  const sup = slideUp(t, 640, 40);
+  ctx.save();
+  ctx.globalAlpha = sup.a;
+  ctx.translate(0, sup.dy);
+  ctx.fillStyle = "rgba(26,35,52,0.92)";
+  roundRect(ctx, W * 0.065, by, W * 0.87, bh, 24);
+  ctx.fill();
+  ctx.strokeStyle = rgba(PALETTE.gold, 0.42);
+  ctx.lineWidth = 2;
+  roundRect(ctx, W * 0.065, by, W * 0.87, bh, 24);
+  ctx.stroke();
+  const lit = ctx.createLinearGradient(0, by, 0, by + 70);
+  lit.addColorStop(0, rgba("#FFFFFF", 0.06));
+  lit.addColorStop(1, rgba("#FFFFFF", 0));
+  ctx.fillStyle = lit;
+  roundRect(ctx, W * 0.065, by, W * 0.87, 70, 24);
+  ctx.fill();
+  ctx.restore();
+  const qa = clamp01(t / 700) * 0.16;
+  ctx.save();
+  ctx.globalAlpha = qa * (0.9 + Math.sin(t / 3400) * 0.1);
+  setFont(ctx, 340, 900, FONT_DISPLAY);
+  ctx.fillStyle = PALETTE.goldDisplay;
+  ctx.fillText("\u201C", W * 0.085, by + 300);
+  ctx.restore();
+  if (kicker2) {
+    const ka = clamp01((t - 200) / 380);
+    ctx.save();
+    ctx.globalAlpha = ka;
+    setFont(ctx, LABEL_FLOOR, 700, FONT_UI);
+    ctx.fillStyle = PALETTE.goldInk;
+    ctx.textAlign = "left";
+    ctx.fillText(kicker2.toUpperCase(), W * 0.13, by + 96);
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.13 - 26, by + 86);
+    ctx.lineTo(W * 0.13 - 8, by + 86);
+    ctx.stroke();
+    ctx.restore();
+  }
+  lines.forEach((ln, i) => {
+    const la = clamp01((t - 380 - i * 260) / 380);
+    if (la <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = la;
+    setFont(ctx, 56, 700, FONT_DISPLAY);
+    ctx.fillStyle = i === lines.length - 1 ? PALETTE.goldDisplay : PALETTE.inkDeep;
+    ctx.textAlign = "left";
+    ctx.fillText(ln, W * 0.135, by + 200 + i * 76);
+    registerText(`quote:${i}`, W * 0.13, by + 160 + i * 76, W * 0.74, 64);
+    ctx.restore();
+  });
+  declareOnScreenHeadline(lines.join(" "));
+  const barH = (lines.length * 76 + 40) * clamp01((t - 300) / 700);
+  ctx.strokeStyle = PALETTE.gold;
+  ctx.lineWidth = 5;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(W * 0.115, by + 150);
+  ctx.lineTo(W * 0.115, by + 150 + barH);
+  ctx.stroke();
+  const ia = clamp01((t - 900) / 400);
+  if (ia > 0) {
+    ctx.save();
+    ctx.globalAlpha = ia;
+    const ix = W * 0.115 + 8, iy = by + bh - 74;
+    ctx.beginPath();
+    ctx.arc(ix, iy, 30, 0, Math.PI * 2);
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.goldInk;
+    ctx.textAlign = "center";
+    if (icon === "shield") {
+      ctx.beginPath();
+      ctx.moveTo(ix - 11, iy - 10);
+      ctx.lineTo(ix + 11, iy - 10);
+      ctx.lineTo(ix + 11, iy + 2);
+      ctx.quadraticCurveTo(ix, iy + 14, ix - 11, iy + 2);
+      ctx.closePath();
+      ctx.fill();
+    } else if (icon === "asterisk") {
+      ctx.strokeStyle = PALETTE.goldInk;
+      ctx.lineWidth = 4;
+      for (const a of [0, Math.PI / 3, 2 * Math.PI / 3]) {
+        ctx.beginPath();
+        ctx.moveTo(ix - Math.cos(a) * 11, iy - Math.sin(a) * 11);
+        ctx.lineTo(ix + Math.cos(a) * 11, iy + Math.sin(a) * 11);
+        ctx.stroke();
+      }
+    } else {
+      setFont(ctx, 44, 900, FONT_DISPLAY);
+      ctx.fillText("\u201D", ix, iy + 14);
+    }
+    ctx.restore();
+  }
+  if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
+}
+var LAYERS = [
+  { n: 1, name: "Documents", desc: "will, POAs, directives, the right trusts \u2014 current, signed, and FUNDED" },
+  { n: 2, name: "People", desc: "staged exposure to real decisions before the transfer \u2014 an apprenticeship" },
+  { n: 3, name: "Governance", desc: "who decides what after you\u2019re gone \u2014 and a dispute path that isn\u2019t \u201Clitigate\u201D" },
+  { n: 4, name: "Tax architecture", desc: "every structure priced: basis vs inclusion, your state\u2019s regime, flexibility provisions" },
+  { n: 5, name: "Rhythm", desc: "a review in the last 12 months \u2014 and the next one already on the calendar" }
+];
+function scorecardScene(g) {
+  const { ctx, W, H, t, s } = g;
+  bg3(g);
+  const focus = typeof s.focus === "number" ? s.focus : -1;
+  ctx.save();
+  ctx.globalAlpha = clamp01(t / 360);
+  setFont(ctx, LABEL_FLOOR, 700, FONT_UI);
+  ctx.fillStyle = PALETTE.goldInk;
+  ctx.textAlign = "left";
+  ctx.fillText("THE FIVE-LAYER TEST", W * 0.085, H * 0.135);
+  if (focus >= 0) {
+    chip(ctx, "SCREENSHOT THIS", W * 0.7, H * 0.112, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.55) });
+  }
+  ctx.restore();
+  const rowH = focus >= 0 ? 112 : 100;
+  const topY = H * 0.165;
+  const lw = W * 0.83;
+  const lx = W * 0.085;
+  LAYERS.forEach((layer, i) => {
+    const ra = clamp01((t - 200 - i * 200) / 380);
+    if (ra <= 0) return;
+    const y = topY + i * (rowH + 12);
+    const active = i === focus;
+    const passed = focus < 0 ? false : i <= focus;
+    const sup = slideUp(t - 200 - i * 200, 520, 28);
+    ctx.save();
+    ctx.globalAlpha = ra * sup.a;
+    ctx.translate(0, sup.dy);
+    ctx.fillStyle = active ? mixHex(PALETTE.goldWash, PALETTE.goldDeep, 0.26) : passed ? "rgba(38,50,74,0.85)" : "rgba(30,40,60,0.72)";
+    roundRect(ctx, lx, y, lw, rowH, 14);
+    ctx.fill();
+    ctx.strokeStyle = active ? rgba(PALETTE.goldDisplay, 0.85) : passed ? rgba(PALETTE.gold, 0.4) : rgba(PALETTE.cardBorder, 0.7);
+    ctx.lineWidth = active ? 3 : 1.6;
+    roundRect(ctx, lx, y, lw, rowH, 14);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(lx + 64, y + rowH / 2, active ? 42 : 34, 0, Math.PI * 2);
+    ctx.fillStyle = active ? rgba(PALETTE.gold, 0.22) : rgba(PALETTE.gold, 0.1);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.gold, active ? 0.9 : 0.4);
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    setFont(ctx, active ? 44 : 36, 800, FONT_DISPLAY);
+    ctx.fillStyle = active ? PALETTE.goldDisplay : PALETTE.inkSoft;
+    ctx.textAlign = "center";
+    ctx.fillText(String(layer.n), lx + 64, y + rowH / 2 + (active ? 15 : 12));
+    setFont(ctx, active ? 44 : 38, 700, FONT_DISPLAY);
+    ctx.fillStyle = active ? PALETTE.inkDeep : PALETTE.ink;
+    ctx.textAlign = "left";
+    ctx.fillText(layer.name, lx + 130, y + (active ? 52 : 56));
+    registerText(`layer:${i}`, lx, y, lw, rowH);
+    setFont(ctx, 28, 400, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    const ds = wrapText(ctx, layer.desc, lw - 420, 28, 400);
+    ds.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, lx + 130, y + (active ? 90 : 88) + li * 34));
+    if (passed) {
+      ctx.save();
+      ctx.globalAlpha = clamp01((t - 200 - i * 200 - 400) / 380);
+      ctx.strokeStyle = PALETTE.upVivid;
+      ctx.lineWidth = 5;
+      ctx.lineCap = "round";
+      const chkX = lx + lw - 74;
+      ctx.beginPath();
+      ctx.moveTo(chkX - 16, y + rowH / 2);
+      ctx.lineTo(chkX - 4, y + rowH / 2 + 12);
+      ctx.lineTo(chkX + 18, y + rowH / 2 - 14);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  });
+  if (focus === 4) {
+    const fa = clamp01((t - 1600) / 500);
+    if (fa > 0) {
+      ctx.save();
+      ctx.globalAlpha = fa;
+      setFont(ctx, 42, 700, FONT_DISPLAY);
+      ctx.fillStyle = PALETTE.goldDisplay;
+      ctx.textAlign = "center";
+      ctx.fillText("A plan is finished when all five are true.", W / 2, Math.min(topY + 5 * (rowH + 12) + 76, CAPTION_GUARD));
+      ctx.restore();
+      declareOnScreenHeadline("a plan is finished when all five are true");
+    }
+  } else if (focus < 0) {
+    const fa = clamp01((t - 1300) / 500);
+    if (fa > 0) {
+      ctx.save();
+      ctx.globalAlpha = fa;
+      setFont(ctx, 38, 500, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      ctx.textAlign = "center";
+      ctx.fillText("run your own plan against it \u2014 or better, run it with your attorney", W / 2, topY + 5 * (rowH + 12) + 60);
+      ctx.restore();
+    }
+  }
+}
+var CAPTION_GUARD = 980;
+
+// src/lib/engine/director.ts
+var SCENES = {
+  host: hostScene,
+  twinNumbers: twinNumbersScene,
+  endScreen: endScreenScene,
+  commentPrompt: commentPromptScene,
+  takeaways: takeawaysScene,
+  statCards: statCardsScene,
+  barsCompare: barsCompareScene,
+  splitNumbers: splitNumbersScene,
+  pieChart: pieChartScene,
+  dotGrid: dotGridScene,
+  stackDiagram: stackDiagramScene,
+  balanceScale: balanceScaleScene,
+  stateMap: stateMapScene,
+  trioColumns: trioColumnsScene,
+  bigText: bigTextScene,
+  stampCard: stampCardScene,
+  quoteCard: quoteCardScene,
+  scorecard: scorecardScene
+};
+var CHAPTER_TONES = [
+  "neutral",
+  // c0 — the cold open: steel composure
+  "up",
+  // c1 — the evidence (emerald)
+  "gold",
+  // c2 — the people problem (the human chapter)
+  "up",
+  // c3 — governance (structure)
+  "down",
+  // c4 — the technical architecture and its prices (risk)
+  "neutral",
+  // c5 — the review rhythm (maintenance)
+  "gold",
+  // c6 — the scorecard (the save moment)
+  "gold"
+  // c7 — the close
+];
+function computeGroups(tl) {
+  const groups = [];
+  const SCENE_CAP_MS = 12e3;
+  let i = 0;
+  while (i < tl.beats.length) {
+    const key = tl.beats[i].beat.scene.sceneKey;
+    let end = i;
+    while (end + 1 < tl.beats.length && tl.beats[end + 1].beat.scene.sceneKey === key) end++;
+    const noCap = tl.beats.slice(i, end + 1).some((b) => b.beat.scene.opening === true);
+    const seams = [];
+    for (let b = i; b <= end; b++) {
+      const beat = tl.beats[b];
+      seams.push(beat.startMs);
+      if (beat.endMs - beat.startMs > SCENE_CAP_MS) {
+        for (const s of beat.sentences.slice(1)) {
+          seams.push(s.startMs);
+        }
+      }
+    }
+    const runStart = seams[0];
+    const runEnd = tl.beats[end].endMs;
+    if (noCap) {
+      groups.push({ startMs: runStart, endMs: runEnd, beatIdx: i });
+      i = end + 1;
+      continue;
+    }
+    let gFrom = runStart;
+    while (gFrom < runEnd) {
+      let gTo = gFrom;
+      for (let si = 0; si < seams.length; si++) {
+        const cand = seams[si];
+        if (cand > gFrom && cand - gFrom <= SCENE_CAP_MS) {
+          gTo = cand;
+        }
+      }
+      if (runEnd - gFrom <= SCENE_CAP_MS) {
+        gTo = runEnd;
+      }
+      if (gTo <= gFrom) {
+        gTo = runEnd;
+      }
+      groups.push({ startMs: gFrom, endMs: gTo, beatIdx: i });
+      gFrom = gTo;
+    }
+    i = end + 1;
+  }
+  return groups;
+}
+var cachedTimeline = null;
+var cachedGroups = [];
+var cachedSentTl = null;
+var cachedSentences = [];
+function sentencesFor(tl) {
+  if (cachedSentTl !== tl) {
+    cachedSentences = [];
+    for (const b of tl.beats) {
+      for (const s of b.sentences) {
+        cachedSentences.push({ lineId: s.lineId, startMs: s.startMs, endMs: s.startMs + s.audioDurMs });
+      }
+    }
+    cachedSentTl = tl;
+  }
+  return cachedSentences;
+}
+var sceneRenderErrors = [];
+function groupsFor(tl) {
+  if (cachedTimeline !== tl) {
+    cachedGroups = computeGroups(tl);
+    cachedTimeline = tl;
+  }
+  return cachedGroups;
+}
+function groupAt(tl, tMs) {
+  const gs = groupsFor(tl);
+  let lo = 0;
+  let hi = gs.length - 1;
+  while (lo <= hi) {
+    const mid = lo + hi >> 1;
+    const g = gs[mid];
+    if (tMs < g.startMs) hi = mid - 1;
+    else if (tMs >= g.endMs) lo = mid + 1;
+    else return g;
+  }
+  return gs.length ? gs[Math.min(gs.length - 1, Math.max(0, lo))] : null;
+}
+var HERO_MOVES = {
+  0: { scene: "twinNumbers", move: "pullback", amt: 0.14 },
+  // c0 — the two numbers part as the camera retreats
+  1: { scene: "barsCompare", move: "truck", amt: 150 },
+  // c1 — travel down the completion curve
+  2: { scene: "pieChart", move: "push", amt: 0.1 },
+  // c2 — into the 60% human failure
+  3: { scene: "stackDiagram", move: "pullback", amt: 0.13 },
+  // c3 — the architecture breathes out
+  4: { scene: "trioColumns", move: "truck", amt: -160 },
+  // c4 — pan across the three structures
+  5: { scene: "barsCompare", move: "push", amt: 0.09 },
+  // c5 — into the review rhythm
+  6: { scene: "scorecard", move: "push", amt: 0.08 },
+  // c6 — lean into the scorecard
+  7: { scene: "endScreen", move: "pullback", amt: 0.16 }
+  // c7 — the wide farewell
+};
+function cameraV2(ctx, gt, groupDur, sceneType, chapterIdx, groupIdx, sceneKey, isFinalGroup = false) {
+  const p = clamp01(gt / Math.max(1, groupDur));
+  const isComparison = sceneType === "splitNumbers" || sceneType === "barsCompare" || sceneType === "trioColumns" || sceneType === "balanceScale" || sceneType === "stateMap";
+  const isStat = sceneType === "statCards" || sceneType === "pieChart" || sceneType === "dotGrid" || sceneType === "stackDiagram";
+  const isStatement = sceneType === "bigText" || sceneType === "stampCard" || sceneType === "scorecard";
+  const isJourney = sceneType === "chartJourney" || sceneType === "chartTwin";
+  let camScale;
+  if (isStat) {
+    const pushT = easeInOutSine(clamp01((gt - 1600) / Math.max(1, groupDur - 1600)));
+    camScale = 1 + 0.06 * pushT;
+  } else if (isStatement) {
+    const rel = easeInOutSine(clamp01((gt - 500) / Math.max(1, groupDur - 500)));
+    camScale = 0.94 + (AMP.bigTextDolly + 0.04) * rel;
+  } else {
+    const target = sceneType === "bigText" ? AMP.bigTextDolly : isComparison ? -0.036 : AMP.scenePush;
+    const zBase = sceneType === "bigText" ? 0.9 : isComparison ? 1 : 0.93;
+    camScale = zBase + target * easeInOutSine(p);
+  }
+  if (sceneType === "bigText" && gt > 500 && gt < 1200) {
+    camScale *= 1 - AMP.anticipation * Math.sin((gt - 500) / 700 * Math.PI);
+  }
+  const driftK = isStat ? 0.32 : isStatement ? 0.14 : 1;
+  let camX = Math.sin(gt / 6100) * 52 * driftK;
+  let camY = Math.cos(gt / 7600) * 30 * driftK;
+  if (gt < 300) {
+    const dir = groupIdx % 2 === 0 ? 1 : -1;
+    const whip = 1 - easeOutCubic(clamp01(gt / 300));
+    camX += dir * AMP.whipPx * whip;
+    camY += 4 * whip;
+  }
+  const _ = chapterIdx;
+  if (sceneType === "chartTwin") {
+    const drawP = clamp01(gt / 2600);
+    camX += (0.5 - easeOutCubic(drawP)) * 32;
+  }
+  const hero = HERO_MOVES[chapterIdx];
+  let roll = 0;
+  if (hero && hero.scene === sceneType) {
+    const e = easeInOutSine(p);
+    if (hero.move === "pullback") camScale -= hero.amt * e;
+    else if (hero.move === "push") camScale += hero.amt * e;
+    else if (hero.move === "truck") {
+      camX += hero.amt * (e - 0.5);
+      roll = 0.2 * (Math.PI / 180) * Math.sin(Math.PI * e);
+    } else if (hero.move === "rise") camY -= hero.amt * e;
+  }
+  if (groupDur >= 12e3 && reactionAt(sceneKey, gt, groupDur) === 0) {
+    const reP = clamp01((gt - groupDur * 0.5) / 2400);
+    if (reP > 0) {
+      const dir = groupIdx % 2 === 0 ? 1 : -1;
+      const e = easeOutCubic(reP);
+      camX += dir * 18 * e;
+      camScale *= 1 + 8e-3 * e;
+    }
+  }
+  if ((sceneType === "quoteCard" || sceneType === "takeaways") && reactionAt(sceneKey, gt, groupDur) === 0) {
+    camScale += 0.035 * easeInOutSine(clamp01(gt / Math.max(6e3, groupDur * 0.8)));
+  }
+  const rP = reactionAt(sceneKey, gt, groupDur);
+  const prX = camX, prY = camY, prS = camScale;
+  if (rP > 0) {
+    const spec = REACTIONS[sceneKey];
+    const rs = 1 + spec.amp * rP;
+    camX = camX * rs + (960 - spec.px) * (rs - 1);
+    camY = camY * rs + (540 - spec.py) * (rs - 1);
+    camScale *= rs;
+  }
+  let charExit = 0;
+  if (groupDur > 1400 && !isFinalGroup) {
+    const exitP = clamp01((gt - (groupDur - 420)) / 420);
+    const exitStyle = (groupIdx % 4 + 4) % 4;
+    if (exitP > 0) {
+      const e = Math.pow(exitP, 1.5);
+      if (exitStyle === 0) {
+        if (sceneType === "host") {
+          camX -= 26 * easeInQuad(exitP);
+          camScale *= 1 - 0.012 * exitP;
+        } else {
+          camY -= 34 * e;
+          camScale *= 1 - 0.015 * e;
+        }
+      } else if (exitStyle === 1) {
+        camX -= 26 * easeInQuad(exitP);
+        camScale *= 1 - 0.012 * exitP;
+      }
+      if (exitStyle === 3) {
+        charExit = e;
+        camX -= 26 * easeInQuad(exitP);
+        camScale *= 1 - 0.012 * exitP;
+      }
+    }
+  }
+  camState.exitCharP = charExit;
+  if (camScale > 1.12) camScale = 1.12;
+  if (groupDur > 1400) {
+    const exitP0 = clamp01((gt - (groupDur - 420)) / 420);
+    if (exitP0 > 0 && camScale > 1.06) {
+      camScale = 1.06 + (camScale - 1.06) * (1 - exitP0);
+    }
+  }
+  camState.dx = camX * camScale;
+  camState.dy = camY * camScale;
+  camState.scale = camScale;
+  guardCamState.dx = rP > 0 ? prX : camX;
+  guardCamState.dy = rP > 0 ? prY : camY;
+  guardCamState.scale = rP > 0 ? prS : camScale;
+  ctx.translate(960 + camX, 540 + camY);
+  ctx.scale(camScale, camScale);
+  ctx.translate(-960, -540);
+  if (roll !== 0) {
+    ctx.translate(960, 540);
+    ctx.rotate(roll);
+    ctx.translate(-960, -540);
+  }
+}
+function chapterEntry(ctx, W, H, gt, chapterIdx) {
+  const DUR = 520;
+  if (gt < 0 || gt > DUR) return;
+  const p = clamp01(gt / DUR);
+  const fade = 1 - p;
+  const style = chapterIdx % 4;
+  ctx.save();
+  if (style === 0) {
+    ctx.globalAlpha = 0.34 * fade;
+    ctx.fillStyle = "#0E1420";
+    ctx.fillRect(0, 0, W, H);
+  } else if (style === 1) {
+    const k = 0.12 + 0.95 * easeOutCubic(p);
+    const g = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.78);
+    g.addColorStop(0, "rgba(255,255,255,0)");
+    g.addColorStop(Math.min(0.98, k), "rgba(255,255,255,0)");
+    g.addColorStop(1, `rgba(255,252,244,${0.5 * fade})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  } else if (style === 2) {
+    const x = easeOutCubic(p) * W;
+    ctx.globalAlpha = 0.42 * fade + 0.12;
+    ctx.fillStyle = "#0E1420";
+    ctx.fillRect(x, 0, W - x, H);
+  } else {
+    kWipe(ctx, W, H, gt * 1.6, DUR * 1.6);
+    ctx.globalAlpha = 0.18 * fade;
+    ctx.fillStyle = "#0E1420";
+    ctx.fillRect(0, 0, W, H);
+  }
+  ctx.restore();
+}
+function drawFrame(ctx, tl, tMs, opts) {
+  const W = ctx.canvas.width;
+  const H = ctx.canvas.height;
+  const t = clamp01(tMs / Math.max(1, tl.durationMs)) * tl.durationMs;
+  ctx.save();
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = PALETTE.bgTop;
+  ctx.fillRect(0, 0, W, H);
+  if (collisionGuard.enabled) resetGuard(`t=${Math.round(t)}ms`);
+  resetFigureRegistry();
+  resetOccupancy();
+  resetPropLedger();
+  resetPropDraws();
+  resetHeadlineDedup();
+  const beat = beatAt(tl, t);
+  const group = groupAt(tl, t);
+  if (!beat || !group) {
+    ctx.restore();
+    paintBg(ctx, W, H, t);
+    return;
+  }
+  const gt = t - group.startMs;
+  const groupDur = Math.max(1, group.endMs - group.startMs);
+  const bt = t - beat.startMs;
+  const beatDur = Math.max(1, beat.endMs - beat.startMs);
+  {
+    const sceneType = beat.beat.scene.type;
+    setFrameContext({
+      W,
+      H,
+      sceneKey: beat.beat.scene.sceneKey ?? sceneType,
+      sceneType,
+      family: familyOf(sceneType),
+      t
+    });
+  }
+  const chapterTone = CHAPTER_TONES[Math.min(beat.chapter, CHAPTER_TONES.length - 1)];
+  setWashChapter(beat.chapter);
+  const wordTimes = [];
+  const wordTexts = [];
+  let speaking = false;
+  for (const s of beat.sentences) {
+    const sLocal = s.startMs - beat.startMs;
+    if (bt >= sLocal - 60 && bt <= sLocal + s.audioDurMs + 200) speaking = true;
+    for (const w of s.words) {
+      const wt = sLocal + w.t;
+      if (wt >= bt - 2e3 && wt <= bt + 400) {
+        wordTimes.push(wt);
+        wordTexts.push(w.w);
+      }
+      if (wt > bt + 400) break;
+    }
+  }
+  const flat = sentencesFor(tl);
+  let sIdx = -1;
+  for (let i = 0; i < flat.length; i++) {
+    if (flat[i].startMs <= t) sIdx = i;
+    else break;
+  }
+  const activeSent = sIdx >= 0 ? flat[sIdx] : null;
+  const prevSent = sIdx >= 1 ? flat[sIdx - 1] : null;
+  const beatToGroup = beat.startMs - group.startMs;
+  const gWordTimes = wordTimes.map((wt) => wt + beatToGroup);
+  const groupFirstBeat = tl.beats[group.beatIdx];
+  const sceneProps = groupFirstBeat && groupFirstBeat !== beat ? { ...groupFirstBeat.beat.scene, ...beat.beat.scene } : beat.beat.scene;
+  const g = {
+    ctx,
+    W,
+    H,
+    beatT: bt,
+    // B18 (Visual Quality Audit — ENTRANCES STILL ON-SCREEN AT MID-SCENE):
+    // the scene clock IS the beat clock now. The old g.t (= sceneT) reset
+    // at every 12s-cap re-split (traced: 5738 -> 14 mid-beat), so every
+    // entrance keyed on it RE-RAN mid-scene — the pie legend ghosted at
+    // 55% of its beat, the +44% bar a stub at 55%, pills re-landing over
+    // chart titles. beatT (t - beat.startMs) runs the whole scene run
+    // continuously (traced 238 -> 13738 without a reset): entrances fire
+    // ONCE, loops never snap. sceneT stays for the few callers that
+    // genuinely want the re-split-local clock.
+    t: bt,
+    sceneT: bt + (beat.startMs - tl.beats[group.beatIdx].startMs),
+    d: groupDur,
+    p: clamp01(gt / groupDur),
+    beatP: clamp01(bt / beatDur),
+    s: sceneProps,
+    beat: beat.beat,
+    speaking,
+    wordTimes,
+    wordTexts,
+    gWordTimes,
+    sentenceId: activeSent?.lineId,
+    prevSentenceId: prevSent?.lineId,
+    sentenceT: activeSent !== null ? t - activeSent.startMs : void 0,
+    sentenceDurMs: activeSent ? activeSent.endMs - activeSent.startMs : void 0,
+    channelName: opts.channelName,
+    nextVideoTitle: opts.nextVideoTitle,
+    // 100-JUDGE PANEL / Phase 4 item 4.3: the beat's chapter index — the
+    // value-plane rotation's key (theme.valuePlaneFor(g.chapterIdx)).
+    chapterIdx: beat.chapter
+  };
+  const sx = W / 1920;
+  const sy = H / 1080;
+  ctx.save();
+  ctx.scale(sx, sy);
+  const allGroups = groupsFor(tl);
+  const groupIdx = allGroups.indexOf(group);
+  cameraV2(
+    ctx,
+    gt,
+    groupDur,
+    beat.beat.scene.type,
+    beat.chapter,
+    groupIdx,
+    beat.beat.scene.sceneKey,
+    groupIdx === allGroups.length - 1
+  );
+  const punchAmp = beat.beat.scene.type === "bigText" || beat.beat.scene.type === "stampCard" ? HERO.punch : AMP.cutPunch;
+  const punch = scalePunch(gt, 200, punchAmp);
+  if (punch !== 1) {
+    ctx.translate(960, 540);
+    ctx.scale(punch, punch);
+    ctx.translate(-960, -540);
+  }
+  const drawer = SCENES[beat.beat.scene.type] ?? hostScene;
+  const slamGhost = (beat.beat.scene.type === "bigText" || beat.beat.scene.type === "stampCard") && gt < 66 ? Math.sin(gt / 66 * Math.PI) : 0;
+  if (slamGhost > 0.02) {
+    const gEnabled = collisionGuard.enabled;
+    collisionGuard.enabled = false;
+    ctx.save();
+    ctx.globalAlpha = 0.45 * slamGhost;
+    const gx = (groupIdx % 2 === 0 ? 1 : -1) * 10 * slamGhost;
+    ctx.translate(gx, 0);
+    try {
+      g.chapterTone = chapterTone;
+      drawer(g);
+    } catch {
+    }
+    ctx.restore();
+    collisionGuard.enabled = gEnabled;
+  }
+  setRoomFamily(null);
+  setRoomLook("studio");
+  try {
+    g.chapterTone = chapterTone;
+    drawer(g);
+  } catch (err) {
+    const sceneId = `ch${beat.chapter + 1}\xB7${beat.beat.scene.type}@${(t / 1e3).toFixed(1)}s`;
+    if (!sceneRenderErrors.some((e) => e.scene === sceneId)) {
+      const msg = err instanceof Error ? err.message : String(err);
+      sceneRenderErrors.push({ scene: sceneId, message: msg });
+      console.warn(`[director] scene render error (${sceneId}):`, msg);
+    }
+    paintBg(ctx, 1920, 1080, gt, chapterTone);
+  }
+  {
+    const kind = emitterKindFor(beat.beat.scene.type);
+    if (kind !== "none") {
+      drawParticles(ctx, 1920, 1080, t, kind, beat.chapter * 13 + 7);
+    }
+  }
+  {
+    const firstBeatOfChapter = tl.beats.find((b) => b.chapter === beat.chapter);
+    if (firstBeatOfChapter && beat.beatIndex === firstBeatOfChapter.beatIndex) {
+      chapterAccent(ctx, 1920, 1080, t, chapterTone);
+    }
+  }
+  ctx.restore();
+  const chromeA = registeredAreaFraction(1920, 1080) < 0.18 ? 0.5 : 1;
+  {
+    const rf = getRoomFamily();
+    if (rf) {
+      ctx.save();
+      if (chromeA < 1) ctx.globalAlpha = chromeA;
+      drawRoomRail(ctx, 1920, 1080, rf, opts.channelName);
+      drawChapterRoom(ctx, 1920, 1080, rf);
+      ctx.restore();
+    }
+  }
+  let reactionNow = 0;
+  {
+    const rP = reactionAt(beat.beat.scene.sceneKey, gt, groupDur);
+    if (rP > 0.04) {
+      const spec = REACTIONS[beat.beat.scene.sceneKey];
+      const sc = camState.scale;
+      const camXs = camState.dx / sc;
+      const camYs = camState.dy / sc;
+      const px = spec?.px ?? 960;
+      const py = (spec?.py ?? 540) - 140;
+      const cx = sx * (960 + camXs + sc * (px - 960));
+      const cy = sy * (540 + camYs + sc * (py - 540));
+      const k = sc * sx;
+      dofPass(ctx, W, H, rP * 0.8, { x: cx, y: cy, r: 420 * (W / 1920) * k });
+      const veil2 = ctx.createRadialGradient(cx, cy, 340 * (W / 1920) * k, cx, cy, 1250 * (W / 1920) * k);
+      veil2.addColorStop(0, "rgba(255,255,255,0)");
+      veil2.addColorStop(1, rgba("#F2E9D4", 0.16 * rP));
+      ctx.fillStyle = veil2;
+      ctx.fillRect(0, 0, W, H);
+    }
+    reactionNow = rP;
+  }
+  {
+    const groups = groupsFor(tl);
+    const gIdx = groups.indexOf(group);
+    const isChapterBoundary = gIdx === groups.length - 1 || groups[gIdx + 1]?.beatIdx !== void 0 ? (() => {
+      const nextG = groups[gIdx + 1];
+      const nextBeat = tl.beats[nextG?.beatIdx ?? 0];
+      return nextBeat ? nextBeat.chapter !== beat.chapter : true;
+    })() : true;
+    const exitStyle = (gIdx % 3 + 3) % 3;
+    let white = 0;
+    if (groupDur > 1400) {
+      const exitP = clamp01((gt - (groupDur - 420)) / 420);
+      const reactive = reactionNow > 0.04;
+      const veilCap = familyOf(beat.beat.scene.type) === "data" ? 0.22 : 0.5;
+      const cap = reactive ? 0 : isChapterBoundary ? exitStyle === 0 ? veilCap : 0.22 : exitStyle === 2 ? 0.22 : 0;
+      white = Math.max(white, cap * Math.pow(exitP, 1.6));
+      if (exitStyle === 2 && exitP > 0 && !reactive) {
+        kWipe(ctx, W, H, exitP * 420 * 1.6, 672);
+      }
+    }
+    const enterP = clamp01(gt / 140);
+    white = Math.max(white, 0.1 * (1 - enterP));
+    if (white > 4e-3) {
+      ctx.save();
+      ctx.globalAlpha = white;
+      ctx.fillStyle = "#0E1420";
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+  }
+  {
+    const firstBeatOfChapter = tl.beats.find((b) => b.chapter === beat.chapter);
+    if (firstBeatOfChapter && group.beatIdx === tl.beats.indexOf(firstBeatOfChapter)) {
+      chapterEntry(ctx, W, H, gt, beat.chapter);
+    }
+  }
+  if (collisionGuard.enabled) setGuardCamera(guardCamState.dx, guardCamState.dy, guardCamState.scale);
+  for (const cc of tl.chapterCards) {
+    if (t >= cc.startMs && t < cc.endMs) {
+      setGuardOverlay(true);
+      const cct = t - cc.startMs;
+      const overall = clamp01(t / tl.durationMs);
+      kWipe(ctx, W, H, cct);
+      drawChapterCard(ctx, W, H, cct, cc.endMs - cc.startMs, cc.index + 1, cc.title, overall, tl.chapters.length, CHAPTER_TONES[Math.min(cc.chapter, CHAPTER_TONES.length - 1)]);
+    }
+  }
+  const chIdx = tl.chapters.findIndex((c) => t >= c.startMs && t < c.endMs);
+  if (chIdx >= 0) {
+    const chT = t - tl.chapters[chIdx].startMs;
+    const inCard = tl.chapterCards.some((c) => t >= c.startMs && t < c.endMs);
+    if (!inCard && chT < 5e3 && chIdx > 0) {
+      if (chromeA < 1) {
+        ctx.save();
+        ctx.globalAlpha = chromeA;
+        drawChapterLabel(ctx, W, tl.chapters[chIdx].title, chT);
+        ctx.restore();
+      } else {
+        drawChapterLabel(ctx, W, tl.chapters[chIdx].title, chT);
+      }
+    }
+  }
+  const isHostScene = beat.beat.scene.type === "host";
+  const isOneRowScene = isHostScene || beat.beat.scene.type === "splitNumbers" || beat.beat.scene.type === "endScreen";
+  drawCaptions(ctx, W, H, t, tl.captionLines, {
+    mode: opts.captions,
+    maxRows: isOneRowScene ? 1 : 2,
+    maxWords: isOneRowScene ? 6 : 8,
+    // PHASE-0 (§7-D2): the 16:9 path opts into the caption-vs-headline
+    // dedup — while a scene's serif headline is on screen, the karaoke
+    // pill stands down for windows that repeat its words.
+    dedup: true
+  });
+  if (opts.watermark) {
+    if (chromeA < 1) {
+      ctx.save();
+      ctx.globalAlpha = chromeA;
+      drawWatermark(ctx, W, opts.channelName);
+      ctx.restore();
+    } else {
+      drawWatermark(ctx, W, opts.channelName);
+    }
+  }
+  if (opts.progressBar) {
+    const fracs = tl.chapters.slice(1).map((c) => c.startMs / tl.durationMs);
+    if (chromeA < 1) {
+      ctx.save();
+      ctx.globalAlpha = chromeA;
+      drawProgressBar(ctx, W, H, t / tl.durationMs, fracs);
+      ctx.restore();
+    } else {
+      drawProgressBar(ctx, W, H, t / tl.durationMs, fracs);
+    }
+  }
+  if (collisionGuard.enabled) collectViolations();
+  {
+    const sceneType = beat.beat.scene.type;
+    const grainAlpha = [
+      "host",
+      "twinNumbers",
+      "takeaways",
+      "endScreen",
+      "commentPrompt",
+      "stampCard",
+      "quoteCard"
+    ].includes(sceneType) ? 0.14 : sceneType === "bigText" || sceneType === "scorecard" ? 0.1 : 0.16;
+    drawGrain(ctx, W, H, grainAlpha, t);
+  }
+  lightVignette(ctx, W, H, [0, 1, 4, 5, 6, 7].includes(beat.chapter) ? 0.16 : 0.22);
+  const fadeIn = 1 - clamp01(t / 320);
+  const fadeOut = clamp01((t - (tl.durationMs - 1100)) / 1100);
+  const veil = Math.max(fadeIn, fadeOut);
+  if (veil > 1e-3) {
+    ctx.fillStyle = rgba("#0E1420", veil);
+    ctx.fillRect(0, 0, W, H);
+    if (fadeIn > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = fadeIn * 0.92;
+      drawK3D(ctx, W / 2, H / 2 - 30, 150, 1, 0, false);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+function drawIdleFrame(ctx, tMs, channelName) {
+  const W = ctx.canvas.width;
+  const H = ctx.canvas.height;
+  const sx = W / 1920;
+  const sy = H / 1080;
+  camState.dx = 0;
+  camState.dy = 0;
+  camState.scale = 1;
+  ctx.save();
+  ctx.scale(sx, sy);
+  paintBg(ctx, 1920, 1080, tMs);
+  bokehField(ctx, 1920, 1080, tMs, { intensity: 1, seed: 5, gold: 0.55 });
+  ctx.restore();
+  ctx.save();
+  ctx.scale(sx, sy);
+  ctx.textAlign = "center";
+  ctx.fillStyle = PALETTE.ink;
+  ctx.font = `700 76px ${FONT_DISPLAY}`;
+  ctx.fillText("Why Wealthy Estate Plans Are Unfinished", 960, 420);
+  ctx.font = `600 40px ${FONT_UI}`;
+  ctx.fillStyle = PALETTE.inkSoft;
+  ctx.fillText("67% confident \xB7 53% unfinished \u2014 the BNY data, both sides", 960, 500);
+  ctx.fillStyle = PALETTE.goldDeep;
+  ctx.font = `600 30px ${FONT_UI}`;
+  ctx.fillText(channelName.toUpperCase() + " \xB7 VIDEO STUDIO", 960, 940);
+  ctx.restore();
+  void H;
+  void W;
+  void easeOutCubic;
+}
+
+// src/lib/engine/score.ts
+var SR_BGM = 24e3;
+var BPM = 66;
+var BEAT = 60 / BPM;
+var BAR = BEAT * 4;
+var LOOP_BARS = 4;
+var LOOP_DUR = BAR * LOOP_BARS;
+var LOOP_LEN = Math.round(LOOP_DUR * SR_BGM);
+var NOTE_VALUES = {
+  C: 0,
+  "C#": 1,
+  D: 2,
+  "D#": 3,
+  E: 4,
+  F: 5,
+  "F#": 6,
+  G: 7,
+  "G#": 8,
+  A: 9,
+  "A#": 10,
+  B: 11
+};
+function midiOf(note) {
+  const m = note.match(/^([A-G]#?)(-?\d)$/);
+  if (!m) return 60;
+  return NOTE_VALUES[m[1]] + (Number(m[2]) + 1) * 12;
+}
+var CHORDS = {
+  Dm9: { root: "D3", notes: ["D3", "F3", "A3", "E4", "C5"] },
+  Gm9: { root: "G3", notes: ["G3", "Bb3", "D4", "F4", "A4"] },
+  Bbmaj7: { root: "Bb2", notes: ["Bb2", "D3", "F3", "A3", "D4"] },
+  Fmaj9: { root: "F3", notes: ["F3", "A3", "C4", "E4", "G4"] },
+  C9: { root: "C3", notes: ["C3", "E3", "G3", "Bb3", "D4"] },
+  A7: { root: "A2", notes: ["A2", "C#4", "E4", "G4", "A3"] }
+};
+var PROGRESSIONS = {
+  overture: ["Dm9", "Bbmaj7", "Fmaj9", "Gm9"],
+  evidence: ["Gm9", "Dm9", "Bbmaj7", "Fmaj9"],
+  gravity: ["Dm9", "A7", "Bbmaj7", "Gm9"],
+  insight: ["Bbmaj7", "Fmaj9", "Gm9", "Dm9"],
+  aspire: ["Fmaj9", "C9", "Dm9", "Bbmaj7"],
+  legacy: ["Dm9", "Bbmaj7", "Gm9", "Dm9"]
+};
+var CHAPTER_MOODS = [
+  "overture",
+  "evidence",
+  "gravity",
+  "insight",
+  "gravity",
+  "evidence",
+  "aspire",
+  "legacy"
+];
+function levelFor(mood, vol) {
+  const base2 = 0.5 * vol;
+  switch (mood) {
+    case "overture":
+      return base2 * 0.72;
+    case "gravity":
+      return base2 * 0.62;
+    case "insight":
+      return base2 * 0.8;
+    case "evidence":
+      return base2 * 0.85;
+    case "aspire":
+      return base2 * 0.95;
+    case "legacy":
+      return base2 * 0.85;
+  }
+}
+var DRUM_KEYS = {
+  shaker: 42,
+  // Closed Hi-Hat
+  kick: 36
+  // Bass Drum 1
+};
+function moodScore(mood, variant) {
+  const notes = [];
+  const rng = seededRandom(variant * 977 + mood.length * 131 + 17);
+  const prog = PROGRESSIONS[mood];
+  const eighth = BEAT * 0.5;
+  const NOISE_DRAWS_PER_HIT = Math.round(0.12 * SR_BGM);
+  const burnShakerNoise = (hits) => {
+    for (let h = 0; h < hits; h++) for (let i = 0; i < NOISE_DRAWS_PER_HIT; i++) rng();
+  };
+  for (let bar = 0; bar < LOOP_BARS; bar++) {
+    const barT = bar * BAR;
+    const chordName = prog[bar % 4];
+    const chord = CHORDS[chordName];
+    chord.notes.forEach((n) => {
+      notes.push({ voice: "pad", midi: midiOf(n), startSec: barT, durSec: BAR * 1.02, vel: 0.3, pan: 0 });
+    });
+    notes.push({ voice: "bass", midi: midiOf(chord.root), startSec: barT, durSec: BAR * 0.46, vel: 0.4, pan: 0 });
+    notes.push({ voice: "bass", midi: midiOf(chord.root), startSec: barT + BAR * 0.5, durSec: BAR * 0.42, vel: 0.3, pan: 0 });
+    if (mood === "evidence" || mood === "aspire") {
+      notes.push({ voice: "kick", midi: DRUM_KEYS.kick, startSec: barT, durSec: 0.3, vel: 0.3, pan: 0 });
+      for (let e = 0; e < 4; e++) {
+        const accent = e % 2 === 0 ? 0.7 : 0.42;
+        notes.push({ voice: "shaker", midi: DRUM_KEYS.shaker, startSec: barT + e * BEAT, durSec: 0.12, vel: 0.26 * accent, pan: 0 });
+      }
+      burnShakerNoise(4);
+    }
+    const arpNotes = [...chord.notes.slice(1), chord.notes[1]];
+    const density = mood === "gravity" ? 0.42 : mood === "overture" ? 0.55 : mood === "legacy" ? 0.5 : mood === "insight" ? 0.68 : 0.85;
+    for (let step = 0; step < 8; step++) {
+      if (rng() < density) {
+        const ni = (step + bar + variant) % arpNotes.length;
+        let note = arpNotes[ni];
+        if (rng() < 0.12) {
+          note = note.replace(/(\d)$/, (d) => String(Number(d) + 1));
+        }
+        const swing = (rng() - 0.5) * 0.03;
+        const vel = 0.4 + rng() * 0.24;
+        const pan = (rng() - 0.5) * 1;
+        const startSec = Math.max(0, barT + step * eighth + swing);
+        notes.push({ voice: "harp", midi: midiOf(note), startSec, durSec: 1.8, vel, pan });
+      }
+    }
+  }
+  return notes;
+}
+function scaledScore(mood, variant, vol) {
+  const lv = levelFor(mood, vol);
+  return moodScore(mood, variant).map((n) => ({ ...n, vel: n.vel * lv }));
+}
+var THEME_BARS = 8;
+var THEME_DUR = BAR * THEME_BARS;
+var THEME_PROGRESSION = ["Dm9", "Bbmaj7", "Fmaj9", "Gm9", "Dm9", "Bbmaj7", "C9", "Dm9"];
+var THEME_MELODY = [
+  // phrase 1 — the seal-motif quote, calm: F4 … C5
+  [65, 0, 0, 2, 0.46, -0.15],
+  [72, 0, 2, 2, 0.42, 0.2],
+  // phrase 1 answer — the motif's rise: A4 → D5 (the "stamp" lands)
+  [69, 1, 0, 1.5, 0.46, 0.1],
+  [74, 1, 1.5, 2.5, 0.5, 0],
+  // phrase 2 — falling over Bbmaj7: F5? no — D5 C5 A4
+  [74, 2, 0, 1, 0.4, 0.1],
+  [72, 2, 1, 1, 0.38, -0.1],
+  [69, 2, 2, 2, 0.42, 0],
+  // over Gm9: G4 A4 Bb4
+  [67, 3, 0, 2, 0.4, -0.2],
+  [69, 3, 2, 1, 0.38, 0.1],
+  [70, 3, 3, 1, 0.38, 0.2],
+  // phrase 3 — the question returns over Dm9: F4 … C5 again, a step higher
+  [65, 4, 0, 2, 0.44, -0.1],
+  [72, 4, 2, 1, 0.4, 0.2],
+  [74, 4, 3, 1, 0.42, 0],
+  // settles: D5 C5
+  [74, 5, 0, 2, 0.44, 0.1],
+  [72, 5, 2, 2, 0.38, -0.2],
+  // phrase 4 — the walk home over C9: G4 … A4 C5
+  [67, 6, 0, 2, 0.42, 0],
+  [69, 6, 2, 0.5, 0.36, 0.2],
+  [72, 6, 2.5, 0.5, 0.38, 0.25],
+  // resolution — D5 held over Dm9 (the tonic, the seal fully landed)
+  [74, 7, 0, 4, 0.52, 0]
+];
+function themeScore(bars = THEME_BARS) {
+  const notes = [];
+  const nBars = Math.max(1, Math.min(THEME_BARS, bars));
+  for (let bar = 0; bar < nBars; bar++) {
+    const barT = bar * BAR;
+    const chord = CHORDS[THEME_PROGRESSION[bar]];
+    chord.notes.forEach((n) => {
+      notes.push({ voice: "pad", midi: midiOf(n), startSec: barT, durSec: BAR * 1.02, vel: 0.1, pan: 0 });
+    });
+    notes.push({ voice: "bass", midi: midiOf(chord.root), startSec: barT, durSec: BAR * 0.92, vel: 0.18, pan: 0 });
+    if (bar >= 4) {
+      notes.push({ voice: "shaker", midi: DRUM_KEYS.shaker, startSec: barT + BEAT * 1.5, durSec: 0.12, vel: 0.16, pan: 0 });
+      notes.push({ voice: "shaker", midi: DRUM_KEYS.shaker, startSec: barT + BEAT * 3.5, durSec: 0.12, vel: 0.11, pan: 0 });
+    }
+  }
+  for (const [midi, bar, beat, durBeats, vel, pan] of THEME_MELODY) {
+    const startSec = bar * BAR + beat * BEAT;
+    if (startSec >= nBars * BAR - 0.05) continue;
+    notes.push({ voice: "harp", midi, startSec, durSec: durBeats * BEAT * 1.1, vel, pan });
+  }
+  return notes;
+}
+function themeCoda() {
+  return themeScore(THEME_BARS).filter((n) => n.startSec >= 7 * BAR - 0.05).map((n) => ({ ...n, startSec: n.startSec - 7 * BAR }));
+}
+
+// src/lib/engine/beds.ts
+function decodeWavPcm16(bytes) {
+  const view = bytes;
+  const tag = (o2) => String.fromCharCode(view[o2], view[o2 + 1], view[o2 + 2], view[o2 + 3]);
+  if (bytes.length < 44 || tag(0) !== "RIFF" || tag(8) !== "WAVE") return null;
+  let o = 12;
+  let fmt = null;
+  let dataStart = -1;
+  let dataSize = 0;
+  while (o + 8 <= bytes.length) {
+    const id = tag(o);
+    const size = view[o + 4] | view[o + 5] << 8 | view[o + 6] << 16 | view[o + 7] << 24;
+    const body = o + 8;
+    if (id === "fmt " && body + 16 <= bytes.length) {
+      const channels2 = view[body + 2] | view[body + 3] << 8;
+      const sampleRate = (view[body + 4] | view[body + 5] << 8 | view[body + 6] << 16 | view[body + 7] << 24) >>> 0;
+      const bits = view[body + 14] | view[body + 15] << 8;
+      fmt = { channels: channels2, sampleRate, bits };
+    } else if (id === "data") {
+      dataStart = body;
+      dataSize = Math.min(size, bytes.length - body);
+    }
+    o = body + size + (size & 1);
+  }
+  if (!fmt || dataStart < 0 || fmt.bits !== 16) return null;
+  const channels = Math.max(1, fmt.channels);
+  const frames = Math.floor(dataSize / 2 / channels);
+  const L = new Float32Array(frames);
+  const R = new Float32Array(frames);
+  for (let i = 0; i < frames; i++) {
+    const l = (view[dataStart + i * channels * 2] | view[dataStart + i * channels * 2 + 1] << 8) << 16 >> 16;
+    L[i] = l / 32768;
+    if (channels >= 2) {
+      const r = (view[dataStart + i * channels * 2 + 2] | view[dataStart + i * channels * 2 + 3] << 8) << 16 >> 16;
+      R[i] = r / 32768;
+    } else {
+      R[i] = L[i];
+    }
+  }
+  if (fmt.sampleRate !== SR_BGM && fmt.sampleRate > 0) {
+    const ratio = fmt.sampleRate / SR_BGM;
+    const outN = Math.max(1, Math.floor(frames / ratio));
+    const oL = new Float32Array(outN);
+    const oR = new Float32Array(outN);
+    for (let i = 0; i < outN; i++) {
+      const p = i * ratio;
+      const p0 = Math.min(frames - 1, p | 0);
+      const p1 = Math.min(frames - 1, p0 + 1);
+      const f = p - p0;
+      oL[i] = L[p0] + (L[p1] - L[p0]) * f;
+      oR[i] = R[p0] + (R[p1] - R[p0]) * f;
+    }
+    return { L: oL, R: oR, sampleRate: SR_BGM };
+  }
+  return { L, R, sampleRate: fmt.sampleRate };
+}
+var bedLoader = null;
+var bedCache = null;
+var defaultLoader = async (name) => {
+  try {
+    const res = await fetch(`beds/${name}.wav`);
+    if (!res.ok) return null;
+    return new Uint8Array(await res.arrayBuffer());
+  } catch {
+    return null;
+  }
+};
+async function loadBedLoops(names) {
+  if (!bedCache) bedCache = /* @__PURE__ */ new Map();
+  const loader = bedLoader ?? defaultLoader;
+  let any = false;
+  for (const name of names) {
+    if (bedCache.has(name)) {
+      if (bedCache.get(name)) any = true;
+      continue;
+    }
+    const bytes = await loader(name);
+    if (!bytes) {
+      bedCache.set(name, null);
+      continue;
+    }
+    const decoded = decodeWavPcm16(bytes);
+    if (!decoded || decoded.L.length < LOOP_LEN / 2) {
+      bedCache.set(name, null);
+      continue;
+    }
+    const L = new Float32Array(LOOP_LEN);
+    const R = new Float32Array(LOOP_LEN);
+    L.set(decoded.L.subarray(0, Math.min(LOOP_LEN, decoded.L.length)));
+    R.set(decoded.R.subarray(0, Math.min(LOOP_LEN, decoded.R.length)));
+    bedCache.set(name, { L, R });
+    any = true;
+  }
+  return any ? bedCache : null;
+}
+
+// src/lib/engine/audio.ts
+var BED_REF_VOL = 0.55;
+var SR_OUT = 48e3;
+var SINE_N = 8192;
+var SINE = new Float32Array(SINE_N);
+for (let i = 0; i < SINE_N; i++) SINE[i] = Math.sin(i / SINE_N * Math.PI * 2);
+function sine(ph) {
+  const x = ph * SINE_N;
+  const i = x | 0;
+  const f = x - i;
+  const a = SINE[i & SINE_N - 1];
+  const b = SINE[i + 1 & SINE_N - 1];
+  return a + (b - a) * f;
+}
+function freqFromMidi(midi) {
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+function renderPad(loop, midi, startSec, durSec, vel) {
+  const f = freqFromMidi(midi);
+  const n0 = Math.round(startSec * SR_BGM);
+  const n1 = Math.min(LOOP_LEN, n0 + Math.round(durSec * SR_BGM));
+  const attack = Math.min(0.5, durSec * 0.3);
+  const release = Math.min(0.6, durSec * 0.3);
+  const incr = f / SR_BGM;
+  let ph = 0;
+  for (let i = n0; i < n1; i++) {
+    const t = (i - n0) / SR_BGM;
+    let env = 1;
+    if (t < attack) env = t / attack;
+    else if (t > durSec - release) env = Math.max(0, (durSec - t) / release);
+    let p2 = ph * 2;
+    if (p2 >= 1) p2 -= 1;
+    const s = (sine(ph) + 0.16 * sine(p2)) * env * vel;
+    loop.L[i] += s;
+    loop.R[i] += s;
+    ph += incr;
+    if (ph >= 1) ph -= 1;
+  }
+}
+function renderPiano(loop, midi, startSec, vel, pan) {
+  const f = freqFromMidi(midi);
+  const durSec = 2.1;
+  const n0 = Math.round(startSec * SR_BGM);
+  const n1 = Math.min(LOOP_LEN, n0 + Math.round(durSec * SR_BGM));
+  const incr = f / SR_BGM;
+  const gl = vel * (1 - Math.max(0, pan));
+  const gr = vel * (1 - Math.max(0, -pan));
+  let ph = 0;
+  for (let i = n0; i < n1; i++) {
+    const t = (i - n0) / SR_BGM;
+    const env = Math.exp(-t * 2.1);
+    let p2 = ph * 2;
+    if (p2 >= 1) p2 -= 1;
+    const s = (sine(ph) + 0.22 * sine(p2) * Math.exp(-t * 4.2)) * env;
+    loop.L[i] += s * gl;
+    loop.R[i] += s * gr;
+    ph += incr;
+    if (ph >= 1) ph -= 1;
+  }
+}
+function renderBass(loop, midi, startSec, durSec, vel) {
+  const f = freqFromMidi(midi);
+  const n0 = Math.round(startSec * SR_BGM);
+  const n1 = Math.min(LOOP_LEN, n0 + Math.round(durSec * SR_BGM));
+  const incr = f / SR_BGM;
+  const attack = 0.04;
+  const release = 0.2;
+  let ph = 0;
+  for (let i = n0; i < n1; i++) {
+    const t = (i - n0) / SR_BGM;
+    let env = 1;
+    if (t < attack) env = t / attack;
+    else if (t > durSec - release) env = Math.max(0, (durSec - t) / release);
+    const s = sine(ph) * env * vel;
+    loop.L[i] += s;
+    loop.R[i] += s;
+    ph += incr;
+    if (ph >= 1) ph -= 1;
+  }
+}
+function renderShaker(loop, startSec, vel, rng) {
+  const n0 = Math.round(startSec * SR_BGM);
+  const durSamples = Math.round(0.12 * SR_BGM);
+  const n1 = Math.min(LOOP_LEN, n0 + durSamples);
+  let last = 0;
+  for (let i = n0; i < n1; i++) {
+    const t = (i - n0) / SR_BGM;
+    const env = Math.min(1, t / 4e-3) * Math.exp(-t * 42);
+    const x = rng() * 2 - 1;
+    const hp = x - 0.9 * last;
+    last = x;
+    const s = hp * env * vel * 0.6;
+    loop.L[i] += s;
+    loop.R[i] += s * 0.9;
+  }
+}
+function renderKick(loop, startSec, vel) {
+  const n0 = Math.round(startSec * SR_BGM);
+  const durSamples = Math.round(0.3 * SR_BGM);
+  const n1 = Math.min(LOOP_LEN, n0 + durSamples);
+  let ph = 0;
+  for (let i = n0; i < n1; i++) {
+    const t = (i - n0) / SR_BGM;
+    const f = 82 * Math.exp(-t * 9) + 44;
+    ph += f / SR_BGM;
+    if (ph >= 1) ph -= 1;
+    const env = Math.exp(-t * 10);
+    const s = sine(ph) * env * vel;
+    loop.L[i] += s;
+    loop.R[i] += s;
+  }
+}
+function renderMoodLoopDsp(mood, variant, vol) {
+  const loop = { L: new Float32Array(LOOP_LEN), R: new Float32Array(LOOP_LEN) };
+  const notes = scaledScore(mood, variant, vol);
+  let hit = 0;
+  for (const n of notes) {
+    switch (n.voice) {
+      case "pad":
+        renderPad(loop, n.midi, n.startSec, n.durSec, n.vel);
+        break;
+      case "bass":
+        renderBass(loop, n.midi, n.startSec, n.durSec, n.vel);
+        break;
+      case "harp":
+        renderPiano(loop, n.midi, n.startSec, n.vel, n.pan);
+        break;
+      case "shaker":
+        renderShaker(loop, n.startSec, n.vel, seededRandom(Math.round(n.startSec * 1e3) + variant * 7919 + hit++ * 131));
+        break;
+      case "kick":
+        renderKick(loop, n.startSec, n.vel);
+        break;
+    }
+  }
+  return loop;
+}
+function addKMotif(L, R, startSec, gain) {
+  const notes = [
+    [65, 0, 0.3, -0.3],
+    [72, 0.18, 0.27, 0.3],
+    [69, 0.36, 0.2, 0.05],
+    [74, 0.54, 0.24, 0.15]
+  ];
+  for (const [midi, off, vel, pan] of notes) {
+    const f = freqFromMidi(midi);
+    const n0 = Math.round((startSec + off) * SR_OUT);
+    const dur = Math.round(1.8 * SR_OUT);
+    const incr = f / SR_OUT;
+    const gl = vel * gain * (1 - Math.max(0, pan));
+    const gr = vel * gain * (1 - Math.max(0, -pan));
+    let ph = 0;
+    for (let i = n0; i < Math.min(L.length, n0 + dur); i++) {
+      const t = (i - n0) / SR_OUT;
+      const env = Math.exp(-t * 2);
+      let p2 = ph * 2;
+      if (p2 >= 1) p2 -= 1;
+      const s = (sine(ph) + 0.2 * sine(p2)) * env;
+      L[i] += s * gl;
+      R[i] += s * gr;
+      ph += incr;
+      if (ph >= 1) ph -= 1;
+    }
+  }
+  for (const midi of [50, 57]) {
+    const f = freqFromMidi(midi);
+    const n0 = Math.round(startSec * SR_OUT);
+    const dur = Math.round(1.6 * SR_OUT);
+    const incr = f / SR_OUT;
+    let ph = 0;
+    for (let i = n0; i < Math.min(L.length, n0 + dur); i++) {
+      const t = (i - n0) / SR_OUT;
+      const env = Math.min(1, t / 0.4) * Math.max(0, Math.min(1, (1.6 - t) / 0.5)) * 0.06 * gain;
+      const s = sine(ph) * env;
+      L[i] += s;
+      R[i] += s;
+      ph += incr;
+      if (ph >= 1) ph -= 1;
+    }
+  }
+}
+function addRiser(L, R, startSec, durSec, gain) {
+  const rng = seededRandom(Math.round(startSec * 1e3) + 7);
+  const n0 = Math.round(startSec * SR_OUT);
+  const n1 = Math.min(L.length, n0 + Math.round(durSec * SR_OUT));
+  let lp = 0;
+  let hp = 0;
+  for (let i = n0; i < n1; i++) {
+    const t = (i - n0) / SR_OUT;
+    const p = t / durSec;
+    const env = Math.min(1, p * 3) * Math.pow(Math.max(0, 1 - Math.pow(p, 6)), 1.4) * gain * 0.05;
+    const x = rng() * 2 - 1;
+    const cutoff = 0.02 + 0.5 * p * p;
+    lp += cutoff * (x - lp);
+    hp = x - lp;
+    const s = (hp * 0.5 + lp * 0.5) * env;
+    L[i] += s;
+    R[i] += s * 0.96;
+  }
+}
+function addWhoosh(L, R, startSec, gain, vel = 1) {
+  const dur = 0.4 + 0.25 * vel;
+  const n0 = Math.round(startSec * SR_OUT);
+  const n1 = Math.min(L.length, n0 + Math.round(dur * SR_OUT));
+  let seed = 12345;
+  const rng = () => {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    return (seed >>> 0) / 4294967296 * 2 - 1;
+  };
+  let lp = 0, lp2 = 0;
+  const velGain = gain * (0.42 + 0.58 * vel);
+  const openAmt = 0.35 + 0.35 * vel;
+  for (let i = n0; i < n1; i++) {
+    const t = (i - n0) / SR_OUT;
+    const p = t / dur;
+    const env = Math.min(1, p * 4) * Math.pow(Math.max(0, 1 - Math.pow(p, 2.2)), 1.6) * velGain * 0.09;
+    const x = rng();
+    const cutoff = 0.04 + openAmt * p * p;
+    lp += cutoff * (x - lp);
+    lp2 += cutoff * 0.6 * (lp - lp2);
+    const s = (lp - lp2) * env;
+    L[i] += s;
+    R[i] += s * 0.92;
+  }
+}
+function themeHarp(L, R, n, baseSec, gain) {
+  const f = freqFromMidi(n.midi);
+  const durSec = Math.max(0.4, Math.min(4, n.durSec * 1.15));
+  const n0 = Math.round((baseSec + n.startSec) * SR_OUT);
+  const n1 = Math.min(L.length, n0 + Math.round(durSec * SR_OUT));
+  const incr = f / SR_OUT;
+  const gl = n.vel * gain * (1 - Math.max(0, n.pan));
+  const gr = n.vel * gain * (1 - Math.max(0, -n.pan));
+  let ph = 0;
+  for (let i = n0; i < n1; i++) {
+    const t = (i - n0) / SR_OUT;
+    const env = Math.exp(-t * 1.7);
+    let p2 = ph * 2;
+    if (p2 >= 1) p2 -= 1;
+    const s = (sine(ph) + 0.15 * sine(p2) * Math.exp(-t * 4.2)) * env;
+    if (i >= 0) {
+      L[i] += s * gl;
+      R[i] += s * gr;
+    }
+    ph += incr;
+    if (ph >= 1) ph -= 1;
+  }
+}
+function themePad(L, R, n, baseSec, gain) {
+  const f = freqFromMidi(n.midi);
+  const n0 = Math.round((baseSec + n.startSec) * SR_OUT);
+  const n1 = Math.min(L.length, n0 + Math.round(n.durSec * SR_OUT));
+  const attack = Math.min(0.5, n.durSec * 0.3);
+  const release = Math.min(0.6, n.durSec * 0.3);
+  const incr = f / SR_OUT;
+  const g = n.vel * gain;
+  let ph = 0;
+  for (let i = n0; i < n1; i++) {
+    const t = (i - n0) / SR_OUT;
+    let env = 1;
+    if (t < attack) env = t / attack;
+    else if (t > n.durSec - release) env = Math.max(0, (n.durSec - t) / release);
+    let p2 = ph * 2;
+    if (p2 >= 1) p2 -= 1;
+    const s = (sine(ph) + 0.16 * sine(p2)) * env * g;
+    if (i >= 0) {
+      L[i] += s;
+      R[i] += s;
+    }
+    ph += incr;
+    if (ph >= 1) ph -= 1;
+  }
+}
+function themeBass(L, R, n, baseSec, gain) {
+  const f = freqFromMidi(n.midi);
+  const n0 = Math.round((baseSec + n.startSec) * SR_OUT);
+  const n1 = Math.min(L.length, n0 + Math.round(n.durSec * SR_OUT));
+  const incr = f / SR_OUT;
+  const g = n.vel * gain;
+  let ph = 0;
+  for (let i = n0; i < n1; i++) {
+    const t = (i - n0) / SR_OUT;
+    let env = 1;
+    if (t < 0.04) env = t / 0.04;
+    else if (t > n.durSec - 0.2) env = Math.max(0, (n.durSec - t) / 0.2);
+    const s = sine(ph) * env * g;
+    if (i >= 0) {
+      L[i] += s;
+      R[i] += s;
+    }
+    ph += incr;
+    if (ph >= 1) ph -= 1;
+  }
+}
+function themeShaker(L, R, n, baseSec, gain) {
+  const rng = seededRandom(Math.round((baseSec + n.startSec) * 1e3) + 31);
+  const n0 = Math.round((baseSec + n.startSec) * SR_OUT);
+  const n1 = Math.min(L.length, n0 + Math.round(0.12 * SR_OUT));
+  let last = 0;
+  for (let i = n0; i < n1; i++) {
+    const t = (i - n0) / SR_OUT;
+    const env = Math.min(1, t / 4e-3) * Math.exp(-t * 42);
+    const x = rng() * 2 - 1;
+    const hp = x - 0.9 * last;
+    last = x;
+    const s = hp * env * n.vel * gain * 0.6;
+    if (i >= 0) {
+      L[i] += s;
+      R[i] += s * 0.9;
+    }
+  }
+}
+function renderTheme(L, R, notes, baseSec, gain) {
+  if (baseSec < 0) return;
+  for (const n of notes) {
+    switch (n.voice) {
+      case "harp":
+        themeHarp(L, R, n, baseSec, gain);
+        break;
+      case "pad":
+        themePad(L, R, n, baseSec, gain);
+        break;
+      case "bass":
+        themeBass(L, R, n, baseSec, gain);
+        break;
+      case "shaker":
+        themeShaker(L, R, n, baseSec, gain);
+        break;
+    }
+  }
+}
+function addDing(L, R, startSec, gain, freq = 1046.5) {
+  const n0 = Math.round(startSec * SR_OUT);
+  const dur = Math.round(0.7 * SR_OUT);
+  for (let i = n0; i < Math.min(L.length, n0 + dur); i++) {
+    const t = (i - n0) / SR_OUT;
+    const env = Math.exp(-t * 6.5) * 0.5 * gain * 0.28;
+    const s = Math.sin(2 * Math.PI * freq * t) * env + Math.sin(2 * Math.PI * freq * 2.76 * t) * env * 0.18;
+    L[i] += s * 0.9;
+    R[i] += s;
+  }
+}
+function addKStrike(L, R, startSec, gain) {
+  const n0 = Math.round(startSec * SR_OUT);
+  const dur = Math.round(1.1 * SR_OUT);
+  const parts = [220, 442, 660.5];
+  const w = [1, 0.42, 0.22];
+  for (let i = n0; i < Math.min(L.length, n0 + dur); i++) {
+    const t = (i - n0) / SR_OUT;
+    let s = 0;
+    for (let p = 0; p < parts.length; p++) {
+      s += Math.sin(2 * Math.PI * parts[p] * t) * Math.exp(-t * (5 + p * 4)) * w[p];
+    }
+    s += Math.sin(2 * Math.PI * 80 * t) * Math.exp(-t * 18) * 1.4;
+    const env = 0.34 * gain;
+    L[i] += s * env * 0.95;
+    R[i] += s * env;
+  }
+}
+function addCoin(L, R, startSec, gain) {
+  const ping = (t0, f, amp) => {
+    const n0 = Math.round((startSec + t0) * SR_OUT);
+    const dur = Math.round(0.45 * SR_OUT);
+    for (let i = n0; i < Math.min(L.length, n0 + dur); i++) {
+      const t = (i - n0) / SR_OUT;
+      const env = Math.exp(-t * 9) * amp * gain * 0.16;
+      const s = Math.sin(2 * Math.PI * f * t) * env + Math.sin(2 * Math.PI * f * 1.34 * t) * env * 0.35;
+      L[i] += s * 0.85;
+      R[i] += s;
+    }
+  };
+  ping(0, 2093, 1);
+  ping(0.075, 2210, 0.7);
+}
+function addCardPop(L, R, startSec, gain) {
+  const n0 = Math.round(startSec * SR_OUT);
+  const dur = Math.round(0.34 * SR_OUT);
+  let seed = 9137;
+  const rng = () => {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    return (seed >>> 0) / 4294967296 * 2 - 1;
+  };
+  let lp = 0;
+  for (let i = n0; i < Math.min(L.length, n0 + dur); i++) {
+    const t = (i - n0) / SR_OUT;
+    const p = t / 0.34;
+    const env = Math.pow(1 - p, 2) * gain * 0.14;
+    lp += (0.1 + 0.5 * p) * (rng() - lp);
+    const s = lp * env;
+    L[i] += s * 0.9;
+    R[i] += s;
+  }
+  const t0 = Math.round((startSec + 0.26) * SR_OUT);
+  const td = Math.round(0.12 * SR_OUT);
+  for (let i = t0; i < Math.min(L.length, t0 + td); i++) {
+    const t = (i - t0) / SR_OUT;
+    const env = Math.exp(-t * 22) * gain * 0.1;
+    const s = Math.sin(2 * Math.PI * 740 * t) * env;
+    L[i] += s * 0.9;
+    R[i] += s;
+  }
+}
+function addWalkPlant(L, R, startSec, gain) {
+  const n0 = Math.round(startSec * SR_OUT);
+  const dur = Math.round(0.09 * SR_OUT);
+  for (let i = n0; i < Math.min(L.length, n0 + dur); i++) {
+    const t = (i - n0) / SR_OUT;
+    const env = Math.sin(Math.min(1, t / 0.09) * Math.PI) * gain * 0.07;
+    const f = 95 - 38 * (t / 0.09);
+    const s = Math.sin(2 * Math.PI * f * t) * env;
+    L[i] += s * 0.9;
+    R[i] += s;
+  }
+}
+function addPenTick(L, R, startSec, gain) {
+  const n0 = Math.round(startSec * SR_OUT);
+  const dur = Math.round(0.1 * SR_OUT);
+  let seed = 7717;
+  const rng = () => {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    return (seed >>> 0) / 4294967296 * 2 - 1;
+  };
+  let bp = 0;
+  for (let i = n0; i < Math.min(L.length, n0 + dur); i++) {
+    const t = (i - n0) / SR_OUT;
+    const body = Math.sin(2 * Math.PI * 1150 * t) * Math.exp(-t * 90);
+    bp += 0.28 * (rng() - bp);
+    const noise = bp * Math.exp(-t * 140) * 0.5;
+    const env = gain * 0.035;
+    const s = (body + noise) * env;
+    L[i] += s * 0.9;
+    R[i] += s;
+  }
+}
+function addSlam(L, R, startSec, gain) {
+  const dur = 0.5;
+  const n0 = Math.round(startSec * SR_OUT);
+  const n1 = Math.min(L.length, n0 + Math.round(dur * SR_OUT));
+  let seed = 4242;
+  const rng = () => {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    return (seed >>> 0) / 4294967296 * 2 - 1;
+  };
+  let lp = 0, lp2 = 0;
+  for (let i = n0; i < n1; i++) {
+    const t = (i - n0) / SR_OUT;
+    const p = t / dur;
+    const env = Math.pow(1 - p, 1.5) * gain * 0.16;
+    const cutoff = 0.5 - 0.34 * p;
+    lp += cutoff * (rng() - lp);
+    lp2 += cutoff * 0.5 * (lp - lp2);
+    const s = (lp - lp2) * env;
+    L[i] += s * 0.92;
+    R[i] += s;
+  }
+  const t0 = Math.round((startSec + dur * 0.8) * SR_OUT);
+  const td = Math.round(0.14 * SR_OUT);
+  for (let i = t0; i < Math.min(L.length, t0 + td); i++) {
+    const t = (i - t0) / SR_OUT;
+    const env = Math.exp(-t * 14) * gain * 0.13;
+    const s = Math.sin(2 * Math.PI * 70 * t) * env;
+    L[i] += s * 0.95;
+    R[i] += s;
+  }
+}
+function masterGlue(L, R) {
+  const grid = 96;
+  let env = 0;
+  for (let i = 0; i < L.length; i += grid) {
+    let peak = 0;
+    const end = Math.min(L.length, i + grid);
+    for (let j = i; j < end; j++) {
+      peak = Math.max(peak, Math.abs(L[j]), Math.abs(R[j]));
+    }
+    const over = Math.max(0, peak - 0.25);
+    const target = over > 0 ? 0.25 + over / 2.5 : peak;
+    const ratio = peak > 0 ? target / peak : 1;
+    if (ratio < env) env = ratio + (env - ratio) * 0.55;
+    else env = ratio + (env - ratio) * 0.85;
+    const g = env * 1.35;
+    for (let j = i; j < end; j++) {
+      L[j] = Math.tanh(L[j] * g) * 0.92;
+      R[j] = Math.tanh(R[j] * g) * 0.92;
+    }
+  }
+}
+var yieldChannel = typeof MessageChannel !== "undefined" ? new MessageChannel() : null;
+function yieldToUI() {
+  return new Promise((resolve) => {
+    if (yieldChannel) {
+      yieldChannel.port1.onmessage = () => resolve();
+      yieldChannel.port2.postMessage(0);
+    } else {
+      setTimeout(resolve, 0);
+    }
+  });
+}
+function reverbLoopCircular(loop, mix2 = 0.2) {
+  const N = loop.L.length;
+  const combs = [713, 891, 1027, 1137];
+  const aps = [120, 41];
+  const COMB_FB = 0.82;
+  const AP_G = 0.7;
+  for (const CH of [loop.L, loop.R]) {
+    const combBuf = combs.map((d) => new Float32Array(d));
+    const combIdx = new Array(combs.length).fill(0);
+    const apBuf = aps.map((d) => new Float32Array(d));
+    const apIdx = new Array(aps.length).fill(0);
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < N; i++) {
+        const dry = CH[i];
+        let wet = 0;
+        for (let c = 0; c < combs.length; c++) {
+          const d = combs[c];
+          const buf = combBuf[c];
+          const v = buf[combIdx[c]];
+          buf[combIdx[c]] = dry + v * COMB_FB;
+          combIdx[c] = (combIdx[c] + 1) % d;
+          wet += v;
+        }
+        wet /= combs.length;
+        for (let a = 0; a < aps.length; a++) {
+          const d = aps[a];
+          const buf = apBuf[a];
+          const x = wet;
+          const delayed = buf[apIdx[a]];
+          const inNew = x + AP_G * delayed;
+          buf[apIdx[a]] = inNew;
+          wet = -AP_G * inNew + delayed;
+          apIdx[a] = (apIdx[a] + 1) % d;
+        }
+        CH[i] = dry * (1 - mix2) + wet * mix2 * 1.7;
+      }
+    }
+  }
+}
+function makeVoShelf() {
+  const amt = 0.32;
+  let hp = 0;
+  let lp = 0;
+  return (x) => {
+    lp += 85e-4 * (x - lp);
+    const xv = x - lp;
+    hp += 0.24 * (xv - hp);
+    return xv + amt * (xv - hp);
+  };
+}
+function normalizeLufs(L, R, sampleRate, targetLufs = -14) {
+  const stride = 977;
+  let sum = 0;
+  let n = 0;
+  let hp = 0;
+  for (let i = 0; i < L.length; i += stride) {
+    const x = (L[i] + R[i]) * 0.5;
+    hp += 0.04 * (x - hp);
+    const y = x - hp;
+    sum += y * y + x * x * 0.3;
+    n++;
+  }
+  void sampleRate;
+  const meanSq = sum / Math.max(1, n);
+  const lufs = -0.691 + 10 * Math.log10(meanSq + 1e-12);
+  const gainDb = Math.max(-12, Math.min(12, targetLufs - lufs));
+  const gain = Math.pow(10, gainDb / 20);
+  for (let i = 0; i < L.length; i++) {
+    L[i] *= gain;
+    R[i] *= gain;
+  }
+  return gainDb;
+}
+async function renderMix(input) {
+  const { timeline: tl, voBuffers, bgmVolume, voVolume, onProgress } = input;
+  const totalFrames = Math.ceil(tl.durationMs / 1e3 * SR_OUT) + SR_OUT;
+  const totalSec = totalFrames / SR_OUT;
+  onProgress?.(0.02, "allocating the master mix");
+  const ac = getSharedAudioContext();
+  const mix2 = ac.createBuffer(2, totalFrames, SR_OUT);
+  const L = mix2.getChannelData(0);
+  const R = mix2.getChannelData(1);
+  onProgress?.(0.05, "composing the score");
+  const moods = [...new Set(CHAPTER_MOODS)];
+  const VARIANTS_PER_MOOD = 4;
+  const bedNames = [];
+  for (const mood of moods) {
+    for (let v = 0; v < VARIANTS_PER_MOOD; v++) bedNames.push(`sf2-${mood}-${v}`);
+  }
+  const beds = await loadBedLoops(bedNames);
+  const bedScale = bgmVolume / BED_REF_VOL;
+  const loops = /* @__PURE__ */ new Map();
+  for (const mood of moods) {
+    for (let v = 0; v < VARIANTS_PER_MOOD; v++) {
+      const bed = beds?.get(`sf2-${mood}-${v}`) ?? null;
+      let lp;
+      if (bed) {
+        if (Math.abs(bedScale - 1) < 1e-4) {
+          lp = { L: bed.L, R: bed.R };
+        } else {
+          const L2 = new Float32Array(bed.L.length);
+          const R2 = new Float32Array(bed.R.length);
+          for (let i = 0; i < L2.length; i++) {
+            L2[i] = bed.L[i] * bedScale;
+            R2[i] = bed.R[i] * bedScale;
+          }
+          lp = { L: L2, R: R2 };
+        }
+      } else {
+        lp = renderMoodLoopDsp(mood, v, bgmVolume);
+      }
+      reverbLoopCircular(lp, 0.2);
+      loops.set(`${mood}:${v}`, lp);
+    }
+  }
+  onProgress?.(0.12, "placing the voiceover");
+  const voEvents = [];
+  for (const beat of tl.beats) {
+    for (const s of beat.sentences) {
+      const buf = voBuffers.get(s.lineId);
+      if (buf) voEvents.push({ buf, startSec: s.startMs / 1e3 });
+    }
+  }
+  const voShelf = makeVoShelf();
+  for (const ev of voEvents) {
+    const src = ev.buf.getChannelData(0);
+    const srcRate = ev.buf.sampleRate;
+    const srcLen = src.length;
+    const n0 = Math.round(ev.startSec * SR_OUT);
+    const ratio = srcRate / SR_OUT;
+    for (let i = 0; n0 + i < totalFrames && i / SR_OUT < srcLen / srcRate; i++) {
+      const srcPos = i * ratio | 0;
+      const frac = i * ratio - srcPos;
+      const a = src[srcPos] ?? 0;
+      const b = src[srcPos + 1] ?? a;
+      const v = voShelf(a + (b - a) * frac) * voVolume;
+      const idx = n0 + i;
+      if (idx >= 0) {
+        L[idx] += v;
+        R[idx] += v;
+      }
+    }
+  }
+  onProgress?.(0.3, "shaping the dynamics");
+  const grid = 240;
+  const ctl = new Float32Array(Math.ceil(totalFrames / grid) + 2);
+  const base2 = Math.max(0.02, bgmVolume * 0.5);
+  const ducked = base2 * 0.22;
+  const gap = Math.min(1, base2 * 1.6);
+  const merged = [];
+  for (const iv of tl.voIntervals) {
+    const s = Math.max(0, iv.start / 1e3 - 0.18);
+    const e = Math.min(totalSec - 0.05, iv.end / 1e3 + 0.32);
+    const last = merged[merged.length - 1];
+    if (last && s <= last.e + 0.04) last.e = Math.max(last.e, e);
+    else merged.push({ s, e });
+  }
+  {
+    let cur = base2;
+    let mi = 0;
+    const attackStep = grid / (0.09 * SR_OUT);
+    const releaseStep = grid / (0.2 * SR_OUT);
+    const silAttackStep = grid / (0.14 * SR_OUT);
+    const silReleaseStep = grid / (0.26 * SR_OUT);
+    const silLevel = Math.max(0.015, base2 * 0.07);
+    for (let c = 0; c < ctl.length; c++) {
+      const t = c * grid / SR_OUT;
+      let target = gap;
+      while (mi < merged.length && t >= merged[mi].e) mi++;
+      if (mi < merged.length && t >= merged[mi].s - 0.09) target = ducked;
+      for (const sw of tl.silenceWindows ?? []) {
+        const s = sw.start / 1e3;
+        const e = sw.end / 1e3;
+        if (t >= s - 0.05 && t <= e + 0.12) {
+          target = silLevel;
+          break;
+        }
+      }
+      const isSil = target === silLevel;
+      const down = isSil ? silAttackStep : attackStep;
+      const up = isSil ? silReleaseStep : releaseStep;
+      if (target < cur) cur = Math.max(target, cur - down);
+      else cur = Math.min(target, cur + up);
+      ctl[c] = cur;
+    }
+  }
+  onProgress?.(0.35, "laying the score under the voice");
+  const sections = [];
+  tl.chapters.forEach((c, i) => {
+    const nextStart = i + 1 < tl.chapters.length ? tl.chapters[i + 1].startMs / 1e3 : totalSec;
+    sections.push({ start: c.startMs / 1e3, end: nextStart, mood: CHAPTER_MOODS[Math.min(i, CHAPTER_MOODS.length - 1)] });
+  });
+  const loopLen48 = LOOP_DUR * SR_OUT;
+  const CHUNK = 2e6;
+  const XF = 0.45;
+  const xfFrames = Math.round(XF * SR_OUT);
+  for (let si = 0; si < sections.length; si++) {
+    const sect = sections[si];
+    const s0 = Math.max(0, Math.round(sect.start * SR_OUT));
+    const s1 = Math.min(totalFrames, Math.round(sect.end * SR_OUT));
+    if (s1 <= s0) continue;
+    const hasPrev = si > 0;
+    const hasNext = si + 1 < sections.length;
+    const drawEnd = Math.min(totalFrames, s1 + (hasNext ? xfFrames : 0));
+    const xfInEnd = s0 + (hasPrev ? xfFrames : 0);
+    let pos48 = 0;
+    let variant = 0;
+    let loop = loops.get(`${sect.mood}:${variant}`);
+    for (let i = s0; i < drawEnd; i += CHUNK) {
+      const end = Math.min(drawEnd, i + CHUNK);
+      for (let j = i; j < end; j++) {
+        const sPos = pos48 * 0.5;
+        const sIdx = sPos | 0;
+        const frac = sPos - sIdx;
+        const idx2 = sIdx + 1 < LOOP_LEN ? sIdx + 1 : sIdx;
+        const cIdx = j / grid | 0;
+        const cFrac = j / grid - cIdx;
+        const duck = ctl[cIdx] + (ctl[cIdx + 1] - ctl[cIdx]) * cFrac;
+        const t = j / SR_OUT;
+        let tail = 1;
+        const fadeStart = totalSec - 4;
+        if (t > fadeStart) tail = Math.max(0, 1 - (t - fadeStart) / 4);
+        if (t < 2) tail *= 0.35 + 0.65 * (t / 2);
+        let xf = 1;
+        if (j < xfInEnd) xf *= Math.sqrt(Math.max(0, (j - s0) / xfFrames));
+        else if (j >= s1 && hasNext) xf *= Math.sqrt(Math.max(0, 1 - (j - s1) / xfFrames));
+        const g = duck * tail * xf;
+        L[j] += (loop.L[sIdx] + (loop.L[idx2] - loop.L[sIdx]) * frac) * g;
+        R[j] += (loop.R[sIdx] + (loop.R[idx2] - loop.R[sIdx]) * frac) * g;
+        pos48 += 1;
+        if (pos48 >= loopLen48) {
+          pos48 -= loopLen48;
+          const nVariants = [...loops.keys()].filter((k) => k.startsWith(`${sect.mood}:`)).length;
+          variant = (variant + 1) % Math.max(2, nVariants);
+          loop = loops.get(`${sect.mood}:${variant}`);
+        }
+      }
+      onProgress?.(0.35 + 0.45 * (end / totalFrames), "laying the score under the voice");
+      await yieldToUI();
+    }
+  }
+  onProgress?.(0.85, "the chapter chimes");
+  for (const cc of tl.chapterCards) {
+    const start = cc.startMs / 1e3;
+    addRiser(L, R, start, 0.9, bgmVolume * 0.5 + 0.5);
+    addKMotif(L, R, start + 0.55, Math.max(0.4, bgmVolume));
+  }
+  const typeAtCut = (tMs) => {
+    for (const b of tl.beats) {
+      if (tMs >= b.startMs && tMs < b.endMs) return b.beat.scene.type;
+    }
+    return "";
+  };
+  for (const cut of tl.cutTimes) {
+    let vel = 0.48;
+    const isChapter = tl.chapterCards.some(
+      (c) => cut >= c.startMs && cut <= c.endMs + 60
+    );
+    if (isChapter) vel = 1;
+    else {
+      let prevType = "";
+      for (const b of tl.beats) {
+        if (b.endMs <= cut) prevType = b.beat.scene.type;
+        else break;
+      }
+      if (prevType && typeAtCut(cut) !== prevType) vel = 0.72;
+    }
+    addWhoosh(L, R, cut / 1e3, bgmVolume, vel);
+  }
+  for (const d of tl.dataDingTimes) {
+    addDing(L, R, d / 1e3, bgmVolume);
+  }
+  for (const b of tl.beats) {
+    const sc = b.beat.scene;
+    if (b.beat.scene.type === "twinNumbers" && b.beat.scene.sceneKey !== "co-open") {
+      addKStrike(L, R, (b.startMs + 400) / 1e3, Math.max(0.4, bgmVolume) * 0.8);
+    } else if (b.beat.scene.type === "twinNumbers") {
+      addKStrike(L, R, (b.startMs + 5950) / 1e3, Math.max(0.45, bgmVolume));
+    }
+    if (b.beat.scene.type === "dotGrid") {
+      addCoin(L, R, (b.startMs + 1600) / 1e3, Math.max(0.35, bgmVolume * 0.8));
+      addCoin(L, R, (b.startMs + 2450) / 1e3, Math.max(0.3, bgmVolume * 0.7));
+    }
+    if (b.beat.scene.type === "statCards") {
+      addCardPop(L, R, (b.startMs + 420) / 1e3, Math.max(0.4, bgmVolume));
+      addCardPop(L, R, (b.startMs + 640) / 1e3, Math.max(0.35, bgmVolume * 0.85));
+    }
+    if (b.beat.scene.type === "splitNumbers") {
+      addCardPop(L, R, (b.startMs + 1500) / 1e3, Math.max(0.35, bgmVolume * 0.85));
+    }
+    if (b.beat.scene.type === "barsCompare") {
+      addPenTick(L, R, (b.startMs + 900) / 1e3, Math.max(0.3, bgmVolume * 0.75));
+      addPenTick(L, R, (b.startMs + 1900) / 1e3, Math.max(0.28, bgmVolume * 0.7));
+    }
+    if (b.beat.scene.type === "scorecard") {
+      addPenTick(L, R, (b.startMs + 380) / 1e3, Math.max(0.3, bgmVolume * 0.75));
+    }
+    if (sc.entrance === "walk") {
+      const steps = [340, 800, 1250, 1550];
+      for (const ms of steps) {
+        addWalkPlant(L, R, (b.startMs + ms) / 1e3, Math.max(0.3, bgmVolume * 0.9));
+      }
+    }
+  }
+  for (const t of tl.cutTimes) {
+    const cutBeat = tl.beats.find((x) => x.startMs === t);
+    const st = cutBeat?.beat.scene.type;
+    if (st === "bigText" || st === "stampCard") {
+      addSlam(L, R, t / 1e3, Math.max(0.4, bgmVolume));
+    }
+  }
+  for (const sw of tl.silenceWindows) {
+    addKMotif(L, R, sw.end / 1e3, Math.max(0.45, bgmVolume * 0.9));
+  }
+  {
+    const endBeat = tl.beats[tl.beats.length - 1];
+    if (endBeat?.beat.scene.type === "endScreen") {
+      addKMotif(L, R, endBeat.startMs / 1e3 + 0.4, Math.max(0.45, bgmVolume));
+    }
+  }
+  onProgress?.(0.87, "the show theme");
+  {
+    const themeGain = Math.max(0.3, bgmVolume * 0.55);
+    renderTheme(L, R, themeScore(4), 2.2, themeGain * 0.92);
+    for (const sw of tl.silenceWindows ?? []) {
+      let chapter = -1;
+      for (const b of tl.beats) {
+        if (sw.end >= b.startMs && sw.end < b.endMs) chapter = b.chapter;
+      }
+      if (chapter === 6) {
+        renderTheme(L, R, themeScore(2), sw.end / 1e3 + 1, themeGain);
+      }
+    }
+    const endBeat = tl.beats[tl.beats.length - 1];
+    if (endBeat?.beat.scene.type === "endScreen") {
+      const es = endBeat.startMs / 1e3 + 0.6;
+      renderTheme(L, R, themeScore(4), es, themeGain * 0.85);
+      renderTheme(L, R, themeCoda(), es + 4 * (60 / BPM) * 4, themeGain * 0.85);
+    }
+    void THEME_DUR;
+  }
+  if (input.master === false) {
+    onProgress?.(1, "raw score mix (mastering skipped)");
+    return mix2;
+  }
+  onProgress?.(0.92, "mastering");
+  masterGlue(L, R);
+  const applied = normalizeLufs(L, R, SR_OUT, -14);
+  onProgress?.(
+    0.915,
+    `loudness: ${applied >= 0 ? "+" : ""}${applied.toFixed(1)} dB to -14 LUFS`
+  );
+  {
+    let peak = 0;
+    for (let i = 0; i < totalFrames; i++) {
+      const a = Math.abs(L[i]);
+      if (a > peak) peak = a;
+      const b = Math.abs(R[i]);
+      if (b > peak) peak = b;
+    }
+    if (peak > 0.985) {
+      const g = 0.985 / peak;
+      for (let i = 0; i < totalFrames; i++) {
+        L[i] *= g;
+        R[i] *= g;
+      }
+    }
+  }
+  onProgress?.(1, "mix complete");
+  return mix2;
+}
+function getSharedAudioContext() {
+  const w = globalThis;
+  if (!w.__mixAudioCtx) {
+    try {
+      w.__mixAudioCtx = new (w.AudioContext || w.webkitAudioContext)({ sampleRate: 48e3 });
+    } catch {
+      w.__mixAudioCtx = new (w.AudioContext || w.webkitAudioContext)();
+    }
+  }
+  return w.__mixAudioCtx;
+}
+// Annotate the CommonJS export names for ESM import in node:
+0 && (module.exports = {
+  SCRIPT,
+  beatAt,
+  buildTimeline,
+  chapterAt,
+  drawFrame,
+  drawIdleFrame,
+  gapAfter,
+  renderMix,
+  splitSentences,
+  youtubeChapters
+});
