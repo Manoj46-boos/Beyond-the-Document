@@ -9,13 +9,69 @@ import {
   PALETTE, rgba, roundRect, setFont, card, chip, mixHex,
   FONT_DISPLAY, FONT_UI, LABEL_FLOOR,
 } from './theme';
-import { impactRing, microShake, slideUp, popIn } from './effects';
+import { impactRing, microShake, slideUp, popIn, subjectHalo } from './effects';
 import { sourceTag, wrapText } from './charts';
+import { Stickman, POSES } from './stickman';
+import { drawStickmanV2, talkAt } from './stickman-v2';
 import { registerText } from './collision';
 import { declareOnScreenHeadline, type SceneCtx } from './scene-context';
 import { paintBg, scenePlate } from './theme';
 
 export { sourceTag };
+
+/**
+ * B1 FIX (market review §2.1 — CHARACTER-IN-DATA): the statement rooms were
+ * figure-free typography — the "no set piece longer than 8 seconds without
+ * the figure touching it" rule is now wired here too. The Steward stands in
+ * the left third with his arm solved toward the statement (clearance point
+ * for type, touch for plates), while the content column shifts right.
+ */
+function stewardText(
+  g: SceneCtx,
+  x: number,
+  opts: {
+    scale?: number;
+    groundY?: number;
+    look?: number;
+    gesture?: string;
+    pointAt?: { x: number; y: number; w: number; h: number; touch?: boolean; hand?: 'point' | 'palm' };
+    contact?: { x: number; y: number; hand?: 'fist' | 'point' | 'palm' };
+  } = {}
+): void {
+  const { ctx, H, t, beatT, speaking, wordTimes, wordTexts } = g;
+  const scale = opts.scale ?? 1.4;
+  const groundY = opts.groundY ?? H * 0.72;
+  const look = opts.look ?? 0.72;
+  const pose = Stickman.poseAt(beatT, {
+    gesture: opts.gesture ?? 'present',
+    speaking,
+    seed: 5,
+    sentenceId: g.sentenceId,
+    prevSentenceId: g.prevSentenceId,
+    sentenceT: g.sentenceT,
+    wordTimes,
+    words: wordTexts,
+    pointBias: look >= 0 ? 'right' : 'left',
+  });
+  subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.62);
+  drawStickmanV2(ctx, x, groundY, scale, t, {
+    pose,
+    look,
+    talk: speaking ? talkAt(beatT, wordTimes) : 0,
+    scarf: true,
+    faceScale: 1.1,
+    wordTimes,
+    wordTexts,
+    beatT,
+    hostBody: true,
+    subject: true,
+    figureTag: 'steward-statement',
+    subjectGroup: g.beat.scene.sceneKey,
+    pointAt: opts.pointAt,
+    contact: opts.contact,
+  }, 5);
+}
+void POSES;
 
 function bg(g: SceneCtx): void {
   const { ctx, W, H, t, chapterTone } = g;
@@ -34,6 +90,9 @@ export function bigTextScene(g: SceneCtx): void {
   const n = lines.length;
   const size = n >= 3 ? 84 : n === 2 ? 92 : 100;
   const lh = size * 1.24;
+  // B1: the statement shifts into the content column; the Steward owns the
+  // left third (the film's loudest frames gain the person saying them).
+  const centerX = W * 0.60;
   const startY = H / 2 - ((n - 1) * lh) / 2 + 10;
 
   lines.forEach((ln, i) => {
@@ -43,13 +102,13 @@ export function bigTextScene(g: SceneCtx): void {
     const sc = 1 + (1 - easeOutBack(clamp01((t - i * 240) / 520))) * 0.05;
     ctx.save();
     ctx.globalAlpha = la;
-    ctx.translate(W / 2, startY + i * lh);
+    ctx.translate(centerX, startY + i * lh);
     ctx.scale(sc, sc);
     ctx.textAlign = 'center';
     setFont(ctx, size, 800, FONT_DISPLAY);
     ctx.fillStyle = i === n - 1 && n > 1 ? PALETTE.goldDisplay : PALETTE.inkDeep;
     ctx.fillText(ln, 0, 0);
-    registerText(`bigText:${i}`, W / 2 - 700, startY + i * lh - size, 1400, size * 1.3);
+    registerText(`bigText:${i}`, centerX - 700, startY + i * lh - size, 1400, size * 1.3);
     ctx.restore();
   });
   declareOnScreenHeadline(lines.join(' '));
@@ -57,7 +116,7 @@ export function bigTextScene(g: SceneCtx): void {
   // the impact grammar — one ring + shake on the final line's landing
   const landT = (n - 1) * 240 + 160;
   if (t > landT && t < landT + 700) {
-    impactRing(ctx, W / 2, startY + (n - 1) * lh, t, landT, 340, 1.3, PALETTE.gold);
+    impactRing(ctx, centerX, startY + (n - 1) * lh, t, landT, 340, 1.3, PALETTE.gold);
     microShake(t, landT);
   }
   // the underline sweep — the statement's gold rule
@@ -68,10 +127,24 @@ export function bigTextScene(g: SceneCtx): void {
     ctx.lineWidth = 5;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(W / 2 - uw / 2, startY + (n - 1) * lh + 64);
-    ctx.lineTo(W / 2 + uw / 2, startY + (n - 1) * lh + 64);
+    ctx.moveTo(centerX - uw / 2, startY + (n - 1) * lh + 64);
+    ctx.lineTo(centerX + uw / 2, startY + (n - 1) * lh + 64);
     ctx.stroke();
   }
+
+  // B1 — the Steward beside the statement, cleared point at the type block.
+  stewardText(g, W * 0.165, {
+    scale: 1.45,
+    groundY: H * 0.72,
+    look: 0.72,
+    pointAt: {
+      x: centerX - 560,
+      y: startY + Math.max(0, n - 1) * lh - size * 0.8,
+      w: 1120,
+      h: size * 1.4,
+      hand: 'point',
+    },
+  });
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -86,11 +159,12 @@ export function stampCardScene(g: SceneCtx): void {
   const tone = (s.tone as string) ?? 'gold';
 
   // the stamp — a rotated double-rule plate slamming down
+  // B1: the plate shifts into the content column; the Steward presents it.
   const p = clamp01(t / 560);
   const sc = 1.5 - 0.5 * easeOutBack(p);
   const rot = -0.10 + hash01(3) * 0.05;
   const main = tone === 'down' ? PALETTE.down : PALETTE.gold;
-  const cx = W / 2, cy = H * 0.40;
+  const cx = W * 0.58, cy = H * 0.40;
 
   ctx.save();
   ctx.translate(cx, cy);
@@ -130,7 +204,7 @@ export function stampCardScene(g: SceneCtx): void {
       setFont(ctx, 44, 500, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
       ctx.textAlign = 'center';
-      ctx.fillText(sub, W / 2, H * 0.585);
+      ctx.fillText(sub, W * 0.58, H * 0.585);
       ctx.restore();
     }
   }
@@ -141,11 +215,20 @@ export function stampCardScene(g: SceneCtx): void {
       ctx.save();
       ctx.globalAlpha = a;
       const label = `${dataChip.big} — ${dataChip.label}`;
-      chip(ctx, label, W / 2 - 380, H * 0.66, { size: 32, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.5) });
+      chip(ctx, label, W * 0.58 - 380, H * 0.66, { size: 32, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.5) });
       ctx.restore();
     }
   }
   declareOnScreenHeadline(stamp);
+
+  // B1 — the Steward beside the stamp plate (cleared point, never crowding
+  // the wax-seal slam).
+  stewardText(g, W * 0.155, {
+    scale: 1.45,
+    groundY: H * 0.72,
+    look: 0.72,
+    pointAt: { x: cx - pw / 2 - 6, y: cy - ph / 2, w: pw + 12, h: ph, hand: 'point' },
+  });
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -159,24 +242,25 @@ export function quoteCardScene(g: SceneCtx): void {
   const icon = String(s.icon ?? 'quote');
 
   // the full-bleed paper band — one deep panel the quote lives on
+  // B1: the panel shifts into the content column; the Steward presents it.
   const by = H * 0.235, bh = H * 0.52;
   const sup = slideUp(t, 640, 40);
   ctx.save();
   ctx.globalAlpha = sup.a;
   ctx.translate(0, sup.dy);
   ctx.fillStyle = 'rgba(26,35,52,0.92)';
-  roundRect(ctx, W * 0.065, by, W * 0.87, bh, 24);
+  roundRect(ctx, W * 0.275, by, W * 0.645, bh, 24);
   ctx.fill();
   ctx.strokeStyle = rgba(PALETTE.gold, 0.42);
   ctx.lineWidth = 2;
-  roundRect(ctx, W * 0.065, by, W * 0.87, bh, 24);
+  roundRect(ctx, W * 0.275, by, W * 0.645, bh, 24);
   ctx.stroke();
   // the lit top edge
   const lit = ctx.createLinearGradient(0, by, 0, by + 70);
   lit.addColorStop(0, rgba('#FFFFFF', 0.06));
   lit.addColorStop(1, rgba('#FFFFFF', 0));
   ctx.fillStyle = lit;
-  roundRect(ctx, W * 0.065, by, W * 0.87, 70, 24);
+  roundRect(ctx, W * 0.275, by, W * 0.645, 70, 24);
   ctx.fill();
   ctx.restore();
 
@@ -186,7 +270,7 @@ export function quoteCardScene(g: SceneCtx): void {
   ctx.globalAlpha = qa * (0.9 + Math.sin(t / 3400) * 0.1);
   setFont(ctx, 340, 900, FONT_DISPLAY);
   ctx.fillStyle = PALETTE.goldDisplay;
-  ctx.fillText('\u201c', W * 0.085, by + 300);
+  ctx.fillText('\u201c', W * 0.295, by + 300);
   ctx.restore();
 
   // the kicker
@@ -197,12 +281,12 @@ export function quoteCardScene(g: SceneCtx): void {
     setFont(ctx, LABEL_FLOOR, 700, FONT_UI);
     ctx.fillStyle = PALETTE.goldInk;
     ctx.textAlign = 'left';
-    ctx.fillText(kicker.toUpperCase(), W * 0.13, by + 96);
+    ctx.fillText(kicker.toUpperCase(), W * 0.34, by + 96);
     ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(W * 0.13 - 26, by + 86);
-    ctx.lineTo(W * 0.13 - 8, by + 86);
+    ctx.moveTo(W * 0.34 - 26, by + 86);
+    ctx.lineTo(W * 0.34 - 8, by + 86);
     ctx.stroke();
     ctx.restore();
   }
@@ -216,8 +300,8 @@ export function quoteCardScene(g: SceneCtx): void {
     setFont(ctx, 56, 700, FONT_DISPLAY);
     ctx.fillStyle = i === lines.length - 1 ? PALETTE.goldDisplay : PALETTE.inkDeep;
     ctx.textAlign = 'left';
-    ctx.fillText(ln, W * 0.135, by + 200 + i * 76);
-    registerText(`quote:${i}`, W * 0.13, by + 160 + i * 76, W * 0.74, 64);
+    ctx.fillText(ln, W * 0.345, by + 200 + i * 76);
+    registerText(`quote:${i}`, W * 0.34, by + 160 + i * 76, W * 0.52, 64);
     ctx.restore();
   });
   declareOnScreenHeadline(lines.join(' '));
@@ -228,8 +312,8 @@ export function quoteCardScene(g: SceneCtx): void {
   ctx.lineWidth = 5;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(W * 0.115, by + 150);
-  ctx.lineTo(W * 0.115, by + 150 + barH);
+  ctx.moveTo(W * 0.325, by + 150);
+  ctx.lineTo(W * 0.325, by + 150 + barH);
   ctx.stroke();
 
   // the icon stamp — shield / asterisk / quote glyph in a ring
@@ -237,7 +321,7 @@ export function quoteCardScene(g: SceneCtx): void {
   if (ia > 0) {
     ctx.save();
     ctx.globalAlpha = ia;
-    const ix = W * 0.115 + 8, iy = by + bh - 74;
+    const ix = W * 0.325 + 8, iy = by + bh - 74;
     ctx.beginPath();
     ctx.arc(ix, iy, 30, 0, Math.PI * 2);
     ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
@@ -270,6 +354,14 @@ export function quoteCardScene(g: SceneCtx): void {
   }
 
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
+
+  // B1 — the Steward beside the quote panel (cleared point at its edge).
+  stewardText(g, W * 0.165, {
+    scale: 1.45,
+    groundY: H * 0.72,
+    look: 0.72,
+    pointAt: { x: W * 0.275, y: by, w: 70, h: bh, hand: 'point' },
+  });
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -294,18 +386,21 @@ export function scorecardScene(g: SceneCtx): void {
   setFont(ctx, LABEL_FLOOR, 700, FONT_UI);
   ctx.fillStyle = PALETTE.goldInk;
   ctx.textAlign = 'left';
-  ctx.fillText('THE FIVE-LAYER TEST', W * 0.085, H * 0.135);
+  ctx.fillText('THE FIVE-LAYER TEST', W * 0.285, H * 0.135);
   // the "screenshot this" chip
   if (focus >= 0) {
-    chip(ctx, 'SCREENSHOT THIS', W * 0.70, H * 0.112, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.55) });
+    chip(ctx, 'SCREENSHOT THIS', W * 0.775, H * 0.112, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.55) });
   }
   ctx.restore();
 
   // the five rows — the ledger
+  // B1: the ledger shifts into the content column; the Steward owns the
+  // left third and touches the ACTIVE layer (the save frame gains the
+  // person running the test).
   const rowH = focus >= 0 ? 112 : 100;
   const topY = H * 0.165;
-  const lw = W * 0.83;
-  const lx = W * 0.085;
+  const lw = W * 0.62;
+  const lx = W * 0.285;
 
   LAYERS.forEach((layer, i) => {
     const ra = clamp01((t - 200 - i * 200) / 380);
@@ -378,7 +473,7 @@ export function scorecardScene(g: SceneCtx): void {
       setFont(ctx, 42, 700, FONT_DISPLAY);
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.textAlign = 'center';
-      ctx.fillText('A plan is finished when all five are true.', W / 2, Math.min(topY + 5 * (rowH + 12) + 76, CAPTION_GUARD));
+      ctx.fillText('A plan is finished when all five are true.', W * 0.595, Math.min(topY + 5 * (rowH + 12) + 76, CAPTION_GUARD));
       ctx.restore();
       declareOnScreenHeadline('a plan is finished when all five are true');
     }
@@ -390,9 +485,29 @@ export function scorecardScene(g: SceneCtx): void {
       setFont(ctx, 38, 500, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
       ctx.textAlign = 'center';
-      ctx.fillText('run your own plan against it — or better, run it with your attorney', W / 2, topY + 5 * (rowH + 12) + 60);
+      ctx.fillText('run your own plan against it — or better, run it with your attorney', W * 0.595, topY + 5 * (rowH + 12) + 60);
       ctx.restore();
     }
+  }
+
+  // B1/B2 — the Steward runs the test with you: fingertip ON the active
+  // layer's row (touch verb; out-of-reach rows clamp the arm toward the
+  // row — the engine's documented grammar); before the layers build, a
+  // cleared point at the ledger.
+  if (focus >= 0) {
+    stewardText(g, lx - 155, {
+      scale: 1.4,
+      groundY: H * 0.74,
+      look: 0.72,
+      pointAt: { x: lx, y: topY + focus * (rowH + 12), w: lw, h: rowH, touch: true, hand: 'point' },
+    });
+  } else {
+    stewardText(g, lx - 155, {
+      scale: 1.4,
+      groundY: H * 0.74,
+      look: 0.72,
+      pointAt: { x: lx, y: topY, w: lw, h: 5 * (rowH + 12), hand: 'point' },
+    });
   }
 }
 

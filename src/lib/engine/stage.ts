@@ -24,7 +24,13 @@ import { rgba, PALETTE } from './theme';
 import { hash01 } from './easing';
 import { frameContext, type FrameFamily } from './composition';
 
-/** per-family stage tuning: [horizonY, panelCount, panelAlpha, floorAlpha] */
+/** per-family stage tuning: [horizonY, panelCount, panelAlpha, floorAlpha]
+ *  B5 FIX (market review §2.1 — THE STAGE IS A VOID): the "private office at
+ *  dusk" shipped at 4–11% alpha and was invisible at feed scale — the figure
+ *  floated on a thin line in a dark field. Every register rises to the band
+ *  where the room READS on the 320px twin: panels ~2x, floors ~2x. The value
+ *  law still holds (furniture is LIGHT, never a competing mass) — these are
+ *  the premiums the film's own design system promised on screen. */
 const STAGE_TABLE: Record<FrameFamily, {
   horizonY: number;      // fraction of H where the floor begins
   panels: number;        // how many wall panels
@@ -32,18 +38,20 @@ const STAGE_TABLE: Record<FrameFamily, {
   floorAlpha: number;    // the floor plane's lightening
   floorLines: number;    // perspective lines on the floor
 }> = {
-  host:      { horizonY: 0.70, panels: 4, panelAlpha: 0.11, floorAlpha: 0.085, floorLines: 4 },
-  data:      { horizonY: 0.72, panels: 3, panelAlpha: 0.085, floorAlpha: 0.060, floorLines: 3 },
-  statement: { horizonY: 0.74, panels: 2, panelAlpha: 0.060, floorAlpha: 0.070, floorLines: 2 },
+  host:      { horizonY: 0.70, panels: 4, panelAlpha: 0.22, floorAlpha: 0.16, floorLines: 4 },
+  data:      { horizonY: 0.72, panels: 3, panelAlpha: 0.15, floorAlpha: 0.12, floorLines: 3 },
+  statement: { horizonY: 0.74, panels: 2, panelAlpha: 0.13, floorAlpha: 0.13, floorLines: 2 },
 };
 
-/** scenes that own their own ground keep the atmosphere, yield the lines */
+/** scenes that own their own ground keep the atmosphere, yield the lines
+ *  B5: the floor lightening rises with the table — these rooms stop
+ *  reading as voids behind their set pieces. */
 const STAGE_SCENE_OVERRIDES: Record<string, Partial<{ floorLines: number; floorAlpha: number; horizonY: number }>> = {
-  balanceScale: { floorLines: 2, floorAlpha: 0.04 },
-  stackDiagram: { floorLines: 0, floorAlpha: 0.03 },
-  trioColumns: { floorLines: 0, floorAlpha: 0.03 },
-  scorecard: { floorLines: 0, floorAlpha: 0.03 },
-  stateMap: { floorLines: 0, floorAlpha: 0.03 },
+  balanceScale: { floorLines: 2, floorAlpha: 0.11 },
+  stackDiagram: { floorLines: 0, floorAlpha: 0.09 },
+  trioColumns: { floorLines: 0, floorAlpha: 0.09 },
+  scorecard: { floorLines: 0, floorAlpha: 0.09 },
+  stateMap: { floorLines: 0, floorAlpha: 0.09 },
 };
 
 export function drawStageWorld(

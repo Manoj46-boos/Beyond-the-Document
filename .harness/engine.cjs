@@ -492,16 +492,16 @@ function registerFigureArea(sceneKey, label, x, y, wPx, hPx, frameW, frameH, gro
 
 // src/lib/engine/stage.ts
 var STAGE_TABLE = {
-  host: { horizonY: 0.7, panels: 4, panelAlpha: 0.11, floorAlpha: 0.085, floorLines: 4 },
-  data: { horizonY: 0.72, panels: 3, panelAlpha: 0.085, floorAlpha: 0.06, floorLines: 3 },
-  statement: { horizonY: 0.74, panels: 2, panelAlpha: 0.06, floorAlpha: 0.07, floorLines: 2 }
+  host: { horizonY: 0.7, panels: 4, panelAlpha: 0.22, floorAlpha: 0.16, floorLines: 4 },
+  data: { horizonY: 0.72, panels: 3, panelAlpha: 0.15, floorAlpha: 0.12, floorLines: 3 },
+  statement: { horizonY: 0.74, panels: 2, panelAlpha: 0.13, floorAlpha: 0.13, floorLines: 2 }
 };
 var STAGE_SCENE_OVERRIDES = {
-  balanceScale: { floorLines: 2, floorAlpha: 0.04 },
-  stackDiagram: { floorLines: 0, floorAlpha: 0.03 },
-  trioColumns: { floorLines: 0, floorAlpha: 0.03 },
-  scorecard: { floorLines: 0, floorAlpha: 0.03 },
-  stateMap: { floorLines: 0, floorAlpha: 0.03 }
+  balanceScale: { floorLines: 2, floorAlpha: 0.11 },
+  stackDiagram: { floorLines: 0, floorAlpha: 0.09 },
+  trioColumns: { floorLines: 0, floorAlpha: 0.09 },
+  scorecard: { floorLines: 0, floorAlpha: 0.09 },
+  stateMap: { floorLines: 0, floorAlpha: 0.09 }
 };
 function drawStageWorld(ctx, W, H, t) {
   const family = frameContext().family;
@@ -812,16 +812,16 @@ function scenePlate(ctx, W, H, tone = "neutral", strength = 0.8, family = null, 
       const u = hashPanel(i);
       const pw2 = W * (0.075 + hashPanel(i + 40) * 0.045);
       const px = W * (0.08 + u * 0.84) - pw2 / 2;
-      ctx.fillStyle = rgba("#2A3550", 0.1);
+      ctx.fillStyle = rgba("#2A3550", 0.2);
       roundRect(ctx, px, panelTop, pw2, panelBottom - panelTop, 8);
       ctx.fill();
-      ctx.strokeStyle = rgba(PALETTE.gold, 0.1);
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.22);
       ctx.lineWidth = 1.6;
       roundRect(ctx, px, panelTop, pw2, panelBottom - panelTop, 8);
       ctx.stroke();
     }
     const py = H * 0.72, px0 = W * 0.045, pw = W * 0.068;
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.16);
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.4);
     ctx.lineWidth = 3.5;
     ctx.beginPath();
     ctx.moveTo(px0, py);
@@ -831,7 +831,7 @@ function scenePlate(ctx, W, H, tone = "neutral", strength = 0.8, family = null, 
     ctx.moveTo(px0 + pw * 0.88, py);
     ctx.lineTo(px0 + pw * 0.88, py + H * 0.05);
     ctx.stroke();
-    glowBlob(ctx, px0 + pw * 0.5, py - H * 0.05, W * 0.05, PALETTE.gold, 0.1);
+    glowBlob(ctx, px0 + pw * 0.5, py - H * 0.05, W * 0.05, PALETTE.gold, 0.24);
   }
   setRoomFamily(family ?? null);
   ctx.restore();
@@ -1865,11 +1865,20 @@ var POSES = {
   present: { ...base(), lAU: -26, lAL: -32, rAU: 54, rAL: 76, smile: 0.5, lean: 2, lLU: -8, rLU: 9, rLL: 6 },
   // PHASE-1: the mitten presents
   think: { ...base(), rAU: 14, rAL: 150, lAU: -14, lAL: -10, headTilt: 5, browRaise: 0.35 },
-  shrug: { ...base(), lAU: -66, lAL: -132, rAU: 68, rAL: 128, headTilt: 6, browRaise: 0.6, smile: 0.15 },
+  // A4 FIX: the shrug was a matched double splay (lAU -66 / rAU 68, both
+  // elbows folded flat) — the same mannequin V at shoulder height. A shrug
+  // that reads: the NEAR arm carries the palm-up question, the far arm
+  // stays relaxed at the side, the head tilts into it.
+  shrug: { ...base(), lAU: -58, lAL: -98, rAU: 18, rAL: 16, headTilt: 6, browRaise: 0.6, smile: 0.15 },
   wave: { ...base(), rAU: 104, rAL: 152, lAU: -8, lAL: -6, smile: 0.7, browRaise: 0.4 },
   count1: { ...base(), lAU: -96, lAL: -110, rAU: 10, rAL: 8, headTilt: -2, lHand: "count1" },
-  count2: { ...base(), lAU: -96, lAL: -110, rAU: 104, rAL: 120, headTilt: -2, lHand: "count2" },
-  count3: { ...base(), lAU: -96, lAL: -110, rAU: 104, rAL: 120, headTilt: -2, smile: 0.4, lHand: "count3" },
+  // A4 FIX (market review §2.1 — THE MANNEQUIN V): count2/count3 keyed BOTH
+  // arms overhead (lAU -96 / rAU 104) — the symmetric cheer silhouette the
+  // panel flagged on the film's biggest beats (8:48, 9:20, 15:08). A count
+  // is ONE hand counting on fingers; the far arm stays low and open toward
+  // the content. The countN hand glyphs keep counting.
+  count2: { ...base(), lAU: -96, lAL: -110, rAU: 16, rAL: 12, headTilt: -2, lHand: "count2" },
+  count3: { ...base(), lAU: -96, lAL: -110, rAU: 34, rAL: 38, headTilt: -2, smile: 0.4, lHand: "count3" },
   // PHASE-1 VISUAL AUDIT (report Phase 1 — poses re-keyed AS SILHOUETTES;
   // frame evidence BEFORE_fix3-poses_climb): the old key had BOTH arms
   // overhead (lAU -104 / rAU 134) — the silhouette read as a cheer, not
@@ -3638,6 +3647,7 @@ function resetPropLedger() {
 
 // src/lib/engine/stickman-v2.ts
 var D2R2 = Math.PI / 180;
+var INK_CONTOUR = "#20262F";
 var FIG_BB = { on: false, minX: 0, maxX: 0, minY: 0, maxY: 0 };
 function bbReset() {
   FIG_BB.on = true;
@@ -4026,10 +4036,10 @@ function rrSub(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0, grip = 1) {
-  const HAND_SCALE = 0.72;
+  const HAND_SCALE = 0.62;
   s *= HAND_SCALE;
   const a = forearmAngle * D2R2;
-  s = Math.max(s, 24 / Math.max(0.5, rigScale));
+  s = rigScale < 1.4 ? Math.max(s, 12 / Math.max(0.5, rigScale)) : s;
   if (mode === "palm") {
     mode = "point";
   }
@@ -4070,6 +4080,15 @@ function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0,
     }
     ctx.fillStyle = col;
     ctx.fill();
+    ctx.save();
+    ctx.translate(x + Math.sin(a) * s * 0.1, y + Math.cos(a) * s * 0.1);
+    ctx.rotate(a);
+    ctx.beginPath();
+    roundRect(ctx, -s * 0.42, -s * 0.34, s * 0.56, s * 0.7, s * 0.26);
+    ctx.strokeStyle = INK_CONTOUR;
+    ctx.lineWidth = 4.2 / rigScale;
+    ctx.stroke();
+    ctx.restore();
     taper(
       ctx,
       x + Math.sin(a) * s * 0.06,
@@ -4083,9 +4102,9 @@ function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0,
     return;
   }
   if (mode === "point") {
-    const tipW = Math.max(s * 0.16, 16);
-    const distW = Math.max(s * 0.27, 15.5);
-    const proxW = Math.max(s * 0.36, 17);
+    const tipW = rigScale < 1.4 ? Math.max(s * 0.16, 12 / Math.max(0.5, rigScale)) : Math.max(s * 0.16, 3.4);
+    const distW = rigScale < 1.4 ? Math.max(s * 0.27, 14 / Math.max(0.5, rigScale)) : Math.max(s * 0.27, 4.6);
+    const proxW = rigScale < 1.4 ? Math.max(s * 0.36, 16 / Math.max(0.5, rigScale)) : Math.max(s * 0.36, 5.8);
     const knX = x + Math.sin(a) * s * 0.8, knY = y + Math.cos(a) * s * 0.8;
     const tiX = x + Math.sin(a) * s * 1.48, tiY = y + Math.cos(a) * s * 1.48;
     taper(
@@ -4130,12 +4149,21 @@ function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0,
     }
     ctx.fillStyle = col;
     ctx.fill();
+    ctx.save();
+    ctx.translate(x + Math.sin(a) * s * 0.36, y + Math.cos(a) * s * 0.36);
+    ctx.rotate(a);
+    ctx.beginPath();
+    roundRect(ctx, -s * 0.62, -s * 0.44, s * 0.84, s * 0.9, s * 0.4);
+    ctx.strokeStyle = INK_CONTOUR;
+    ctx.lineWidth = 4.2 / rigScale;
+    ctx.stroke();
+    ctx.restore();
     return;
   }
   if (mode === "open") {
     const fa = a;
     const pxn = Math.sin(fa + Math.PI / 2), pyn = Math.cos(fa + Math.PI / 2);
-    const hs = Math.max(s, 24 / 1.04);
+    const hs = rigScale < 1.4 ? Math.max(s, 12 / Math.max(0.5, rigScale)) : s;
     ctx.save();
     ctx.translate(x + Math.sin(fa) * hs * 0.3, y + Math.cos(fa) * hs * 0.3);
     ctx.rotate(fa);
@@ -4143,6 +4171,9 @@ function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0,
     ctx.beginPath();
     roundRect(ctx, -hs * 0.52, -hs * 0.4, hs * 1.04, hs * 0.82, hs * 0.32);
     ctx.fill();
+    ctx.strokeStyle = INK_CONTOUR;
+    ctx.lineWidth = 4.2 / rigScale;
+    ctx.stroke();
     ctx.restore();
     ctx.beginPath();
     const fingerN = rigScale < 1.6 ? 3 : 4;
@@ -4188,6 +4219,9 @@ function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0,
       }
     }
     ctx.fill();
+    ctx.strokeStyle = INK_CONTOUR;
+    ctx.lineWidth = 4.2 / rigScale;
+    ctx.stroke();
     ctx.restore();
     taper(
       ctx,
@@ -4240,6 +4274,15 @@ function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0,
   }
   ctx.fillStyle = col;
   ctx.fill();
+  ctx.save();
+  ctx.translate(x + Math.sin(a) * s * 0.4, y + Math.cos(a) * s * 0.4);
+  ctx.rotate(a);
+  ctx.beginPath();
+  roundRect(ctx, -s * 0.65, -s * 0.46, s * 1.3, s * 0.98, s * 0.44);
+  ctx.strokeStyle = INK_CONTOUR;
+  ctx.lineWidth = 4.2 / rigScale;
+  ctx.stroke();
+  ctx.restore();
   return;
 }
 function followChain(t, seed, anchor, restDir, seg1, seg2, gravX, gravY, damp = 0.9) {
@@ -4686,6 +4729,24 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
       ctx.beginPath();
       ctx.moveTo(lX(0.045, wH * 0.86), lY(0.045, wH * 0.86));
       ctx.lineTo(rX(0.045, wH * 0.86), rY(0.045, wH * 0.86));
+      ctx.stroke();
+    }
+    if (!prof && !worker && scale >= 1) {
+      const chX0 = lX(0.62, wW * 0.62), chY0 = lY(0.62, wW * 0.62);
+      const chX1 = lX(0.16, wW * 0.3), chY1 = lY(0.16, wW * 0.3);
+      ctx.strokeStyle = PALETTE.gold;
+      ctx.lineWidth = 1.9;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(chX0, chY0);
+      ctx.quadraticCurveTo((chX0 + chX1) / 2 - 3.5, (chY0 + chY1) / 2, chX1, chY1);
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.goldDisplay;
+      ctx.beginPath();
+      ctx.arc(chX1, chY1 + 4.4, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = INK_CONTOUR;
+      ctx.lineWidth = 2.2 / scale;
       ctx.stroke();
     }
   }
@@ -6281,7 +6342,7 @@ function drawSteward(g, side, opts = {}) {
     walkPhase = (walkPhase ?? 0) + exitP * 2.4;
     pose = Stickman.walkPose((walkPhase ?? 0) % 1, 1);
   }
-  subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 240 * scale * 0.62, 0.5);
+  subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.62);
   drawStickmanV2(ctx, x, groundY, scale, t, {
     pose,
     walkPhase,
@@ -6425,7 +6486,7 @@ function hostScene(g) {
   }
 }
 function twinNumbersScene(g) {
-  const { ctx, W, H, t, s } = g;
+  const { ctx, W, H, t, s, beatT, speaking, wordTimes, wordTexts } = g;
   bg(g, { furniture: false });
   const phase = String(s.phase ?? "intro");
   const cy = H * 0.4;
@@ -6439,12 +6500,12 @@ function twinNumbersScene(g) {
     setFont(ctx, 34, 600, FONT_UI);
     ctx.fillStyle = PALETTE.inkSoft;
     ctx.textAlign = "center";
-    ctx.fillText(corner, W / 2, H * 0.615);
+    ctx.fillText(corner, W * 0.575, H * 0.615);
     ctx.strokeStyle = rgba(PALETTE.gold, 0.35);
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(W / 2 - 330, H * 0.645);
-    ctx.lineTo(W / 2 + 330, H * 0.645);
+    ctx.moveTo(W * 0.575 - 330, H * 0.645);
+    ctx.lineTo(W * 0.575 + 330, H * 0.645);
     ctx.stroke();
     ctx.restore();
   }
@@ -6470,7 +6531,7 @@ function twinNumbersScene(g) {
       sparkles(ctx, x, cy - 60, t, showAt, { count: 9, radius: 150 });
     }
   };
-  let ax = W * 0.36, bx = W * 0.64;
+  let ax = W * 0.435, bx = W * 0.715;
   let aAt = -1, bAt = -1;
   if (phase === "intro") {
     ax = W / 2;
@@ -6494,20 +6555,49 @@ function twinNumbersScene(g) {
   }
   if (phase === "collide") {
     const cp = easeInOutSine(clamp01(t / 1100));
-    ax = lerp(W * 0.36, W * 0.395, cp);
-    bx = lerp(W * 0.64, W * 0.605, cp);
+    ax = lerp(W * 0.435, W * 0.47, cp);
+    bx = lerp(W * 0.715, W * 0.68, cp);
     aAt = -800;
     bAt = -800;
   }
   if (phase === "verdict" || phase === "reprise") {
-    ax = W * 0.37;
-    bx = W * 0.63;
+    ax = W * 0.445;
+    bx = W * 0.705;
     aAt = -800;
     bAt = -800;
   }
   if (phase !== "intro") {
     numeral(noteA, ax, aAt);
     numeral(noteB, bx, bAt);
+  }
+  if (phase !== "intro") {
+    subjectHalo(ctx, W * 0.26, H * 0.72 - 130 * 1.5 * 0.6, 300 * 1.5 * 0.62, 0.62);
+    const twinPose = Stickman.poseAt(beatT, {
+      gesture: phase === "collide" ? "crossed" : "present",
+      speaking,
+      seed: 5,
+      sentenceId: g.sentenceId,
+      prevSentenceId: g.prevSentenceId,
+      sentenceT: g.sentenceT,
+      wordTimes,
+      words: wordTexts,
+      pointBias: "right"
+    });
+    drawStickmanV2(ctx, W * 0.26, H * 0.72, 1.5, t, {
+      pose: twinPose,
+      look: 0.72,
+      talk: speaking ? talkAt(beatT, wordTimes) : 0,
+      scarf: true,
+      faceScale: 1.1,
+      wordTimes,
+      wordTexts,
+      beatT,
+      hostBody: true,
+      subject: true,
+      figureTag: "steward-twin",
+      subjectGroup: g.beat.scene.sceneKey,
+      ...phase !== "collide" && aAt !== -1 ? { pointAt: { x: ax - 190, y: cy - 110, w: 380, h: 220, touch: true, hand: "point" } } : {}
+    }, 5);
   }
   if (phase === "collide" && t > 900) {
     const a = clamp01((t - 900) / 400);
@@ -6516,9 +6606,9 @@ function twinNumbersScene(g) {
     ctx.textAlign = "center";
     setFont(ctx, 66, 800, FONT_DISPLAY);
     ctx.fillStyle = PALETTE.inkDeep;
-    ctx.fillText("Confident.", W / 2, H * 0.685);
+    ctx.fillText("Confident.", W * 0.575, H * 0.685);
     ctx.fillStyle = PALETTE.goldDisplay;
-    ctx.fillText("And unfinished.", W / 2, H * 0.685 + 74);
+    ctx.fillText("And unfinished.", W * 0.575, H * 0.685 + 74);
     ctx.restore();
     if (t < 1500) microShake(t, 900);
   }
@@ -6529,15 +6619,15 @@ function twinNumbersScene(g) {
     ctx.textAlign = "center";
     setFont(ctx, 54, 700, FONT_DISPLAY);
     ctx.fillStyle = PALETTE.inkDeep;
-    ctx.fillText("Not a documentation problem.", W / 2, H * 0.7);
+    ctx.fillText("Not a documentation problem.", W * 0.575, H * 0.7);
     ctx.fillStyle = PALETTE.goldDisplay;
-    ctx.fillText("A perception problem.", W / 2, H * 0.7 + 64);
+    ctx.fillText("A perception problem.", W * 0.575, H * 0.7 + 64);
     const rw = 360 * easeOutCubic(clamp01((t - 600) / 600));
     ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
     ctx.lineWidth = 3.5;
     ctx.beginPath();
-    ctx.moveTo(W / 2 - rw / 2, H * 0.7 + 106);
-    ctx.lineTo(W / 2 + rw / 2, H * 0.7 + 106);
+    ctx.moveTo(W * 0.575 - rw / 2, H * 0.7 + 106);
+    ctx.lineTo(W * 0.575 + rw / 2, H * 0.7 + 106);
     ctx.stroke();
     ctx.restore();
     declareOnScreenHeadline("not a documentation problem \u2014 a perception problem");
@@ -6549,7 +6639,7 @@ function twinNumbersScene(g) {
     ctx.textAlign = "center";
     setFont(ctx, 34, 600, FONT_UI);
     ctx.fillStyle = PALETTE.inkFaint;
-    ctx.fillText("where we started", W / 2, H * 0.175);
+    ctx.fillText("where we started", W * 0.575, H * 0.175);
     ctx.restore();
   }
 }
@@ -6834,15 +6924,65 @@ function fitShrink2(ctx, text, maxW, size, family) {
   }
   return s;
 }
+function steward(g, x, opts = {}) {
+  const { ctx, W, H, t, beatT, speaking, wordTimes, wordTexts } = g;
+  const seed = opts.seed ?? 5;
+  const scale = opts.scale ?? 1.3;
+  const groundY = opts.groundY ?? H * 0.68;
+  const look = opts.look ?? 0.72;
+  const pose = Stickman.poseAt(beatT, {
+    gesture: opts.gesture ?? "present",
+    speaking,
+    seed,
+    sentenceId: g.sentenceId,
+    prevSentenceId: g.prevSentenceId,
+    sentenceT: g.sentenceT,
+    wordTimes,
+    words: wordTexts,
+    // B2: the sentence gestures PRESENT TOWARD the data — the cycle's
+    // pointing slots aim at the hero object, never into dead space.
+    pointBias: look >= 0 ? "right" : "left"
+  });
+  const exitP = camState.exitCharP;
+  let ex = x;
+  let walkPhase;
+  let p2 = pose;
+  if (exitP > 0) {
+    ex += exitP * 420;
+    walkPhase = exitP * 2.2;
+    p2 = Stickman.walkPose(walkPhase % 1, 1);
+  }
+  subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.62);
+  drawStickmanV2(ctx, ex, groundY, scale, t, {
+    pose: p2,
+    walkPhase,
+    look,
+    talk: speaking ? talkAt(beatT, wordTimes) : 0,
+    scarf: true,
+    faceScale: 1.1,
+    wordTimes,
+    wordTexts,
+    beatT,
+    hostBody: true,
+    subject: true,
+    figureTag: "steward-side",
+    subjectGroup: g.beat.scene.sceneKey,
+    contact: opts.contact,
+    pointAt: opts.pointAt,
+    prop: opts.prop,
+    holdCardData: opts.holdCardData
+  }, seed);
+  registerFigure(g.beat.scene.sceneKey, "steward-side", "subject", scale, H, false);
+}
 function statCardsScene(g) {
   const { ctx, W, H, t, s } = g;
   bg2(g);
   const cards = s.cards ?? [];
   const n = cards.length;
-  const heroW = n === 1 ? 900 : 700;
+  const heroW = n === 1 ? 860 : 660;
   const gap = 80;
   const totalW = n * heroW + (n - 1) * gap;
-  const x0 = (W - totalW) / 2;
+  const x0 = (W - totalW) / 2 + W * 0.115;
   const cy = H * 0.36;
   const ch = 380;
   cards.forEach((c, i) => {
@@ -6881,6 +7021,15 @@ function statCardsScene(g) {
       sparkles(ctx, x + heroW - 90, cy + 120, t, landT, { count: 8, radius: 130 });
     }
   });
+  if (n > 0) {
+    steward(g, x0 - 150, {
+      scale: 1.35,
+      gesture: "present",
+      look: 0.72,
+      groundY: H * 0.72,
+      contact: { x: x0 + 10, y: cy + ch * 0.58, hand: "fist" }
+    });
+  }
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
 }
 function barsCompareScene(g) {
@@ -6888,8 +7037,8 @@ function barsCompareScene(g) {
   bg2(g);
   const bars = s.bars ?? [];
   const yMax = s.yMax ?? 100;
-  const x0 = W * 0.085;
-  const chartW = W * 0.8;
+  const x0 = W * 0.295;
+  const chartW = W * 0.585;
   const topY = H * 0.26;
   const rowH = Math.min(108, H * 0.44 / Math.max(1, bars.length));
   if (s.title) title(g, String(s.title), x0, H * 0.165);
@@ -6948,6 +7097,15 @@ function barsCompareScene(g) {
   ctx.moveTo(x0, topY + bars.length * rowH + 8);
   ctx.lineTo(x0 + chartW, topY + bars.length * rowH + 8);
   ctx.stroke();
+  if (bars.length > 0) {
+    const lastY = topY + (bars.length - 1) * rowH;
+    steward(g, x0 - 130, {
+      scale: 1.3,
+      groundY: H * 0.7,
+      look: 0.72,
+      pointAt: { x: x0 - 6, y: lastY - 8, w: 150, h: 46, touch: true, hand: "point" }
+    });
+  }
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
 }
 function splitNumbersScene(g) {
@@ -6955,9 +7113,10 @@ function splitNumbersScene(g) {
   bg2(g);
   const stats = s.stats ?? [];
   const mode = String(s.mode ?? "vs");
-  const panelW = W * 0.37, panelH = H * 0.42;
+  const panelW = W * 0.3, panelH = H * 0.42;
   const py = H * 0.3;
-  const px1 = W * 0.075, px2 = W * 0.555;
+  const px1 = W * 0.315, px2 = W * 0.655;
+  const midX = (px1 + panelW + px2) / 2;
   if (mode !== "vs-punch") {
     stats.slice(0, 2).forEach((st, i) => {
       const sup = slideUp(t - i * 260, 660, 40);
@@ -6987,12 +7146,12 @@ function splitNumbersScene(g) {
     ctx.lineWidth = 2.5;
     ctx.setLineDash([2, 10]);
     ctx.beginPath();
-    ctx.moveTo(W / 2, py + 30);
-    ctx.lineTo(W / 2, py + panelH - 30);
+    ctx.moveTo(midX, py + 30);
+    ctx.lineTo(midX, py + panelH - 30);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.beginPath();
-    ctx.arc(W / 2, py + panelH / 2, 40, 0, Math.PI * 2);
+    ctx.arc(midX, py + panelH / 2, 40, 0, Math.PI * 2);
     ctx.fillStyle = PALETTE.chipBg;
     ctx.fill();
     ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
@@ -7001,7 +7160,7 @@ function splitNumbersScene(g) {
     setFont(ctx, 30, 800, FONT_UI);
     ctx.fillStyle = PALETTE.goldInk;
     ctx.textAlign = "center";
-    ctx.fillText("VS", W / 2, py + panelH / 2 + 11);
+    ctx.fillText("VS", midX, py + panelH / 2 + 11);
     ctx.restore();
   }
   if (s.cornerNote) {
@@ -7012,9 +7171,17 @@ function splitNumbersScene(g) {
       setFont(ctx, 30, 500, FONT_UI);
       ctx.fillStyle = PALETTE.inkFaint;
       ctx.textAlign = "center";
-      ctx.fillText(String(s.cornerNote), W / 2, H * 0.225);
+      ctx.fillText(String(s.cornerNote), midX, H * 0.225);
       ctx.restore();
     }
+  }
+  if (stats.length > 0 && mode !== "vs-punch") {
+    steward(g, px1 - 150, {
+      scale: 1.3,
+      groundY: H * 0.7,
+      look: 0.72,
+      pointAt: { x: px1, y: py + 40, w: 150, h: 100, touch: true, hand: "point" }
+    });
   }
   if (mode === "vs-punch" && stats.length === 0) {
     const a = clamp01((t - 200) / 450);
@@ -7036,11 +7203,29 @@ function pieChartScene(g) {
   const { ctx, W, H, t, s } = g;
   bg2(g);
   const slices = s.slices ?? [];
-  const cx = W * 0.28, cy = H * 0.46, r = H * 0.24;
+  const cx = W * 0.42, cy = H * 0.46, r = H * 0.24;
   const p = clamp01(t / 1500);
-  if (s.title) title(g, String(s.title), W * 0.085, H * 0.165);
+  if (s.title) title(g, String(s.title), W * 0.3, H * 0.165);
   pieChart(ctx, { cx, cy, r, slices, p, t, donut: s.donut, centerBig: s.centerBig });
-  const lx = W * 0.5;
+  drawStickmanV2(ctx, W * 0.135, H * 0.72, 1.02, t, {
+    pose: POSES.leanIn,
+    look: 0.8,
+    scarf: false,
+    faceScale: 1.05,
+    variant: "prof",
+    figureTag: "cast-prof",
+    subjectGroup: g.beat.scene.sceneKey
+  }, 11);
+  drawStickmanV2(ctx, W * 0.215, H * 0.73, 0.94, t, {
+    pose: POSES.think,
+    look: 0.85,
+    scarf: false,
+    faceScale: 1.05,
+    variant: "worker",
+    figureTag: "cast-worker",
+    subjectGroup: g.beat.scene.sceneKey
+  }, 17);
+  const lx = W * 0.6;
   const total = slices.reduce((n, x) => n + x.value, 0);
   slices.forEach((sl, i) => {
     const la = clamp01((t - 600 - i * 340) / 420);
@@ -7062,7 +7247,7 @@ function pieChartScene(g) {
     setFont(ctx, 32, 500, FONT_UI);
     ctx.fillStyle = PALETTE.inkSoft;
     const ls = wrapText(ctx, sl.label, W - 40 - (lx + 230), 32, 500);
-    ls.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, lx + 230, ly - 8 + li * 40));
+    ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, lx + 230, ly - 8 + li * 40));
     ctx.restore();
   });
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
@@ -7080,14 +7265,14 @@ function dotGridScene(g) {
   setFont(ctx, 92, 800, FONT_DISPLAY);
   ctx.fillStyle = PALETTE.goldDisplay;
   const shown = fmtCountUp(highlight, p, { suffix: "%" });
-  ctx.fillText(shown, W / 2, H * 0.225);
+  ctx.fillText(shown, W * 0.57, H * 0.225);
   setFont(ctx, 40, 500, FONT_UI);
   ctx.fillStyle = PALETTE.inkSoft;
-  ctx.fillText(String(s.caption ?? ""), W / 2, H * 0.285);
+  ctx.fillText(String(s.caption ?? ""), W * 0.57, H * 0.285);
   ctx.restore();
   declareOnScreenHeadline(`${shown} ${String(s.caption ?? "")}`);
   {
-    const fx = W * 0.16, fy = H * 0.33, fw = W * 0.68, fh = H * 0.36;
+    const fx = W * 0.3, fy = H * 0.33, fw = W * 0.54, fh = H * 0.36;
     registerRect(`dotField@${Math.round(fx)}`, fx, fy, fw, fh);
     const cols = 10;
     const rows = Math.ceil(total / cols);
@@ -7116,6 +7301,12 @@ function dotGridScene(g) {
       }
     }
   }
+  steward(g, W * 0.155, {
+    scale: 1.3,
+    groundY: H * 0.7,
+    look: 0.72,
+    pointAt: { x: W * 0.3 - 4, y: H * 0.33 + H * 0.36 * 0.3, w: 110, h: 70, touch: true, hand: "point" }
+  });
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
 }
 var STACK_TIERS = [
@@ -7142,8 +7333,8 @@ function stackDiagramScene(g) {
   const { ctx, W, H, t, s } = g;
   bg2(g, { furniture: false });
   const tier = typeof s.tier === "number" ? s.tier : 1;
-  const cw = W * 0.62;
-  const cx = W * 0.115;
+  const cw = W * 0.52;
+  const cx = W * 0.3;
   const rowH = 190;
   const topY = H * 0.24;
   title(g, "What sits above the will", cx, H * 0.155);
@@ -7211,14 +7402,29 @@ function stackDiagramScene(g) {
       setFont(ctx, 40, 700, FONT_DISPLAY);
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.textAlign = "center";
-      ctx.fillText("\u201CWhat is this money for?\u201D", W * 0.72 + 40, H * 0.3);
+      ctx.fillText("\u201CWhat is this money for?\u201D", W * 0.885, H * 0.3);
       setFont(ctx, 30, 400, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
-      const ls = wrapText(ctx, "the question every heir eventually asks \u2014\nanswered once, in writing, above the legal layer", 470, 30, 400);
-      ls.forEach((ln, li) => ctx.fillText(ln, W * 0.72 + 40, H * 0.355 + li * 42));
+      const ls = wrapText(ctx, "the question every heir eventually asks \u2014\nanswered once, in writing, above the legal layer", 360, 30, 400);
+      ls.forEach((ln, li) => ctx.fillText(ln, W * 0.885, H * 0.355 + li * 42));
       ctx.restore();
       declareOnScreenHeadline("what is this money for");
     }
+  }
+  if (tier >= 1) {
+    steward(g, cx - 150, {
+      scale: 1.35,
+      groundY: H * 0.74,
+      look: 0.72,
+      contact: { x: cx + 8, y: topY + rowH + 34 + rowH * 0.5, hand: "fist" }
+    });
+  } else {
+    steward(g, cx - 150, {
+      scale: 1.35,
+      groundY: H * 0.74,
+      look: 0.72,
+      pointAt: { x: cx, y: topY, w: cw, h: rowH, hand: "point" }
+    });
   }
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
 }
@@ -7228,12 +7434,13 @@ function balanceScaleScene(g) {
   const side = String(s.side ?? "left");
   const headline = String(s.headline ?? "");
   const sub = String(s.sub ?? "");
-  if (headline) title(g, headline, W * 0.085, H * 0.155, 1300);
-  const pivot = { x: W / 2, y: H * 0.36 };
-  const armW = W * 0.3;
+  if (headline) title(g, headline, W * 0.3, H * 0.155, 1100);
+  const pivot = { x: W * 0.56, y: H * 0.44 };
+  const armW = W * 0.26;
   const target = side === "left" ? -1 : 1;
   const tilt = springTo(0, target * 0.075, clamp01(t / 900) * 1100, 70, 9);
-  const baseY = H * 0.72;
+  const baseY = H * 0.78;
+  const inkLine = "#20262F";
   ctx.save();
   ctx.fillStyle = "#232E44";
   ctx.strokeStyle = rgba(PALETTE.gold, 0.55);
@@ -7285,6 +7492,26 @@ function balanceScaleScene(g) {
     ctx.strokeStyle = active ? PALETTE.goldDisplay : rgba(PALETTE.gold, 0.4);
     ctx.lineWidth = active ? 3.5 : 2.5;
     ctx.stroke();
+    const ingot = p.tone === "gold" ? "STEP-UP \xB7 $0 GAIN TAX" : "NO STEP-UP";
+    const iw = p.tone === "gold" ? 306 : 176;
+    ctx.fillStyle = "#C9A25E";
+    roundRect(ctx, p.x - iw / 2, 64 - 46, iw, 40, 7);
+    ctx.fill();
+    ctx.strokeStyle = inkLine;
+    ctx.lineWidth = 2.4;
+    roundRect(ctx, p.x - iw / 2, 64 - 46, iw, 40, 7);
+    ctx.stroke();
+    ctx.fillStyle = "#B3944E";
+    roundRect(ctx, p.x - iw / 2 + 18, 64 - 74, iw - 36, 26, 6);
+    ctx.fill();
+    ctx.strokeStyle = inkLine;
+    ctx.lineWidth = 2;
+    roundRect(ctx, p.x - iw / 2 + 18, 64 - 74, iw - 36, 26, 6);
+    ctx.stroke();
+    setFont(ctx, 25, 800, FONT_UI);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#20262F";
+    ctx.fillText(ingot, p.x, 64 - 18);
     setFont(ctx, 30, 800, FONT_UI);
     ctx.textAlign = "center";
     ctx.fillStyle = active ? PALETTE.goldDisplay : PALETTE.inkSoft;
@@ -7302,13 +7529,26 @@ function balanceScaleScene(g) {
     }
   });
   ctx.restore();
+  {
+    const actPx = side === "left" ? -armW : armW;
+    const cs = Math.cos(tilt), sn = Math.sin(tilt);
+    const panX = pivot.x + actPx * cs - 64 * sn;
+    const panY = pivot.y + actPx * sn + 64 * cs;
+    const out = side === "left" ? -1 : 1;
+    steward(g, panX + out * 150, {
+      scale: 1.55,
+      groundY: H * 0.78,
+      look: side === "left" ? 0.72 : -0.72,
+      contact: { x: panX + out * 58, y: panY + 26, hand: "fist" }
+    });
+  }
   const sa = clamp01((t - 800) / 450);
   if (sa > 0 && sub) {
     ctx.save();
     ctx.globalAlpha = sa;
     setFont(ctx, 26, 600, FONT_UI);
     const chipText = sub.toUpperCase().slice(0, Math.floor(W * 0.55 / (ctx.measureText("N").width || 14)));
-    chip(ctx, chipText, W * 0.085, H * 0.205, { size: 26, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.4) });
+    chip(ctx, chipText, W * 0.3, H * 0.205, { size: 26, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.4) });
     ctx.restore();
   }
 }
@@ -7317,18 +7557,18 @@ function stateMapScene(g) {
   bg2(g);
   const states = s.states ?? [];
   const caption = String(s.caption ?? "");
-  title(g, "State law does not follow federal law", W * 0.085, H * 0.155, 1300);
+  title(g, "State law does not follow federal law", W * 0.295, H * 0.155, 1300);
   {
     const a = clamp01((t - 300) / 400);
     if (a > 0) {
       ctx.save();
       ctx.globalAlpha = a;
-      chip(ctx, caption.toUpperCase(), W * 0.085, H * 0.205, { size: 28, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45) });
+      chip(ctx, caption.toUpperCase(), W * 0.295, H * 0.205, { size: 28, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45) });
       ctx.restore();
     }
   }
-  const pw = W * 0.185, gap = W * 0.023;
-  const x0 = W * 0.085;
+  const pw = W * 0.152, gap = W * 0.02;
+  const x0 = W * 0.295;
   const py = H * 0.3, ph = H * 0.42;
   states.slice(0, 4).forEach((st, i) => {
     const delay = 500 + i * 280;
@@ -7370,28 +7610,40 @@ function stateMapScene(g) {
       setFont(ctx, 34, 600, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
       ctx.textAlign = "center";
-      ctx.fillText("federal exemption 2026: $15M per person \u2014 the states above start at $1M", W * 0.475, H * 0.8);
+      ctx.fillText("federal exemption 2026: $15M per person \u2014 the states above start at $1M", W * 0.62, H * 0.8);
       ctx.restore();
     }
   }
+  steward(g, W * 0.165, {
+    scale: 1.3,
+    groundY: H * 0.72,
+    look: 0.72,
+    pointAt: { x: x0 + 4, y: py + ph - 150, w: 130, h: 140, touch: true, hand: "point" }
+  });
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
 }
 var TRIO = [
   {
     code: "SLAT",
     name: "Spousal Lifetime Access Trust",
+    // B4 (FROM TEXT WALLS TO CHIPS): the paragraph retires — the card
+    // carries the acronym, the price block, and 3 word-chips restating
+    // the film's own card text (no new facts; the detail lives in the VO).
+    chips: ["spouse-to-spouse gift", "beneficiary keeps access", "the UHNW workhorse"],
     what: "One spouse gifts into an irrevocable trust; the beneficiary spouse keeps indirect access. The workhorse of married UHNW planning.",
     prices: ["no step-up on gifted assets", "divorce or death can sever access", "mirror SLATs \u2192 Estate of Grace risk"]
   },
   {
     code: "GRAT",
     name: "Grantor Retained Annuity Trust",
+    chips: ["asset + annuity back", "growth above hurdle passes", "a bet on outperformance"],
     what: "Transfer an asset, take back annuity payments; growth above the \xA77520 hurdle passes gift-tax-free. A bet on outperformance.",
     prices: ["miss the hurdle \u2192 a zero", "death in term \u2192 snaps back into the estate", "the remainder carries no step-up"]
   },
   {
     code: "DAPT",
     name: "Domestic Asset Protection Trust",
+    chips: ["AK \xB7 NV \xB7 SD \xB7 WY", "discretionary beneficiary", "shields future creditors"],
     what: "An irrevocable trust (AK \xB7 NV \xB7 SD \xB7 WY) where you stay a discretionary beneficiary \u2014 shielded from future creditors, proactively.",
     prices: ["only as strong as the court that respects it", "In re Huber: Washington law voided an Alaska trust", "post-claim transfers \u2192 fraudulent conveyance"]
   }
@@ -7403,8 +7655,8 @@ function trioColumnsScene(g) {
   const isPrice = s.price === true;
   const isSummary = s.summary === true;
   const chipProp = s.chip;
-  const cw = W * 0.27, gap = W * 0.025;
-  const x0 = W * 0.055;
+  const cw = W * 0.222, gap = W * 0.022;
+  const x0 = W * 0.29;
   const topY = H * 0.2;
   const chh = H * 0.58;
   TRIO.forEach((tr, i) => {
@@ -7434,22 +7686,37 @@ function trioColumnsScene(g) {
     ctx.textAlign = "center";
     ctx.fillStyle = active ? PALETTE.goldDisplay : PALETTE.inkSoft;
     ctx.fillText(tr.code, x + cw / 2, topY + lift + 66);
-    setFont(ctx, 26, 600, FONT_UI);
+    setFont(ctx, 30, 600, FONT_UI);
     ctx.fillStyle = PALETTE.inkFaint;
-    const nls = wrapText(ctx, tr.name, cw - 48, 26, 600);
-    nls.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, x + cw / 2, topY + lift + 132 + li * 32));
+    const nls = wrapText(ctx, tr.name, cw - 48, 30, 600);
+    nls.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, x + cw / 2, topY + lift + 132 + li * 34));
     const whatA = clamp01((t - delay - 300) / 420);
     if (whatA > 0 && (active || isSummary)) {
       ctx.save();
       ctx.globalAlpha = whatA;
       ctx.textAlign = "left";
-      setFont(ctx, 24, 700, FONT_UI);
+      setFont(ctx, 28, 700, FONT_UI);
       ctx.fillStyle = PALETTE.goldInk;
-      ctx.fillText("WHAT IT DOES", x + 30, topY + lift + 208);
-      setFont(ctx, 27, 400, FONT_UI);
-      ctx.fillStyle = PALETTE.inkSoft;
-      const ws = wrapText(ctx, tr.what, cw - 60, 27, 400);
-      ws.slice(0, 5).forEach((ln, li) => ctx.fillText(ln, x + 30, topY + lift + 244 + li * 36));
+      ctx.fillText("WHAT IT DOES", x + 30, topY + lift + 200);
+      tr.chips.forEach((cpt, ci) => {
+        const ca = clamp01((t - delay - 380 - ci * 300) / 360);
+        if (ca <= 0) return;
+        ctx.save();
+        ctx.globalAlpha = ca;
+        setFont(ctx, 28, 500, FONT_UI);
+        const tw = ctx.measureText(cpt).width;
+        const pwid = Math.min(tw + 40, cw - 44), pxp = x + 26, pyp = topY + lift + 224 + ci * 60;
+        ctx.fillStyle = "rgba(34,44,63,0.88)";
+        roundRect(ctx, pxp, pyp, pwid, 46, 12);
+        ctx.fill();
+        ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
+        ctx.lineWidth = 1.8;
+        roundRect(ctx, pxp, pyp, pwid, 46, 12);
+        ctx.stroke();
+        ctx.fillStyle = PALETTE.ink;
+        ctx.fillText(cpt, pxp + 20, pyp + 31);
+        ctx.restore();
+      });
       ctx.restore();
     }
     if (isPrice || isSummary) {
@@ -7458,9 +7725,9 @@ function trioColumnsScene(g) {
         ctx.save();
         ctx.globalAlpha = prA;
         ctx.textAlign = "left";
-        setFont(ctx, 24, 700, FONT_UI);
+        setFont(ctx, 28, 700, FONT_UI);
         ctx.fillStyle = PALETTE.downVivid;
-        ctx.fillText("WHAT IT COSTS", x + 30, topY + lift + 420);
+        ctx.fillText("WHAT IT COSTS", x + 30, topY + lift + 448);
         tr.prices.forEach((pr, pi) => {
           const pa = clamp01((t - delay - 700 - pi * 380) / 380);
           if (pa <= 0) return;
@@ -7470,13 +7737,13 @@ function trioColumnsScene(g) {
           ctx.lineWidth = 3;
           ctx.lineCap = "round";
           ctx.beginPath();
-          ctx.moveTo(x + 34, topY + lift + 462 + pi * 62 - 8);
-          ctx.lineTo(x + 46, topY + lift + 462 + pi * 62 + 4);
+          ctx.moveTo(x + 34, topY + lift + 488 + pi * 58 - 8);
+          ctx.lineTo(x + 46, topY + lift + 488 + pi * 58 + 4);
           ctx.stroke();
-          setFont(ctx, 25, 500, FONT_UI);
+          setFont(ctx, 28, 500, FONT_UI);
           ctx.fillStyle = PALETTE.inkSoft;
-          const pls = wrapText(ctx, pr, cw - 100, 25, 500);
-          pls.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, x + 62, topY + lift + 462 + pi * 62 + li * 30));
+          const pls = wrapText(ctx, pr, cw - 100, 28, 500);
+          pls.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, x + 62, topY + lift + 488 + pi * 58 + li * 30));
           ctx.restore();
         });
         ctx.restore();
@@ -7487,12 +7754,28 @@ function trioColumnsScene(g) {
       impactRing(ctx, x + cw / 2, topY + 48, t, delay, 150, 1, PALETTE.gold);
     }
   });
+  if (col >= 0) {
+    const colX = x0 + col * (cw + gap);
+    steward(g, colX - 110, {
+      scale: 1.4,
+      groundY: H * 0.74,
+      look: 0.72,
+      contact: { x: colX + 8, y: topY + chh * 0.55, hand: "fist" }
+    });
+  } else {
+    steward(g, x0 - 130, {
+      scale: 1.35,
+      groundY: H * 0.74,
+      look: 0.72,
+      pointAt: { x: x0, y: topY, w: cw * 3 + gap * 2, h: chh, hand: "point" }
+    });
+  }
   if (chipProp && col === 1) {
     const a = clamp01((t - 900) / 420);
     if (a > 0) {
       ctx.save();
       ctx.globalAlpha = a;
-      chip(ctx, `${chipProp.big} \u2014 ${chipProp.label}`, x0 + cw * 2 + gap + 10, topY - 52, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.5) });
+      chip(ctx, `${chipProp.big} \u2014 ${chipProp.label}`, Math.min(x0 + cw * 2 + gap + 10, W - 600), topY - 52, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.5) });
       ctx.restore();
     }
   }
@@ -7512,6 +7795,40 @@ function trioColumnsScene(g) {
 }
 
 // src/lib/engine/scenes-text.ts
+function stewardText(g, x, opts = {}) {
+  const { ctx, H, t, beatT, speaking, wordTimes, wordTexts } = g;
+  const scale = opts.scale ?? 1.4;
+  const groundY = opts.groundY ?? H * 0.72;
+  const look = opts.look ?? 0.72;
+  const pose = Stickman.poseAt(beatT, {
+    gesture: opts.gesture ?? "present",
+    speaking,
+    seed: 5,
+    sentenceId: g.sentenceId,
+    prevSentenceId: g.prevSentenceId,
+    sentenceT: g.sentenceT,
+    wordTimes,
+    words: wordTexts,
+    pointBias: look >= 0 ? "right" : "left"
+  });
+  subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.62);
+  drawStickmanV2(ctx, x, groundY, scale, t, {
+    pose,
+    look,
+    talk: speaking ? talkAt(beatT, wordTimes) : 0,
+    scarf: true,
+    faceScale: 1.1,
+    wordTimes,
+    wordTexts,
+    beatT,
+    hostBody: true,
+    subject: true,
+    figureTag: "steward-statement",
+    subjectGroup: g.beat.scene.sceneKey,
+    pointAt: opts.pointAt,
+    contact: opts.contact
+  }, 5);
+}
 function bg3(g) {
   const { ctx, W, H, t, chapterTone } = g;
   const tone = chapterTone ?? "neutral";
@@ -7525,6 +7842,7 @@ function bigTextScene(g) {
   const n = lines.length;
   const size = n >= 3 ? 84 : n === 2 ? 92 : 100;
   const lh = size * 1.24;
+  const centerX = W * 0.6;
   const startY = H / 2 - (n - 1) * lh / 2 + 10;
   lines.forEach((ln, i) => {
     const la = clamp01((t - i * 240) / 380);
@@ -7532,19 +7850,19 @@ function bigTextScene(g) {
     const sc = 1 + (1 - easeOutBack(clamp01((t - i * 240) / 520))) * 0.05;
     ctx.save();
     ctx.globalAlpha = la;
-    ctx.translate(W / 2, startY + i * lh);
+    ctx.translate(centerX, startY + i * lh);
     ctx.scale(sc, sc);
     ctx.textAlign = "center";
     setFont(ctx, size, 800, FONT_DISPLAY);
     ctx.fillStyle = i === n - 1 && n > 1 ? PALETTE.goldDisplay : PALETTE.inkDeep;
     ctx.fillText(ln, 0, 0);
-    registerText(`bigText:${i}`, W / 2 - 700, startY + i * lh - size, 1400, size * 1.3);
+    registerText(`bigText:${i}`, centerX - 700, startY + i * lh - size, 1400, size * 1.3);
     ctx.restore();
   });
   declareOnScreenHeadline(lines.join(" "));
   const landT = (n - 1) * 240 + 160;
   if (t > landT && t < landT + 700) {
-    impactRing(ctx, W / 2, startY + (n - 1) * lh, t, landT, 340, 1.3, PALETTE.gold);
+    impactRing(ctx, centerX, startY + (n - 1) * lh, t, landT, 340, 1.3, PALETTE.gold);
     microShake(t, landT);
   }
   const ua = clamp01((t - landT) / 500);
@@ -7554,10 +7872,22 @@ function bigTextScene(g) {
     ctx.lineWidth = 5;
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(W / 2 - uw / 2, startY + (n - 1) * lh + 64);
-    ctx.lineTo(W / 2 + uw / 2, startY + (n - 1) * lh + 64);
+    ctx.moveTo(centerX - uw / 2, startY + (n - 1) * lh + 64);
+    ctx.lineTo(centerX + uw / 2, startY + (n - 1) * lh + 64);
     ctx.stroke();
   }
+  stewardText(g, W * 0.165, {
+    scale: 1.45,
+    groundY: H * 0.72,
+    look: 0.72,
+    pointAt: {
+      x: centerX - 560,
+      y: startY + Math.max(0, n - 1) * lh - size * 0.8,
+      w: 1120,
+      h: size * 1.4,
+      hand: "point"
+    }
+  });
 }
 function stampCardScene(g) {
   const { ctx, W, H, t, s } = g;
@@ -7570,7 +7900,7 @@ function stampCardScene(g) {
   const sc = 1.5 - 0.5 * easeOutBack(p);
   const rot = -0.1 + hash01(3) * 0.05;
   const main = tone === "down" ? PALETTE.down : PALETTE.gold;
-  const cx = W / 2, cy = H * 0.4;
+  const cx = W * 0.58, cy = H * 0.4;
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(rot);
@@ -7603,7 +7933,7 @@ function stampCardScene(g) {
       setFont(ctx, 44, 500, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
       ctx.textAlign = "center";
-      ctx.fillText(sub, W / 2, H * 0.585);
+      ctx.fillText(sub, W * 0.58, H * 0.585);
       ctx.restore();
     }
   }
@@ -7613,11 +7943,17 @@ function stampCardScene(g) {
       ctx.save();
       ctx.globalAlpha = a;
       const label = `${dataChip.big} \u2014 ${dataChip.label}`;
-      chip(ctx, label, W / 2 - 380, H * 0.66, { size: 32, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.5) });
+      chip(ctx, label, W * 0.58 - 380, H * 0.66, { size: 32, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.5) });
       ctx.restore();
     }
   }
   declareOnScreenHeadline(stamp);
+  stewardText(g, W * 0.155, {
+    scale: 1.45,
+    groundY: H * 0.72,
+    look: 0.72,
+    pointAt: { x: cx - pw / 2 - 6, y: cy - ph / 2, w: pw + 12, h: ph, hand: "point" }
+  });
 }
 function quoteCardScene(g) {
   const { ctx, W, H, t, s } = g;
@@ -7631,17 +7967,17 @@ function quoteCardScene(g) {
   ctx.globalAlpha = sup.a;
   ctx.translate(0, sup.dy);
   ctx.fillStyle = "rgba(26,35,52,0.92)";
-  roundRect(ctx, W * 0.065, by, W * 0.87, bh, 24);
+  roundRect(ctx, W * 0.275, by, W * 0.645, bh, 24);
   ctx.fill();
   ctx.strokeStyle = rgba(PALETTE.gold, 0.42);
   ctx.lineWidth = 2;
-  roundRect(ctx, W * 0.065, by, W * 0.87, bh, 24);
+  roundRect(ctx, W * 0.275, by, W * 0.645, bh, 24);
   ctx.stroke();
   const lit = ctx.createLinearGradient(0, by, 0, by + 70);
   lit.addColorStop(0, rgba("#FFFFFF", 0.06));
   lit.addColorStop(1, rgba("#FFFFFF", 0));
   ctx.fillStyle = lit;
-  roundRect(ctx, W * 0.065, by, W * 0.87, 70, 24);
+  roundRect(ctx, W * 0.275, by, W * 0.645, 70, 24);
   ctx.fill();
   ctx.restore();
   const qa = clamp01(t / 700) * 0.16;
@@ -7649,7 +7985,7 @@ function quoteCardScene(g) {
   ctx.globalAlpha = qa * (0.9 + Math.sin(t / 3400) * 0.1);
   setFont(ctx, 340, 900, FONT_DISPLAY);
   ctx.fillStyle = PALETTE.goldDisplay;
-  ctx.fillText("\u201C", W * 0.085, by + 300);
+  ctx.fillText("\u201C", W * 0.295, by + 300);
   ctx.restore();
   if (kicker2) {
     const ka = clamp01((t - 200) / 380);
@@ -7658,12 +7994,12 @@ function quoteCardScene(g) {
     setFont(ctx, LABEL_FLOOR, 700, FONT_UI);
     ctx.fillStyle = PALETTE.goldInk;
     ctx.textAlign = "left";
-    ctx.fillText(kicker2.toUpperCase(), W * 0.13, by + 96);
+    ctx.fillText(kicker2.toUpperCase(), W * 0.34, by + 96);
     ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(W * 0.13 - 26, by + 86);
-    ctx.lineTo(W * 0.13 - 8, by + 86);
+    ctx.moveTo(W * 0.34 - 26, by + 86);
+    ctx.lineTo(W * 0.34 - 8, by + 86);
     ctx.stroke();
     ctx.restore();
   }
@@ -7675,8 +8011,8 @@ function quoteCardScene(g) {
     setFont(ctx, 56, 700, FONT_DISPLAY);
     ctx.fillStyle = i === lines.length - 1 ? PALETTE.goldDisplay : PALETTE.inkDeep;
     ctx.textAlign = "left";
-    ctx.fillText(ln, W * 0.135, by + 200 + i * 76);
-    registerText(`quote:${i}`, W * 0.13, by + 160 + i * 76, W * 0.74, 64);
+    ctx.fillText(ln, W * 0.345, by + 200 + i * 76);
+    registerText(`quote:${i}`, W * 0.34, by + 160 + i * 76, W * 0.52, 64);
     ctx.restore();
   });
   declareOnScreenHeadline(lines.join(" "));
@@ -7685,14 +8021,14 @@ function quoteCardScene(g) {
   ctx.lineWidth = 5;
   ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.moveTo(W * 0.115, by + 150);
-  ctx.lineTo(W * 0.115, by + 150 + barH);
+  ctx.moveTo(W * 0.325, by + 150);
+  ctx.lineTo(W * 0.325, by + 150 + barH);
   ctx.stroke();
   const ia = clamp01((t - 900) / 400);
   if (ia > 0) {
     ctx.save();
     ctx.globalAlpha = ia;
-    const ix = W * 0.115 + 8, iy = by + bh - 74;
+    const ix = W * 0.325 + 8, iy = by + bh - 74;
     ctx.beginPath();
     ctx.arc(ix, iy, 30, 0, Math.PI * 2);
     ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
@@ -7724,6 +8060,12 @@ function quoteCardScene(g) {
     ctx.restore();
   }
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
+  stewardText(g, W * 0.165, {
+    scale: 1.45,
+    groundY: H * 0.72,
+    look: 0.72,
+    pointAt: { x: W * 0.275, y: by, w: 70, h: bh, hand: "point" }
+  });
 }
 var LAYERS = [
   { n: 1, name: "Documents", desc: "will, POAs, directives, the right trusts \u2014 current, signed, and FUNDED" },
@@ -7741,15 +8083,15 @@ function scorecardScene(g) {
   setFont(ctx, LABEL_FLOOR, 700, FONT_UI);
   ctx.fillStyle = PALETTE.goldInk;
   ctx.textAlign = "left";
-  ctx.fillText("THE FIVE-LAYER TEST", W * 0.085, H * 0.135);
+  ctx.fillText("THE FIVE-LAYER TEST", W * 0.285, H * 0.135);
   if (focus >= 0) {
-    chip(ctx, "SCREENSHOT THIS", W * 0.7, H * 0.112, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.55) });
+    chip(ctx, "SCREENSHOT THIS", W * 0.775, H * 0.112, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.55) });
   }
   ctx.restore();
   const rowH = focus >= 0 ? 112 : 100;
   const topY = H * 0.165;
-  const lw = W * 0.83;
-  const lx = W * 0.085;
+  const lw = W * 0.62;
+  const lx = W * 0.285;
   LAYERS.forEach((layer, i) => {
     const ra = clamp01((t - 200 - i * 200) / 380);
     if (ra <= 0) return;
@@ -7811,7 +8153,7 @@ function scorecardScene(g) {
       setFont(ctx, 42, 700, FONT_DISPLAY);
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.textAlign = "center";
-      ctx.fillText("A plan is finished when all five are true.", W / 2, Math.min(topY + 5 * (rowH + 12) + 76, CAPTION_GUARD));
+      ctx.fillText("A plan is finished when all five are true.", W * 0.595, Math.min(topY + 5 * (rowH + 12) + 76, CAPTION_GUARD));
       ctx.restore();
       declareOnScreenHeadline("a plan is finished when all five are true");
     }
@@ -7823,9 +8165,24 @@ function scorecardScene(g) {
       setFont(ctx, 38, 500, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
       ctx.textAlign = "center";
-      ctx.fillText("run your own plan against it \u2014 or better, run it with your attorney", W / 2, topY + 5 * (rowH + 12) + 60);
+      ctx.fillText("run your own plan against it \u2014 or better, run it with your attorney", W * 0.595, topY + 5 * (rowH + 12) + 60);
       ctx.restore();
     }
+  }
+  if (focus >= 0) {
+    stewardText(g, lx - 155, {
+      scale: 1.4,
+      groundY: H * 0.74,
+      look: 0.72,
+      pointAt: { x: lx, y: topY + focus * (rowH + 12), w: lw, h: rowH, touch: true, hand: "point" }
+    });
+  } else {
+    stewardText(g, lx - 155, {
+      scale: 1.4,
+      groundY: H * 0.74,
+      look: 0.72,
+      pointAt: { x: lx, y: topY, w: lw, h: 5 * (rowH + 12), hand: "point" }
+    });
   }
 }
 var CAPTION_GUARD = 980;

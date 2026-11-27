@@ -40,6 +40,16 @@ import { notePropDraw } from './scene-props';
 const D2R = Math.PI / 180;
 
 /**
+ * A1 FIX (market review §2.1 — ONE LINE LANGUAGE): the head wears a 4.5px
+ * screen-space ink contour while the hands shipped as bare ivory fills —
+ * two finishes on one figure ("outlined clip-art head, detached white
+ * blobs"). Every palm mass now carries THIS contour: same ink, same 4.2px
+ * screen weight as the head's, so head / limbs / hands read as one drawer,
+ * one pencil. (Matches inkDark in drawStickmanV2 — one source of truth.)
+ */
+const INK_CONTOUR = '#20262F';
+
+/**
  * PHASE 3 (Composition & value) — the figure's drawn-bbox tracker. One
  * figure at a time: drawStickmanV2 resets it at entry, the joint/anchor
  * sites touch it as they compute positions, and the subject registers
@@ -782,7 +792,14 @@ export function handGlyph(
   grip = 1                       // PANEL ACCEPTANCE (audit FIX 5): the re-grip flex
                                  // 0.84..1.16 — finger splay breathes on a slow clock
 ): void {
-  const HAND_SCALE = 0.72; // AURUM: ivory hands bloom on the dark field
+  // A2 FIX (market review §2.1 — BALLOON HANDS): HAND_SCALE 0.72 → 0.62.
+  // One sizing law: the hand rides the WRIST taper (palm mass ≈ 1.6× the
+  // wrist width), never a screen clamp — the 24px screen floor below made
+  // the palm 2.5× the 19px wrist at hero rigs ("bigger than the mouth on
+  // the same face" — the single fastest cheap-mascot tell). A 12px SCREEN
+  // floor survives only below rig 1.4, where the feed twin needs the hand
+  // to exist at all.
+  const HAND_SCALE = 0.62; // A2: wrist-proportional hands (mass = 1.6x wrist)
   s *= HAND_SCALE;
   const a = forearmAngle * D2R;
   // FP0 (Verdict P0 — SCREEN-SPACE HAND FLOORS): hands were sized in fixed
@@ -802,7 +819,10 @@ export function handGlyph(
   // the contact verbs fire. The palm floor rises to 24px screen space and
   // the fingertip to 16px (below) — the smallest hand that reads as a
   // hand WITH a gesture at a side rig, per the report's own floors.
-  s = Math.max(s, 24 / Math.max(0.5, rigScale));
+  // A2 FIX (market review §2.1): the 24px screen floor retires at working
+  // rigs — hands size from the wrist, not from a screen clamp (the balloon
+  // read). Below rig 1.4 a 12px screen floor keeps the feed twin's hand.
+  s = rigScale < 1.4 ? Math.max(s, 12 / Math.max(0.5, rigScale)) : s;
   // P1-2 (100-judge audit, Table 3 — HANDS): the FIST + COUNT glyphs.
   // "Featureless mitts in every pose" / "a withered claw" — and the
   // count poses had nothing to count WITH. The fist: a rounded mass + a
@@ -903,6 +923,17 @@ export function handGlyph(
     }
     ctx.fillStyle = col; // AFTER restore — the fix that un-lemons the hand
     ctx.fill();
+    // A1 (ONE LINE LANGUAGE): the palm mass wears the same ink contour the
+    // head wears — the fist stops reading as a detached white blob.
+    ctx.save();
+    ctx.translate(x + Math.sin(a) * s * 0.1, y + Math.cos(a) * s * 0.1);
+    ctx.rotate(a);
+    ctx.beginPath();
+    roundRect(ctx, -s * 0.42, -s * 0.34, s * 0.56, s * 0.7, s * 0.26);
+    ctx.strokeStyle = INK_CONTOUR;
+    ctx.lineWidth = 4.2 / rigScale;
+    ctx.stroke();
+    ctx.restore();
     // the thumb bar across the fist — the closed-hand read
     taper(ctx, x + Math.sin(a) * s * 0.06, y + Math.cos(a) * s * 0.06,
       x + Math.sin(a + 1.15) * s * 0.52, y + Math.cos(a + 1.15) * s * 0.52,
@@ -935,9 +966,13 @@ export function handGlyph(
     // A3 FIX (100-JUDGE PANEL REPORT §2.1): the fingertip floor rises 14 →
     // 16px screen space — the pointing hand lands as a HAND with a
     // fingertip at every contact rig (the Mag-7 fundSplit staging test).
-    const tipW = Math.max(s * 0.16, 16);
-    const distW = Math.max(s * 0.27, 15.5);
-    const proxW = Math.max(s * 0.36, 17);
+    // A2 FIX (market review §2.1): the 14–17px LOCAL floors trumpeted the
+    // finger to ~40px screen at hero rigs — a trumpet on a 19px wrist. Above
+    // rig 1.4 the tip rides the wrist taper (proportional, never a trumpet);
+    // below, a 12px screen floor keeps the contact tip alive on the feed twin.
+    const tipW = rigScale < 1.4 ? Math.max(s * 0.16, 12 / Math.max(0.5, rigScale)) : Math.max(s * 0.16, 3.4);
+    const distW = rigScale < 1.4 ? Math.max(s * 0.27, 14 / Math.max(0.5, rigScale)) : Math.max(s * 0.27, 4.6);
+    const proxW = rigScale < 1.4 ? Math.max(s * 0.36, 16 / Math.max(0.5, rigScale)) : Math.max(s * 0.36, 5.8);
     const knX = x + Math.sin(a) * s * 0.80, knY = y + Math.cos(a) * s * 0.80;
     const tiX = x + Math.sin(a) * s * 1.48, tiY = y + Math.cos(a) * s * 1.48;
     taper(ctx, x + Math.sin(a) * s * 0.06, y + Math.cos(a) * s * 0.06,
@@ -979,6 +1014,17 @@ export function handGlyph(
     }
     ctx.fillStyle = col; // AFTER restore — the fix that un-lemons the hand
     ctx.fill();
+    // A1 (ONE LINE LANGUAGE): the pointing palm mass takes the head's ink
+    // contour — the touch lands as a drawn hand, not a floating pad.
+    ctx.save();
+    ctx.translate(x + Math.sin(a) * s * 0.36, y + Math.cos(a) * s * 0.36);
+    ctx.rotate(a);
+    ctx.beginPath();
+    roundRect(ctx, -s * 0.62, -s * 0.44, s * 0.84, s * 0.9, s * 0.4);
+    ctx.strokeStyle = INK_CONTOUR;
+    ctx.lineWidth = 4.2 / rigScale;
+    ctx.stroke();
+    ctx.restore();
     return;
   }
   // ── 100-JUDGE VISUAL AUDIT (Phase 1) — THE OPEN PALM ──
@@ -1009,7 +1055,12 @@ export function handGlyph(
     // A3 FIX (100-JUDGE PANEL REPORT §2.1): the open-hand palm lifts to the
     // 24px floor (riding the same screen-space floor as the palm glyph) —
     // proportionate at every staging.
-    const hs = Math.max(s, 24 / 1.04);
+    // A2 FIX (market review §2.1 — THE BALLOON ROOT CAUSE): this floor was
+    // a screen-space 24px written as 23 LOCAL units with no rig division —
+    // at the hero rig it bloomed to ~59px, the balloon palm the panel
+    // measured at 2.5× the wrist. Wrist-proportional above rig 1.4; the
+    // 12px screen floor only on the feed twin.
+    const hs = rigScale < 1.4 ? Math.max(s, 12 / Math.max(0.5, rigScale)) : s;
     ctx.save();
     ctx.translate(x + Math.sin(fa) * hs * 0.30, y + Math.cos(fa) * hs * 0.30);
     ctx.rotate(fa);
@@ -1017,6 +1068,11 @@ export function handGlyph(
     ctx.beginPath();
     roundRect(ctx, -hs * 0.52, -hs * 0.40, hs * 1.04, hs * 0.82, hs * 0.32);
     ctx.fill();
+    // A1 (ONE LINE LANGUAGE): the open palm's wedge takes the head's ink
+    // contour — one drawer for every mass on the figure.
+    ctx.strokeStyle = INK_CONTOUR;
+    ctx.lineWidth = 4.2 / rigScale;
+    ctx.stroke();
     ctx.restore();
     // four separated fingers — the count glyph's PROVEN finger path (roots
     // buried in the wedge, quadratic-capped tips, fan ±0.30 rad breathing
@@ -1077,6 +1133,10 @@ export function handGlyph(
       }
     }
     ctx.fill();
+    // A1 (ONE LINE LANGUAGE): the pinch's folded mass takes the ink contour.
+    ctx.strokeStyle = INK_CONTOUR;
+    ctx.lineWidth = 4.2 / rigScale;
+    ctx.stroke();
     ctx.restore();
     // the index — curls from the mass to the pinch point (1.0s out)
     taper(ctx, x + Math.sin(fa) * s * 0.18, y + Math.cos(fa) * s * 0.18,
@@ -1151,6 +1211,18 @@ export function handGlyph(
   }
   ctx.fillStyle = col; // AFTER restore — the fix that un-lemons the hand
   ctx.fill();
+  // A1 (ONE LINE LANGUAGE): the mitten's capsule wears the head's ink
+  // contour at the same 4.2px screen weight — the raised hand reads as a
+  // DRAWN hand against the sky, never a detached white blob again.
+  ctx.save();
+  ctx.translate(x + Math.sin(a) * s * 0.4, y + Math.cos(a) * s * 0.4);
+  ctx.rotate(a);
+  ctx.beginPath();
+  roundRect(ctx, -s * 0.65, -s * 0.46, s * 1.3, s * 0.98, s * 0.44);
+  ctx.strokeStyle = INK_CONTOUR;
+  ctx.lineWidth = 4.2 / rigScale;
+  ctx.stroke();
+  ctx.restore();
   return;
 }
 
@@ -2281,6 +2353,30 @@ export function drawStickmanV2(
       ctx.beginPath();
       ctx.moveTo(lX(0.045, wH * 0.86), lY(0.045, wH * 0.86));
       ctx.lineTo(rX(0.045, wH * 0.86), rY(0.045, wH * 0.86));
+      ctx.stroke();
+    }
+    // A3 FIX (market review §2.1 — THE OWNED SILHOUETTE): the pocket-watch
+    // fob — the estate theme's ONE theme-true accessory, always on the host
+    // (a signature, not a per-beat costume). A gold chain drops from the
+    // vest's chest line to a watch disc at the hip: nameable at working
+    // rigs, a gold accent at feed scale. The prof/worker keep their own
+    // gear (cast by silhouette, not by brand).
+    if (!prof && !worker && scale >= 1.0) {
+      const chX0 = lX(0.62, wW * 0.62), chY0 = lY(0.62, wW * 0.62);
+      const chX1 = lX(0.16, wW * 0.30), chY1 = lY(0.16, wW * 0.30);
+      ctx.strokeStyle = PALETTE.gold;
+      ctx.lineWidth = 1.9;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(chX0, chY0);
+      ctx.quadraticCurveTo((chX0 + chX1) / 2 - 3.5, (chY0 + chY1) / 2, chX1, chY1);
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.goldDisplay;
+      ctx.beginPath();
+      ctx.arc(chX1, chY1 + 4.4, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = INK_CONTOUR;
+      ctx.lineWidth = 2.2 / scale;
       ctx.stroke();
     }
   }

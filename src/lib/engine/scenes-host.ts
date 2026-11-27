@@ -93,7 +93,9 @@ function drawSteward(
   }
 
   // the lit halo — the figure reads as lit in a room, not pasted on the field
-  subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 240 * scale * 0.62, 0.5);
+  // B5 (THE STAGE IS A VOID): the key-light pool widens and warms with the
+  // raised room registers — the halo is the figure's light IN the office.
+  subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.62);
 
   drawStickmanV2(ctx, x, groundY, scale, t, {
     pose,
@@ -271,7 +273,7 @@ export function hostScene(g: SceneCtx): void {
 // THE TWIN NUMBERS — the film's signature set piece (67% vs 53%)
 // ══════════════════════════════════════════════════════════════════════════════
 export function twinNumbersScene(g: SceneCtx): void {
-  const { ctx, W, H, t, s } = g;
+  const { ctx, W, H, t, s, beatT, speaking, wordTimes, wordTexts } = g;
   bg(g, { furniture: false });
   const phase = String(s.phase ?? 'intro');
   const cy = H * 0.40;
@@ -287,13 +289,13 @@ export function twinNumbersScene(g: SceneCtx): void {
     setFont(ctx, 34, 600, FONT_UI);
     ctx.fillStyle = PALETTE.inkSoft;
     ctx.textAlign = 'center';
-    ctx.fillText(corner, W / 2, H * 0.615);
+    ctx.fillText(corner, W * 0.575, H * 0.615);
     // the hairline frame
     ctx.strokeStyle = rgba(PALETTE.gold, 0.35);
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(W / 2 - 330, H * 0.645);
-    ctx.lineTo(W / 2 + 330, H * 0.645);
+    ctx.moveTo(W * 0.575 - 330, H * 0.645);
+    ctx.lineTo(W * 0.575 + 330, H * 0.645);
     ctx.stroke();
     ctx.restore();
   }
@@ -329,8 +331,10 @@ export function twinNumbersScene(g: SceneCtx): void {
     }
   };
 
-  // positions by phase
-  let ax = W * 0.36, bx = W * 0.64;
+  // positions by phase — B1: the whole composition shifts into the content
+  // column and the Steward presents the film's signature numbers (he was
+  // never in this scene; the numbers floated alone).
+  let ax = W * 0.435, bx = W * 0.715;
   let aAt = -1, bAt = -1;
   if (phase === 'intro') { ax = W / 2; bx = W / 2; }
   if (phase === 'beside') { aAt = 200; bAt = 700; }
@@ -341,18 +345,54 @@ export function twinNumbersScene(g: SceneCtx): void {
   // the collide convergence — the numerals close in but never overlap
   if (phase === 'collide') {
     const cp = easeInOutSine(clamp01(t / 1100));
-    ax = lerp(W * 0.36, W * 0.395, cp);
-    bx = lerp(W * 0.64, W * 0.605, cp);
+    ax = lerp(W * 0.435, W * 0.47, cp);
+    bx = lerp(W * 0.715, W * 0.68, cp);
     aAt = -800; bAt = -800;
   }
   if (phase === 'verdict' || phase === 'reprise') {
-    ax = W * 0.37; bx = W * 0.63;
+    ax = W * 0.445; bx = W * 0.705;
     aAt = -800; bAt = -800;
   }
 
   if (phase !== 'intro') {
     numeral(noteA, ax, aAt);
     numeral(noteB, bx, bAt);
+  }
+
+  // B1/B2 — the Steward IN the signature scene: fingertip ON the first
+  // numeral's plate in beside/verdict/reprise; arms CROSSED at the data
+  // during the collide (the sanctioned refusal — nothing to touch while
+  // two contradictory numbers collide).
+  if (phase !== 'intro') {
+    subjectHalo(ctx, W * 0.26, H * 0.72 - 130 * 1.5 * 0.6, 300 * 1.5 * 0.62, 0.62);
+    const twinPose = Stickman.poseAt(beatT, {
+      gesture: phase === 'collide' ? 'crossed' : 'present',
+      speaking,
+      seed: 5,
+      sentenceId: g.sentenceId,
+      prevSentenceId: g.prevSentenceId,
+      sentenceT: g.sentenceT,
+      wordTimes,
+      words: wordTexts,
+      pointBias: 'right',
+    });
+    drawStickmanV2(ctx, W * 0.26, H * 0.72, 1.5, t, {
+      pose: twinPose,
+      look: 0.72,
+      talk: speaking ? talkAt(beatT, wordTimes) : 0,
+      scarf: true,
+      faceScale: 1.1,
+      wordTimes,
+      wordTexts,
+      beatT,
+      hostBody: true,
+      subject: true,
+      figureTag: 'steward-twin',
+      subjectGroup: g.beat.scene.sceneKey,
+      ...(phase !== 'collide' && aAt !== -1
+        ? { pointAt: { x: ax - 190, y: cy - 110, w: 380, h: 220, touch: true, hand: 'point' as const } }
+        : {}),
+    }, 5);
   }
 
   // the collide payoff — "CONFIDENT. AND UNFINISHED."
@@ -363,9 +403,9 @@ export function twinNumbersScene(g: SceneCtx): void {
     ctx.textAlign = 'center';
     setFont(ctx, 66, 800, FONT_DISPLAY);
     ctx.fillStyle = PALETTE.inkDeep;
-    ctx.fillText('Confident.', W / 2, H * 0.685);
+    ctx.fillText('Confident.', W * 0.575, H * 0.685);
     ctx.fillStyle = PALETTE.goldDisplay;
-    ctx.fillText('And unfinished.', W / 2, H * 0.685 + 74);
+    ctx.fillText('And unfinished.', W * 0.575, H * 0.685 + 74);
     ctx.restore();
     if (t < 1500) microShake(t, 900);
   }
@@ -377,16 +417,16 @@ export function twinNumbersScene(g: SceneCtx): void {
     ctx.textAlign = 'center';
     setFont(ctx, 54, 700, FONT_DISPLAY);
     ctx.fillStyle = PALETTE.inkDeep;
-    ctx.fillText('Not a documentation problem.', W / 2, H * 0.70);
+    ctx.fillText('Not a documentation problem.', W * 0.575, H * 0.70);
     ctx.fillStyle = PALETTE.goldDisplay;
-    ctx.fillText('A perception problem.', W / 2, H * 0.70 + 64);
+    ctx.fillText('A perception problem.', W * 0.575, H * 0.70 + 64);
     // the rule
     const rw = 360 * easeOutCubic(clamp01((t - 600) / 600));
     ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
     ctx.lineWidth = 3.5;
     ctx.beginPath();
-    ctx.moveTo(W / 2 - rw / 2, H * 0.70 + 106);
-    ctx.lineTo(W / 2 + rw / 2, H * 0.70 + 106);
+    ctx.moveTo(W * 0.575 - rw / 2, H * 0.70 + 106);
+    ctx.lineTo(W * 0.575 + rw / 2, H * 0.70 + 106);
     ctx.stroke();
     ctx.restore();
     declareOnScreenHeadline('not a documentation problem — a perception problem');
@@ -399,7 +439,7 @@ export function twinNumbersScene(g: SceneCtx): void {
     ctx.textAlign = 'center';
     setFont(ctx, 34, 600, FONT_UI);
     ctx.fillStyle = PALETTE.inkFaint;
-    ctx.fillText('where we started', W / 2, H * 0.175);
+    ctx.fillText('where we started', W * 0.575, H * 0.175);
     ctx.restore();
   }
 }

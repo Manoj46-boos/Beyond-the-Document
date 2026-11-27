@@ -128,11 +128,20 @@ export const POSES: Record<string, Pose> = {
   pointL: { ...base(), lAU: -78, lAL: -96, rAU: 8, rAL: 6, headTilt: 3, lean: -2, lLU: -7, rLU: 9, rLL: 5, lHand: 'point' },
   present: { ...base(), lAU: -26, lAL: -32, rAU: 54, rAL: 76, smile: 0.5, lean: 2, lLU: -8, rLU: 9, rLL: 6 }, // PHASE-1: the mitten presents
   think: { ...base(), rAU: 14, rAL: 150, lAU: -14, lAL: -10, headTilt: 5, browRaise: 0.35 },
-  shrug: { ...base(), lAU: -66, lAL: -132, rAU: 68, rAL: 128, headTilt: 6, browRaise: 0.6, smile: 0.15 },
+  // A4 FIX: the shrug was a matched double splay (lAU -66 / rAU 68, both
+  // elbows folded flat) — the same mannequin V at shoulder height. A shrug
+  // that reads: the NEAR arm carries the palm-up question, the far arm
+  // stays relaxed at the side, the head tilts into it.
+  shrug: { ...base(), lAU: -58, lAL: -98, rAU: 18, rAL: 16, headTilt: 6, browRaise: 0.6, smile: 0.15 },
   wave: { ...base(), rAU: 104, rAL: 152, lAU: -8, lAL: -6, smile: 0.7, browRaise: 0.4 },
   count1: { ...base(), lAU: -96, lAL: -110, rAU: 10, rAL: 8, headTilt: -2, lHand: 'count1' },
-  count2: { ...base(), lAU: -96, lAL: -110, rAU: 104, rAL: 120, headTilt: -2, lHand: 'count2' },
-  count3: { ...base(), lAU: -96, lAL: -110, rAU: 104, rAL: 120, headTilt: -2, smile: 0.4, lHand: 'count3' },
+  // A4 FIX (market review §2.1 — THE MANNEQUIN V): count2/count3 keyed BOTH
+  // arms overhead (lAU -96 / rAU 104) — the symmetric cheer silhouette the
+  // panel flagged on the film's biggest beats (8:48, 9:20, 15:08). A count
+  // is ONE hand counting on fingers; the far arm stays low and open toward
+  // the content. The countN hand glyphs keep counting.
+  count2: { ...base(), lAU: -96, lAL: -110, rAU: 16, rAL: 12, headTilt: -2, lHand: 'count2' },
+  count3: { ...base(), lAU: -96, lAL: -110, rAU: 34, rAL: 38, headTilt: -2, smile: 0.4, lHand: 'count3' },
   // PHASE-1 VISUAL AUDIT (report Phase 1 — poses re-keyed AS SILHOUETTES;
   // frame evidence BEFORE_fix3-poses_climb): the old key had BOTH arms
   // overhead (lAU -104 / rAU 134) — the silhouette read as a cheer, not

@@ -571,17 +571,20 @@ export function scenePlate(
       const u = hashPanel(i);
       const pw = W * (0.075 + hashPanel(i + 40) * 0.045);
       const px = W * (0.08 + u * 0.84) - pw / 2;
-      ctx.fillStyle = rgba('#2A3550', 0.10);
+      // B5 FIX (market review §2.1 — THE STAGE IS A VOID): the wall shipped
+      // at 0.10 alpha — invisible at feed scale. 2x: the coffered office
+      // wall READS on the 320px twin while staying structure, not mass.
+      ctx.fillStyle = rgba('#2A3550', 0.20);
       roundRect(ctx, px, panelTop, pw, panelBottom - panelTop, 8);
       ctx.fill();
-      ctx.strokeStyle = rgba(PALETTE.gold, 0.10);
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.22);
       ctx.lineWidth = 1.6;
       roundRect(ctx, px, panelTop, pw, panelBottom - panelTop, 8);
       ctx.stroke();
     }
     // the console table — a low silhouette on the left floor edge
     const py = H * 0.72, px0 = W * 0.045, pw = W * 0.068;
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.16);
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.40);
     ctx.lineWidth = 3.5;
     ctx.beginPath();
     ctx.moveTo(px0, py);
@@ -592,7 +595,7 @@ export function scenePlate(
     ctx.lineTo(px0 + pw * 0.88, py + H * 0.05);
     ctx.stroke();
     // a ledger book + lamp on the console (the room's warm light source)
-    glowBlob(ctx, px0 + pw * 0.5, py - H * 0.05, W * 0.05, PALETTE.gold, 0.10);
+    glowBlob(ctx, px0 + pw * 0.5, py - H * 0.05, W * 0.05, PALETTE.gold, 0.24);
   }
   setRoomFamily(family ?? null);
   ctx.restore();
