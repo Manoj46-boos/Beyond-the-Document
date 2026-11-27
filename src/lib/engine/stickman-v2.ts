@@ -274,7 +274,15 @@ function drawMouthV2(
   // mouth is the face's third mass. C1 FIX re-caps the floors (17 → 13
   // hero / 10 → 9 compact): the mouth stays third behind the eyes and
   // brows — speech presence without the yelling void.
-  const wFloor = bigFace ? 13 : 9;
+  // C5 FIX (market review §2.1 — THE MOUTH IS BELOW THE LEGIBILITY FLOOR):
+  // at the default faceScale 1.12 and working rigs 1.0-1.5 the mouth
+  // measured ~13px at 1080p — invisible at feed, so for 18 of 20 minutes
+  // the presenter talked with no visible mouth ("read it or hide it" —
+  // premium reads it). The floors lift one register (16 hero / 13
+  // working) and the open width rides the talk envelope harder; the
+  // mouth stays THIRD mass behind the eyes and brows, but it now EXISTS
+  // at every rig the film stages speech at.
+  const wFloor = bigFace ? 16 : 13;
   const mouthCavity = (cx: number, cy: number, rw: number, rh: number): void => {
     // C1 FIX: cavity alpha 0.50 → 0.32 and the tongue hint 0.38 → 0.26 —
     // the open mouth reads as a soft articulated shape, never as the black
@@ -303,7 +311,7 @@ function drawMouthV2(
   if (viseme !== 'X' && talk > 0.15) {
     // C1 FIX: every open register caps at ~60% of its former height so the
     // talking mouth stays the face's SECOND mass behind the eyes.
-    const w = Math.max(wFloor, 6 + talk * 4);
+    const w = Math.max(wFloor, 8 + talk * 5);
     const h = (2.5 + talk * 4.5) * jawX;
     switch (viseme) {
       case 'A': // closed (MBP) — flat line, slightly compressed
@@ -653,8 +661,15 @@ export function limb2(
   // 100-JUDGE AUDIT (Part 8.3 — HAND-DRAWN LINE TEXTURE): each limb segment
   // picks up a slightly different stroke weight from the 6-variation cycle,
   // so the line itself reads as "drawn by hand" instead of "rendered".
-  const t0 = lineTexNext();
-  const t1 = lineTexNext();
+  // C6 FIX (market review §2.1 — INK SHIMMER ON THIN LIMBS): the texture
+  // needs a WIDTH FLOOR — on the 3–6px far-limb strokes (armFar tip 5,
+  // legFar tip 6.5) the ±8% variation renders as flicker, noise the eye
+  // reads as an encoding artifact, not as hand-drawn life. Below the floor
+  // the stroke stays flat (the boil keeps the alive line; the WIDTH stops
+  // vibrating). The boil amplitude halves on the same strokes.
+  const thinStroke = Math.min(wJ, w1) < 5.5;
+  const t0 = thinStroke ? 1 : lineTexNext();
+  const t1 = thinStroke ? 1 : lineTexNext();
   // the bow: each bone curves to the OUTSIDE of the joint's bend,
   // proportional to how far the joint actually bends (straight limb =
   // near-zero bow). sin of the turn angle, floored low so a resting limb
@@ -1891,7 +1906,12 @@ export function drawStickmanV2(
   const holdK = idleIdx % 3 === 2 ? 0.8 : 1;      // every 3rd cycle runs quieter
   const weight = stanceDir * AMP.weightShift * idleK * holdK;
   const counter = stanceDir * idleK * holdK;
-  ctx.translate(weight, 0);
+  // C2 FIX (market review §2.1 — ALIVE HOLDS): the weight exchange also
+  // SETTLES DOWN — the stance hip drops as the weight lands. A
+  // contrapposto is a vertical event, not only a lateral one: 18% of the
+  // shift = ~6 local at the raised register (visible at 1080p, ~1px at
+  // the twin). The hold now visibly "sits into" the leg it carries.
+  ctx.translate(weight, Math.abs(weight) * 0.18);
   ctx.rotate(Math.sin(t / 6200 + seed * 0.9) * 0.003);
   // the pose-level contrapposto offsets (applied on a COPY — callers'
   // pose objects are never mutated)
@@ -3787,7 +3807,7 @@ export function drawStickmanV2(
     const mouthTalk = (r.talk ?? 0) > 0.18
       ? (r.talk ?? 0)
       : (surprise > 0.55 ? Math.max(0.86, surprise) : (r.talk ?? 0));
-    drawMouthV2(ctx, eyeDX, pose.smile, mouthTalk, jaw2x, becker ? faceInk : inkDark, scale > 1.5, vm);
+    drawMouthV2(ctx, eyeDX, pose.smile, mouthTalk, jaw2x, becker ? faceInk : inkDark, scale > 1.0, vm);
   }
   // cheek warmth — very subtle (P1-1 'becker': skipped — no interior clutter)
   // 100-JUDGE PANEL REPORT (fix A4): cheek warmth 0.16 → 0.09 — the plush

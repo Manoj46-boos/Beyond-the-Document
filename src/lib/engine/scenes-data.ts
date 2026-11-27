@@ -149,7 +149,7 @@ function steward(
     look,
     talk: speaking ? talkAt(beatT, wordTimes) : 0,
     scarf: true,
-    faceScale: 1.1,
+    faceScale: 1.22,
     wordTimes,
     wordTexts,
     beatT,
@@ -181,20 +181,34 @@ export function statCardsScene(g: SceneCtx): void {
   const x0 = (W - totalW) / 2 + W * 0.115;
   const cy = H * 0.36;
   const ch = 380;
+  // D6 FIX (ONE STAT-CARD LAYOUT, SEVEN USES — 12% OF THE FILM THE SAME
+  // FRAME WITH DIFFERENT NUMBERS): three compositions now rotate by
+  // sceneKey, deterministic per beat: 'side' (the house two-plate),
+  // 'diag' (the cascade — card two drops 64px and tilts −1.3°, a gold
+  // connector ties the pair), 'bridge' (the gap made physical — a gold
+  // arrow lozenge carries the comparison between the plates).
+  const vSeed = Math.abs([...String(g.beat.scene.sceneKey ?? 'st')].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
+  const variant = n === 2 ? (['diag', 'bridge', 'side'] as const)[vSeed % 3] : 'side';
+  const cardX = (i: number) => x0 + i * (heroW + gap) - (variant === 'diag' ? i * 26 : 0);
+  const cardY = (i: number) => cy + (variant === 'diag' ? i * 64 : 0);
 
   cards.forEach((c, i) => {
     const st = stagger(t, i, 220, 680);
     if (st <= 0) return;
     const sup = slideUp(t - i * 220, 680, 42);
-    const x = x0 + i * (heroW + gap);
+    const x = cardX(i);
+    const y = cardY(i);
     ctx.save();
     ctx.globalAlpha = sup.a;
     ctx.translate(0, sup.dy);
-    card(ctx, x, cy, heroW, ch, { r: 30, glow: c.tone === 'gold' ? rgba(PALETTE.gold, 0.14) : undefined });
+    // the diag variant tilts the second plate (the cascade read)
+    ctx.translate(x, y);
+    if (variant === 'diag' && i === 1) ctx.rotate(-0.022);
+    card(ctx, 0, 0, heroW, ch, { r: 30, glow: c.tone === 'gold' ? rgba(PALETTE.gold, 0.14) : undefined });
     // the accent bar — the tone's metal edge, drawing on
     const barW = 120 * easeOutCubic(clamp01((t - 400 - i * 220) / 500));
     ctx.fillStyle = c.tone === 'down' ? PALETTE.down : c.tone === 'gold' ? PALETTE.gold : PALETTE.up;
-    roundRect(ctx, x + 44, cy + 44, barW, 8, 4);
+    roundRect(ctx, 44, 44, barW, 8, 4);
     ctx.fill();
     // the big numeral — count-up when numeric
     const numA = clamp01((t - 260 - i * 220) / 520);
@@ -205,26 +219,62 @@ export function statCardsScene(g: SceneCtx): void {
     setFont(ctx, bigSize, 800, FONT_DISPLAY);
     ctx.textAlign = 'left';
     ctx.fillStyle = c.tone === 'down' ? PALETTE.downVivid : c.tone === 'gold' ? PALETTE.goldDisplay : PALETTE.inkDeep;
-    ctx.fillText(num, x + 44, cy + 44 + 8 + bigSize);
-    registerText(`statBig:${i}`, x + 44, cy + 44, heroW - 88, bigSize * 1.15);
+    ctx.fillText(num, 44, 52 + bigSize);
+    registerText(`statBig:${i}`, 44, 44, heroW - 88, bigSize * 1.15);
     // the label — wrapped beneath
     setFont(ctx, 36, 500, FONT_UI);
     ctx.fillStyle = PALETTE.inkSoft;
     const ls = wrapText(ctx, c.label, heroW - 88, 36, 500);
-    ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, x + 44, cy + 44 + bigSize + 58 + li * 46));
+    ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, 44, 44 + bigSize + 58 + li * 46));
     // the tag chip
     if (c.tag) {
       const ta = clamp01((t - 800 - i * 220) / 420);
-      if (ta > 0) chip(ctx, c.tag.toUpperCase(), x + 44, cy + ch - 78, { size: 28, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45), alpha: ta });
+      if (ta > 0) chip(ctx, c.tag.toUpperCase(), 44, ch - 78, { size: 28, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45), alpha: ta });
     }
     ctx.restore();
     // the landing event
     const landT = 420 + i * 220;
     if (t - landT > 0 && t - landT < 700) {
-      impactRing(ctx, x + heroW / 2, cy + ch / 2, t, landT, 260, 1, PALETTE.gold);
-      sparkles(ctx, x + heroW - 90, cy + 120, t, landT, { count: 8, radius: 130 });
+      impactRing(ctx, x + heroW / 2, y + ch / 2, t, landT, 260, 1, PALETTE.gold);
+      sparkles(ctx, x + heroW - 90, y + 120, t, landT, { count: 8, radius: 130 });
     }
   });
+
+  // the D6 connectors — the pair reads as ONE composition, not two cards
+  if (variant === 'diag' && n === 2) {
+    ctx.save();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.75);
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cardX(0) + heroW - 60, cardY(0) + ch - 60);
+    ctx.quadraticCurveTo(cardX(1) + 6, cardY(1) + ch / 2, cardX(1) + 14, cardY(1) + 90);
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (variant === 'bridge' && n === 2) {
+    const midX = x0 + heroW + gap / 2;
+    ctx.save();
+    ctx.fillStyle = PALETTE.gold;
+    roundRect(ctx, midX - 26, cy + ch / 2 - 24, 52, 48, 12);
+    ctx.fill();
+    ctx.strokeStyle = '#20262F';
+    ctx.lineWidth = 2;
+    roundRect(ctx, midX - 26, cy + ch / 2 - 24, 52, 48, 12);
+    ctx.stroke();
+    // the arrow — the comparison's direction
+    ctx.strokeStyle = '#20262F';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(midX - 12, cy + ch / 2);
+    ctx.lineTo(midX + 12, cy + ch / 2);
+    ctx.moveTo(midX + 4, cy + ch / 2 - 8);
+    ctx.lineTo(midX + 12, cy + ch / 2);
+    ctx.lineTo(midX + 4, cy + ch / 2 + 8);
+    ctx.stroke();
+    ctx.restore();
+  }
 
   // B1/B2 — the Steward IN the frame, fist ON the hero card's edge: the
   // presenter and the number share the frame and the contact is physical
@@ -356,7 +406,12 @@ export function splitNumbersScene(g: SceneCtx): void {
 
   if (mode !== 'vs-punch') {
     stats.slice(0, 2).forEach((st, i) => {
-      const sup = slideUp(t - i * 260, 660, 40);
+      // D5 FIX (DEAD FRAMES WHILE THE NARRATION RUNS): the panels faded in
+      // over 660ms on a 260ms stagger — beat openings showed seconds of
+      // near-zero alpha with the voice mid-sentence (the 3:25 frame: only
+      // the grey kicker). The reveal tightens to 420ms / 180ms stagger —
+      // the numbers arrive WITH the sentence, not after it.
+      const sup = slideUp(t - i * 180, 420, 30);
       if (sup.a <= 0) return;
       const x = i === 0 ? px1 : px2;
       ctx.save();
@@ -373,8 +428,13 @@ export function splitNumbersScene(g: SceneCtx): void {
       const ls = wrapText(ctx, st.label, panelW - 100, 34, 500);
       ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, x + panelW / 2, py + 248 + li * 44));
       ctx.restore();
-      const landT = 420 + i * 260;
-      if (t - landT > 0 && t - landT < 600) impactRing(ctx, x + panelW / 2, py + 150, t, landT, 220, 1, st.tone === 'down' ? PALETTE.down : PALETTE.gold);
+      const landT = 340 + i * 180;
+      if (t - landT > 0 && t - landT < 600) {
+        impactRing(ctx, x + panelW / 2, py + 150, t, landT, 220, 1, st.tone === 'down' ? PALETTE.down : PALETTE.gold);
+        // C3: the numeral landing fires the follow-through debris (the
+        // pop no longer ends in silence)
+        sparkles(ctx, x + panelW / 2, py + 150, t, landT, { count: 7, radius: 130 });
+      }
     });
     // the center divider — a champagne seam with the VS lozenge
     const da = clamp01((t - 500) / 400);
@@ -402,9 +462,9 @@ export function splitNumbersScene(g: SceneCtx): void {
     ctx.restore();
   }
 
-  // the corner note
+  // the corner note — D5: arrives with the panels (600ms), not 300ms late
   if (s.cornerNote) {
-    const a = clamp01((t - 900) / 400);
+    const a = clamp01((t - 600) / 400);
     if (a > 0) {
       ctx.save();
       ctx.globalAlpha = a;
@@ -517,29 +577,34 @@ export function dotGridScene(g: SceneCtx): void {
   const p = clamp01(t / 1800);
 
   // the count-up caption — the frame's headline
+  // D7 FIX (THE EMPTIEST FRAME IN THE FILM): a unit chart beat must be the
+  // most VISCERAL data frame, not a small numeral over a tiny dot patch and
+  // half a frame of void. The hero numeral rises 92 → 150, the field grows
+  // to 0.58×0.46 of the frame with 2.3× the dot area (14 columns, 0.30
+  // fill factor), and the committed ink rises to 0.75 — the 55 counted
+  // households now OWN the frame at feed scale.
   const capA = clamp01((t - 400) / 500);
   ctx.save();
   ctx.globalAlpha = capA;
   ctx.textAlign = 'center';
-  setFont(ctx, 92, 800, FONT_DISPLAY);
+  setFont(ctx, 150, 800, FONT_DISPLAY);
   ctx.fillStyle = PALETTE.goldDisplay;
   const shown = fmtCountUp(highlight, p, { suffix: '%' });
-  ctx.fillText(shown, W * 0.57, H * 0.225);
-  setFont(ctx, 40, 500, FONT_UI);
+  ctx.fillText(shown, W * 0.57, H * 0.21);
+  setFont(ctx, 44, 500, FONT_UI);
   ctx.fillStyle = PALETTE.inkSoft;
-  ctx.fillText(String(s.caption ?? ''), W * 0.57, H * 0.285);
+  ctx.fillText(String(s.caption ?? ''), W * 0.57, H * 0.265);
   ctx.restore();
   declareOnScreenHeadline(`${shown} ${String(s.caption ?? '')}`);
 
-  // the field — AURUM's own 100-dot renderer (the chart module's 2.2x
-  // highlight scale was tuned for a 500-dot field; at 100 dots it blooms)
+  // the field — AURUM's own 100-household renderer
   {
-    const fx = W * 0.30, fy = H * 0.33, fw = W * 0.54, fh = H * 0.36;
+    const fx = W * 0.30, fy = H * 0.30, fw = W * 0.58, fh = H * 0.46;
     registerRectSafe(`dotField@${Math.round(fx)}`, fx, fy, fw, fh);
-    const cols = 10;
+    const cols = 14;
     const rows = Math.ceil(total / cols);
     const cw = fw / cols, chh = fh / rows;
-    const dotR = Math.min(cw, chh) * 0.21;
+    const dotR = Math.min(cw, chh) * 0.30;
     for (let i = 0; i < total; i++) {
       const col = i % cols, row = Math.floor(i / cols);
       const idx = row * cols + col;
@@ -549,8 +614,8 @@ export function dotGridScene(g: SceneCtx): void {
       const cy = fy + row * chh + chh / 2;
       const isHi = idx < highlight;
       const pulse = isHi ? 1 + 0.14 * Math.sin(t / 300 + idx * 1.7) : 1;
-      const r = dotR * (isHi ? 1.55 : 1) * pulse * appear;
-      ctx.fillStyle = isHi ? PALETTE.gold : rgba(PALETTE.inkSoft, 0.55);
+      const r = dotR * (isHi ? 1.9 : 1) * pulse * appear;
+      ctx.fillStyle = isHi ? PALETTE.gold : rgba(PALETTE.inkSoft, 0.75);
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.fill();
@@ -570,7 +635,7 @@ export function dotGridScene(g: SceneCtx): void {
     scale: 1.3,
     groundY: H * 0.70,
     look: 0.72,
-    pointAt: { x: W * 0.30 - 4, y: H * 0.33 + H * 0.36 * 0.3, w: 110, h: 70, touch: true, hand: 'point' },
+    pointAt: { x: W * 0.30 - 4, y: H * 0.30 + H * 0.46 * 0.3, w: 110, h: 70, touch: true, hand: 'point' },
   });
 
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);

@@ -16,6 +16,7 @@ import { Stickman, walkIn, POSES, blendPose, type Pose } from './stickman';
 import { drawStickmanV2, talkAt } from './stickman-v2';
 import { registerText } from './collision';
 import { registerFigure } from './scale-law';
+import { fitTitleBlock } from './scenes-text';
 import { declareOnScreenHeadline, reactionAt, type SceneCtx } from './scene-context';
 import { paintBg, scenePlate, chapterFamily } from './theme';
 
@@ -50,38 +51,61 @@ function drawSteward(
     faceScale?: number;
     seed?: number;
     scale?: number;
+    /** D1 (commentPrompt): a per-call lateral offset — the steward must
+     *  never stand ON the scene's UI; scenes nudge him clear of it. */
+    xShift?: number;
   } = {}
 ): void {
   const { ctx, W, H, t, beatT, speaking, wordTimes, wordTexts, s } = g;
   const seed = opts.seed ?? 3;
   const groundY = HOST_GROUND(H);
   const scale = opts.scale ?? HOST_SCALE;
-  const faceBoost = opts.faceScale ?? (reactionAt(g.beat.scene.sceneKey, t, g.d) > 0.2 ? 1.45 : 1.12);
+  const faceBoost = opts.faceScale ?? (reactionAt(g.beat.scene.sceneKey, t, g.d) > 0.2 ? 1.45 : 1.24); // C5: the working-rig face lifts one register - the mouth READS
 
   // entrance — a real walk (eased distance, feet planted) or a rise
-  let x = HOST_X(W, side);
+  let x = HOST_X(W, side) + (opts.xShift ?? 0);
   let pose: Pose;
   let walkPhase: number | undefined;
   const enterMs = opts.entrance === 'walk' ? (opts.walkMs ?? 1100) : 0;
+  let arrivedPose = Stickman.poseAt(beatT, {
+    gesture: opts.gesture ?? 'present',
+    speaking,
+    seed,
+    sentenceId: g.sentenceId,
+    prevSentenceId: g.prevSentenceId,
+    sentenceT: g.sentenceT,
+    wordTimes,
+    words: wordTexts,
+  });
+  if (opts.expression === 'serious') arrivedPose = blendPose(arrivedPose, POSES.serious, 0.6);
+  if (opts.expression === 'warm') arrivedPose = blendPose(arrivedPose, POSES.warm, 0.6);
   if (enterMs > 0 && beatT < enterMs + 260) {
-    const arrived = Stickman.poseAt(beatT, { gesture: opts.gesture ?? 'idle', speaking: false, seed });
-    const w = walkIn(beatT, side === 'left' ? -140 : W + 140, x, enterMs, arrived, scale, seed);
+    const w = walkIn(beatT, side === 'left' ? -140 : W + 140, x, enterMs, arrivedPose, scale, seed);
     x = w.x;
     pose = w.pose;
     walkPhase = w.phase;
   } else {
-    pose = Stickman.poseAt(beatT, {
-      gesture: opts.gesture ?? 'present',
-      speaking,
-      seed,
-      sentenceId: g.sentenceId,
-      prevSentenceId: g.prevSentenceId,
-      sentenceT: g.sentenceT,
-      wordTimes,
-      words: wordTexts,
-    });
-    if (opts.expression === 'serious') pose = blendPose(pose, POSES.serious, 0.6);
-    if (opts.expression === 'warm') pose = blendPose(pose, POSES.warm, 0.6);
+    pose = arrivedPose;
+  }
+  // C1 FIX (market review §2.1 — THE ARRIVAL IS A DEAD STOP): the walk
+  // handed off to a locked keyed pose — feet planted identically, torso
+  // frozen, only the arms flagging for the next 10-20 seconds. Premium
+  // arrivals SETTLE: over the 700ms after the step lands, the walk cycle
+  // blends INTO the keyed pose while the body runs one weight-absorption
+  // dip (rootY sinks ~6 local and recovers — the knees taking the arrival),
+  // then the two-state contrapposto idle owns the hold (C2). The figure
+  // arrives with mass, not with a cut.
+  {
+    const settleP = enterMs > 0 ? clamp01((beatT - enterMs) / 700) : 1;
+    if (settleP < 1) {
+      const e = easeInOutSine(settleP);
+      pose = blendPose(
+        Stickman.walkPose(((walkPhase ?? 0) + 0.02) % 1, 1),
+        arrivedPose,
+        e,
+      );
+      pose = { ...pose, rootY: (pose.rootY ?? 0) - Math.sin(settleP * Math.PI) * 6 };
+    }
   }
 
   // the character exit (the director's exit-style 3): the Steward walks out
@@ -381,7 +405,7 @@ export function twinNumbersScene(g: SceneCtx): void {
       look: 0.72,
       talk: speaking ? talkAt(beatT, wordTimes) : 0,
       scarf: true,
-      faceScale: 1.1,
+      faceScale: 1.22,
       wordTimes,
       wordTexts,
       beatT,
@@ -507,12 +531,13 @@ export function takeawaysScene(g: SceneCtx): void {
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.textAlign = 'center';
       ctx.fillText(String(i + 1), cx + 74, cy + 88);
-      // the title
-      setFont(ctx, 34, 600, FONT_UI);
+      // the title — D2: measured against the card's remaining height
+      // (the wrapped block can no longer run under the card's bottom edge)
+      const fit = fitTitleBlock(ctx, title, cw - 64, chh - 172, 34, 600, FONT_UI);
+      setFont(ctx, fit.size, 600, FONT_UI);
       ctx.fillStyle = PALETTE.ink;
       ctx.textAlign = 'left';
-      const lines = wrapText(ctx, title, cw - 64, 34, 600);
-      lines.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, cx + 34, cy + 150 + li * 40));
+      fit.lines.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, cx + 34, cy + 150 + li * fit.lh));
       ctx.restore();
     });
     return;
@@ -539,14 +564,15 @@ export function takeawaysScene(g: SceneCtx): void {
   ctx.fillStyle = PALETTE.goldDisplay;
   ctx.textAlign = 'center';
   ctx.fillText(String(i + 1), cx + 120, cy + 152);
-  // the title
+  // the title — D2: measured against the focused card's title zone
+  // (bullets own the card below y+250; the title can never wrap into them)
   const title = (s.title as string) ?? TAKE_TITLES[i] ?? '';
-  setFont(ctx, 52, 700, FONT_DISPLAY);
+  const fit = fitTitleBlock(ctx, title, cw - 260, 170, 52, 700, FONT_DISPLAY, 40);
+  setFont(ctx, fit.size, 700, FONT_DISPLAY);
   ctx.fillStyle = PALETTE.inkDeep;
   ctx.textAlign = 'left';
-  const tl = wrapText(ctx, title, cw - 260, 52, 700);
-  tl.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, cx + 220, cy + 96 + li * 62));
-  registerText('takeTitle', cx + 220, cy + 40, cw - 260, tl.length * 62 + 20);
+  fit.lines.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, cx + 220, cy + 96 + li * fit.lh));
+  registerText('takeTitle', cx + 220, cy + 40, cw - 260, fit.lines.length * fit.lh + 20);
   // the bullets build per sentence
   const points = (s.points as string[]) ?? [];
   points.forEach((pt, pi) => {
@@ -589,9 +615,11 @@ export function commentPromptScene(g: SceneCtx): void {
   const sub = String(s.sub ?? '');
 
   // the YOUR TURN chip
-  kicker(ctx, 'YOUR TURN', W * 0.30, H * 0.20, t);
+  kicker(ctx, 'YOUR TURN', W * 0.115, H * 0.185, t);
 
   // the question — the biggest serif on screen
+  // D1 FIX: the reply wall owns the right column, so the question wraps at
+  // 0.40W (it used to run 0.62W wide — INTO the bubble column's airspace).
   ctx.save();
   const sup = slideUp(t, 620, 34);
   ctx.translate(0, sup.dy);
@@ -600,30 +628,37 @@ export function commentPromptScene(g: SceneCtx): void {
   const size = 72;
   setFont(ctx, size, 800, FONT_DISPLAY);
   ctx.fillStyle = PALETTE.inkDeep;
-  const lines = wrapText(ctx, q, W * 0.62, size, 800);
-  lines.slice(0, 2).forEach((ln, i) => ctx.fillText(ln, W * 0.115, H * 0.30 + i * 86));
+  const lines = wrapText(ctx, q, W * 0.40, size, 800);
+  lines.slice(0, 2).forEach((ln, i) => ctx.fillText(ln, W * 0.115, H * 0.27 + i * 86));
   ctx.restore();
   declareOnScreenHeadline(q);
-  registerText('commentQ', W * 0.115, H * 0.22, W * 0.62, lines.length * 86 + 30);
+  registerText('commentQ', W * 0.115, H * 0.20, W * 0.40, lines.length * 86 + 30);
 
-  // the sub — the five layers
+  // the sub — the five layers (wrapped inside the left column too)
   if (sub) {
     const a = clamp01((t - 500) / 450);
     ctx.save();
     ctx.globalAlpha = a;
     setFont(ctx, 34, 600, FONT_UI);
     ctx.fillStyle = PALETTE.goldInk;
-    ctx.fillText(sub, W * 0.115, H * 0.30 + lines.length * 86 + 40);
+    const subLines = wrapText(ctx, sub, W * 0.40, 34, 600);
+    subLines.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, W * 0.115, H * 0.27 + lines.length * 86 + 30 + li * 42));
     ctx.restore();
   }
 
-  // the floating reply bubbles — measured rows on the right
+  // the floating reply bubbles — the right column
+  // D1 FIX (CHARACTER OVER UI): the column now ENDS at y ≈ 794 — the old
+  // 4th bubble reached 868, past the engine's own caption zone — and the
+  // Steward moves clear RIGHT of the wall (he stood ON bubble 1 at scale
+  // 2.0, the "presenter overlapping UI = instant bug" frame).
+  // D8 FIX: bubble text rides the 34px LABEL_FLOOR (was 30), wrapped to
+  // the pill — no more under-floor UI text.
+  const bx = W * 0.542, bw = 470, bh = 108;
   BUBBLES.forEach((b, i) => {
-    const bt = t - 900 - i * 420;
-    if (bt <= 0) return;
-    const sup2 = slideUp(bt, 560, 30);
-    const bw = 520, bh = 86;
-    const bx = W * 0.60, by = H * 0.42 + i * 108;
+    const bt2 = t - 700 - i * 380;
+    if (bt2 <= 0) return;
+    const sup2 = slideUp(bt2, 560, 30);
+    const by = H * 0.296 + i * 122;
     ctx.save();
     ctx.globalAlpha = sup2.a;
     ctx.translate(0, sup2.dy);
@@ -633,10 +668,11 @@ export function commentPromptScene(g: SceneCtx): void {
     ctx.arc(bx + 44, by + bh / 2, 16, 0, Math.PI * 2);
     ctx.fillStyle = rgba(b.dot, 0.8);
     ctx.fill();
-    setFont(ctx, 30, 500, FONT_UI);
+    setFont(ctx, 34, 500, FONT_UI);
     ctx.fillStyle = PALETTE.inkSoft;
     ctx.textAlign = 'left';
-    ctx.fillText(b.text, bx + 78, by + bh / 2 + 10);
+    const bls = wrapText(ctx, b.text, bw - 96, 34, 500);
+    bls.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, bx + 78, by + (bls.length > 1 ? 44 : bh / 2 + 12) + li * 40));
     // the bubble tail pointing at the question
     ctx.fillStyle = PALETTE.card;
     ctx.beginPath();
@@ -648,7 +684,7 @@ export function commentPromptScene(g: SceneCtx): void {
     ctx.restore();
   });
 
-  drawSteward(g, 'right', { gesture: 'pointL', entrance: 'none', scale: 2.0, look: -0.85 });
+  drawSteward(g, 'right', { gesture: 'pointL', entrance: 'none', scale: 1.5, look: -0.85, xShift: W * 0.075 });
 }
 
 // ══════════════════════════════════════════════════════════════════════════════

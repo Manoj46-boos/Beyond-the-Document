@@ -37,8 +37,14 @@ export const AMP = {
    *  still; the breath-hold multipliers are sub-perceptual") and
    *  prescribed re-raising the hold-life TO the feed-perception floor.
    *  1.6 local x 2.6 rig = 4.2px screen — at the floor, alive-but-calm
-   *  (boilOff's 4px screen cap still bounds it). */
-  boilPx: 1.6,
+   *  (boilOff's 4px screen cap still bounds it).
+   *  C2 FIX (market review §2.1 — ALIVE HOLDS ABOVE THE FLOOR): the hold
+   *  register sat AT the perception floor, which the re-review reads as
+   *  "a breathing statue" at the 320 twin. The boil rises one step above
+   *  the floor (1.6 -> 2.2 local — 5.7px screen at the hero rig, ~1px at
+   *  the twin) so drawn ink LIVES on holds without shivering; boilOff's
+   *  4px screen cap still bounds the shiver class. */
+  boilPx: 2.2,
   /** Contrapposto idle weight shift, px.
    *  AUDIT-ROUND-3: 15 -> 8 — the hip settle reads without the sway of a
    *  boat.
@@ -51,7 +57,7 @@ export const AMP = {
    *  frame strips measured the re-damped holds as "a breathing statue"
    *  at feed; 20px restores the visible settle (17px hip travel at rig
    *  2.4) while the hero windows still run 2-3x this register. */
-  weightShift: 20,
+  weightShift: 34,
   /** Shoulder counter-rotation, deg.
    *  AUDIT-ROUND-3: 7.0 -> 4.5 — a counter-line, not a shrug.
    *  PHASE 3 (hold-life re-raise): 4.5 -> 6.0 — the counter-line rides

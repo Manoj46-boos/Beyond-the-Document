@@ -9,7 +9,7 @@ import {
   PALETTE, rgba, roundRect, setFont, card, chip, mixHex,
   FONT_DISPLAY, FONT_UI, LABEL_FLOOR,
 } from './theme';
-import { impactRing, microShake, slideUp, popIn, subjectHalo } from './effects';
+import { impactRing, microShake, slideUp, popIn, subjectHalo, heroImpact } from './effects';
 import { sourceTag, wrapText } from './charts';
 import { Stickman, POSES } from './stickman';
 import { drawStickmanV2, talkAt } from './stickman-v2';
@@ -59,7 +59,7 @@ function stewardText(
     look,
     talk: speaking ? talkAt(beatT, wordTimes) : 0,
     scarf: true,
-    faceScale: 1.1,
+    faceScale: 1.22,
     wordTimes,
     wordTexts,
     beatT,
@@ -72,6 +72,36 @@ function stewardText(
   }, 5);
 }
 void POSES;
+
+/**
+ * D2 FIX (market review §2.1 — TEXT CLIPPED BY ITS OWN CARD): card titles
+ * wrapped without measuring the wrapped HEIGHT against the card's remaining
+ * bounds — "Run the scorecard with your attorney" wrapped and its second
+ * line ran under the card's bottom edge. Measure-then-fit: the font
+ * shrinks (to the label floor) until the wrapped block fits the height it
+ * is given. The clip class dies at every beat, for every title length.
+ */
+export function fitTitleBlock(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxW: number,
+  maxH: number,
+  size: number,
+  weight: 400 | 500 | 600 | 700 | 800 | 900,
+  family: string,
+  floor = 34
+): { lines: string[]; size: number; lh: number } {
+  let s = size;
+  for (;;) {
+    setFont(ctx, s, weight, family);
+    const ls = wrapText(ctx, text, maxW, s, weight);
+    const lh = s * 1.18;
+    if (ls.length * lh <= maxH || s <= floor) {
+      return { lines: ls, size: s, lh };
+    }
+    s -= 2;
+  }
+}
 
 function bg(g: SceneCtx): void {
   const { ctx, W, H, t, chapterTone } = g;
@@ -95,14 +125,27 @@ export function bigTextScene(g: SceneCtx): void {
   const centerX = W * 0.60;
   const startY = H / 2 - ((n - 1) * lh) / 2 + 10;
 
+  // C3 (HERO FOLLOW-THROUGH): the statement slam gains a REAL drop-in
+  // (34px at the blockTravel register), a 9% overshoot (the old 5% was
+  // sub-perceptual at the twin), and heroImpact replaces the discarded
+  // microShake call — the landing fires ring + debris + a real 14px hero
+  // shake the type translates with, instead of a no-op.
+  const landT = (n - 1) * 240 + 160;
+  const slamShake = heroImpact(ctx, centerX, startY + Math.max(0, n - 1) * lh, t, landT, { r: 340, debris: 10 });
+
   lines.forEach((ln, i) => {
     const la = clamp01((t - i * 240) / 380);
     if (la <= 0) return;
-    // the slam — a scale drop from 1.06 with an easeOutBack settle
-    const sc = 1 + (1 - easeOutBack(clamp01((t - i * 240) / 520))) * 0.05;
+    // the slam — a scale drop with an easeOutBack settle at the hero register
+    const sc = 1 + (1 - easeOutBack(clamp01((t - i * 240) / 520))) * 0.09;
+    // the wind-up: every line drops IN from 22px above — the drop SETTLES
+    // inside 300ms, before the line reaches full alpha, so the arriving
+    // line never rises through the previous line's descenders (the 34px
+    // first cut overlapped at the 2-line slams)
+    const drop = (1 - easeOutCubic(clamp01((t - i * 240) / 300))) * -22;
     ctx.save();
     ctx.globalAlpha = la;
-    ctx.translate(centerX, startY + i * lh);
+    ctx.translate(centerX + slamShake.dx, startY + i * lh + drop + slamShake.dy);
     ctx.scale(sc, sc);
     ctx.textAlign = 'center';
     setFont(ctx, size, 800, FONT_DISPLAY);
@@ -113,14 +156,9 @@ export function bigTextScene(g: SceneCtx): void {
   });
   declareOnScreenHeadline(lines.join(' '));
 
-  // the impact grammar — one ring + shake on the final line's landing
-  const landT = (n - 1) * 240 + 160;
-  if (t > landT && t < landT + 700) {
-    impactRing(ctx, centerX, startY + (n - 1) * lh, t, landT, 340, 1.3, PALETTE.gold);
-    microShake(t, landT);
-  }
-  // the underline sweep — the statement's gold rule
-  const ua = clamp01((t - landT) / 500);
+  // the underline sweep — the statement's gold rule (the follow-through's
+  // settle beat, drawn after the shake's decay window)
+  const ua = clamp01((t - landT - 120) / 500);
   if (ua > 0) {
     const uw = 560 * easeOutCubic(ua);
     ctx.strokeStyle = rgba(PALETTE.gold, 0.85);
@@ -166,10 +204,17 @@ export function stampCardScene(g: SceneCtx): void {
   const main = tone === 'down' ? PALETTE.down : PALETTE.gold;
   const cx = W * 0.58, cy = H * 0.40;
 
+  // the slam events — C3: the wax-seal slam fires the REAL hero register:
+  // ring + debris + a 14px shake the PLATE translates with (the old call
+  // discarded microShake's offset — a silent no-op), plus a secondary
+  // settle bounce (the plate re-lifts 1.5% at +220ms and re-seats).
+  const slamShake = heroImpact(ctx, cx, cy, t, 340, { r: 320, debris: 9, col: main });
+  const bounce = t > 560 && t < 860 ? Math.sin(((t - 560) / 300) * Math.PI) * 0.015 : 0;
   ctx.save();
+  ctx.translate(slamShake.dx, slamShake.dy);
   ctx.translate(cx, cy);
   ctx.rotate(rot);
-  ctx.scale(sc, sc);
+  ctx.scale(sc * (1 + bounce), sc * (1 + bounce * 0.6));
   ctx.globalAlpha = clamp01(t / 240);
   // the outer rule
   setFont(ctx, 108, 900, FONT_DISPLAY);
@@ -188,12 +233,6 @@ export function stampCardScene(g: SceneCtx): void {
   ctx.fillText(stamp, 0, 38);
   registerText('stamp', cx - pw / 2, cy - ph / 2, pw, ph);
   ctx.restore();
-
-  // the slam events
-  if (t < 800) {
-    microShake(t, 340);
-    impactRing(ctx, cx, cy, t, 340, 320, 1.4, main);
-  }
 
   // the sub line
   if (sub) {
@@ -397,7 +436,14 @@ export function scorecardScene(g: SceneCtx): void {
   // B1: the ledger shifts into the content column; the Steward owns the
   // left third and touches the ACTIVE layer (the save frame gains the
   // person running the test).
-  const rowH = focus >= 0 ? 112 : 100;
+  // D3 FIX (THE CAPTION WINS ON THE SAVE FRAME): the active rows ran a
+  // 124px pitch — row 5's desc lines landed at y ≈ 804, INSIDE the caption
+  // band (800+), and the karaoke pill plated the save frame's last row.
+  // The ledger compacts (pitch 124 → 108, active internals tightened) so
+  // all five rows + desc end ~70px ABOVE the caption zone; nothing in the
+  // film's designed save frame ever fights the captions again.
+  const rowH = focus >= 0 ? 100 : 96;
+  const rowGap = 8;
   const topY = H * 0.165;
   const lw = W * 0.62;
   const lx = W * 0.285;
@@ -405,7 +451,7 @@ export function scorecardScene(g: SceneCtx): void {
   LAYERS.forEach((layer, i) => {
     const ra = clamp01((t - 200 - i * 200) / 380);
     if (ra <= 0) return;
-    const y = topY + i * (rowH + 12);
+    const y = topY + i * (rowH + rowGap);
     const active = i === focus;
     const passed = focus < 0 ? false : i <= focus;
     const sup = slideUp(t - 200 - i * 200, 520, 28);
@@ -426,26 +472,26 @@ export function scorecardScene(g: SceneCtx): void {
     ctx.stroke();
     // the numeral — a serif figure in the medallion
     ctx.beginPath();
-    ctx.arc(lx + 64, y + rowH / 2, active ? 42 : 34, 0, Math.PI * 2);
+    ctx.arc(lx + 64, y + rowH / 2, active ? 38 : 32, 0, Math.PI * 2);
     ctx.fillStyle = active ? rgba(PALETTE.gold, 0.22) : rgba(PALETTE.gold, 0.10);
     ctx.fill();
     ctx.strokeStyle = rgba(PALETTE.gold, active ? 0.9 : 0.4);
     ctx.lineWidth = 2.5;
     ctx.stroke();
-    setFont(ctx, active ? 44 : 36, 800, FONT_DISPLAY);
+    setFont(ctx, active ? 40 : 34, 800, FONT_DISPLAY);
     ctx.fillStyle = active ? PALETTE.goldDisplay : PALETTE.inkSoft;
     ctx.textAlign = 'center';
-    ctx.fillText(String(layer.n), lx + 64, y + rowH / 2 + (active ? 15 : 12));
+    ctx.fillText(String(layer.n), lx + 64, y + rowH / 2 + (active ? 14 : 11));
     // the name + desc
-    setFont(ctx, active ? 44 : 38, 700, FONT_DISPLAY);
+    setFont(ctx, active ? 40 : 36, 700, FONT_DISPLAY);
     ctx.fillStyle = active ? PALETTE.inkDeep : PALETTE.ink;
     ctx.textAlign = 'left';
-    ctx.fillText(layer.name, lx + 130, y + (active ? 52 : 56));
+    ctx.fillText(layer.name, lx + 128, y + (active ? 46 : 48));
     registerText(`layer:${i}`, lx, y, lw, rowH);
     setFont(ctx, 28, 400, FONT_UI);
     ctx.fillStyle = PALETTE.inkSoft;
     const ds = wrapText(ctx, layer.desc, lw - 420, 28, 400);
-    ds.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, lx + 130, y + (active ? 90 : 88) + li * 34));
+    ds.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, lx + 128, y + (active ? 80 : 78) + li * 32));
     // the checkmark — layers up to focus
     if (passed) {
       ctx.save();
@@ -473,7 +519,7 @@ export function scorecardScene(g: SceneCtx): void {
       setFont(ctx, 42, 700, FONT_DISPLAY);
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.textAlign = 'center';
-      ctx.fillText('A plan is finished when all five are true.', W * 0.595, Math.min(topY + 5 * (rowH + 12) + 76, CAPTION_GUARD));
+      ctx.fillText('A plan is finished when all five are true.', W * 0.595, Math.min(topY + 5 * (rowH + rowGap) + 76, CAPTION_GUARD));
       ctx.restore();
       declareOnScreenHeadline('a plan is finished when all five are true');
     }
@@ -485,7 +531,7 @@ export function scorecardScene(g: SceneCtx): void {
       setFont(ctx, 38, 500, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
       ctx.textAlign = 'center';
-      ctx.fillText('run your own plan against it — or better, run it with your attorney', W * 0.595, topY + 5 * (rowH + 12) + 60);
+      ctx.fillText('run your own plan against it — or better, run it with your attorney', W * 0.595, topY + 5 * (rowH + rowGap) + 60);
       ctx.restore();
     }
   }
@@ -499,14 +545,14 @@ export function scorecardScene(g: SceneCtx): void {
       scale: 1.4,
       groundY: H * 0.74,
       look: 0.72,
-      pointAt: { x: lx, y: topY + focus * (rowH + 12), w: lw, h: rowH, touch: true, hand: 'point' },
+      pointAt: { x: lx, y: topY + focus * (rowH + rowGap), w: lw, h: rowH, touch: true, hand: 'point' },
     });
   } else {
     stewardText(g, lx - 155, {
       scale: 1.4,
       groundY: H * 0.74,
       look: 0.72,
-      pointAt: { x: lx, y: topY, w: lw, h: 5 * (rowH + 12), hand: 'point' },
+      pointAt: { x: lx, y: topY, w: lw, h: 5 * (rowH + rowGap), hand: 'point' },
     });
   }
 }

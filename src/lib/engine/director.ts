@@ -626,7 +626,10 @@ function cameraV2(
  *  register: white/ivory washes, never dark). Drawn over the scene, under
  *  the captions, decaying inside 520ms. */
 function chapterEntry(ctx: CanvasRenderingContext2D, W: number, H: number, gt: number, chapterIdx: number): void {
-  const DUR = 520;
+  // C4 (KILL THE DEAD AIR): the veil thins faster (520 -> 380ms) and at a
+  // lower ceiling (0.34 -> 0.20) — the room arrives THROUGH the veil while
+  // the open-boost above pulls the content 240ms early. No empty beat.
+  const DUR = 380;
   if (gt < 0 || gt > DUR) return;
   const p = clamp01(gt / DUR);
   const fade = 1 - p;
@@ -634,7 +637,7 @@ function chapterEntry(ctx: CanvasRenderingContext2D, W: number, H: number, gt: n
   ctx.save();
   if (style === 0) {
     // settle — a soft ivory veil thins out while the content settles down
-    ctx.globalAlpha = 0.34 * fade;
+    ctx.globalAlpha = 0.20 * fade;
     ctx.fillStyle = '#0E1420';
     ctx.fillRect(0, 0, W, H);
   } else if (style === 1) {
@@ -780,11 +783,22 @@ export function drawFrame(
     groupFirstBeat && groupFirstBeat !== beat
       ? { ...groupFirstBeat.beat.scene, ...beat.beat.scene }
       : beat.beat.scene;
+  // C4 FIX (market review §2.1 — DEAD AIR ON EVERY CHAPTER OPEN): the
+  // chapter card cleared, then the first scene faded its content in over
+  // its full entrance curve — ~0.4s of blurred empty frame the report
+  // measured as buffering, on a platform that punishes exactly that. The
+  // scene clock gets a one-shot 240ms HEAD START on the chapter's opening
+  // beat only: entrances complete ~240ms earlier and overlap the card's
+  // own 380ms exit fade — the dissolve is continuous, the dead frame dies.
+  // Pure function of the timeline; camera/progress clocks stay raw.
+  const chFirstBeat = tl.beats.find((b) => b.chapter === beat.chapter);
+  const isChapterOpen = chFirstBeat ? group.beatIdx === tl.beats.indexOf(chFirstBeat) : false;
+  const openBoost = isChapterOpen && bt < 620 ? 240 : 0;
   const g: SceneCtx = {
     ctx,
     W,
     H,
-    beatT: bt,
+    beatT: bt + openBoost,
     // B18 (Visual Quality Audit — ENTRANCES STILL ON-SCREEN AT MID-SCENE):
     // the scene clock IS the beat clock now. The old g.t (= sceneT) reset
     // at every 12s-cap re-split (traced: 5738 -> 14 mid-beat), so every
@@ -794,8 +808,8 @@ export function drawFrame(
     // continuously (traced 238 -> 13738 without a reset): entrances fire
     // ONCE, loops never snap. sceneT stays for the few callers that
     // genuinely want the re-split-local clock.
-    t: bt,
-    sceneT: bt + (beat.startMs - tl.beats[group.beatIdx].startMs),
+    t: bt + openBoost,
+    sceneT: bt + openBoost + (beat.startMs - tl.beats[group.beatIdx].startMs),
     d: groupDur,
     p: clamp01(gt / groupDur),
     beatP: clamp01(bt / beatDur),

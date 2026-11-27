@@ -5,7 +5,7 @@
 
 import { clamp01, drift, easeOutCubic, hash01, hashRange, springTo } from './easing';
 import { PALETTE, rgba, glowBlob, hexLerp } from './theme';
-import { AMP, K3D } from './perception';
+import { AMP, HERO, K3D } from './perception';
 
 // ── v3 (panel P1-2): parallax camera state ─────────────────────────────────────
 // cameraV2 scaled the whole frame uniformly — bokeh, cards and host all
@@ -971,11 +971,13 @@ export function scalePunch(age: number, dur = 200, amp = 0.035): number {
 }
 
 // ── THE SILK SWEEP — the brand-owned chapter transition ─────────────────────
-// A wide vertical ribbon of champagne light sweeps left→right across the
-// frame for the first 420ms of every chapter card: a silk banner drawn
-// through candlelight. The ribbon carries a bright ivory leading edge and
-// a trailing wake of glints; an emblem rides at its center. The audience
-// learns "new section coming" by the second chapter. Deterministic.
+// C4 FIX (market review §2.1 — VERTICAL WIPE BARS READ AS POWERPOINT): the
+// ribbon swept perfectly VERTICAL — two hard-edged vertical bright bands at
+// feed scale, the exact grammar the report convicted. The silk now sweeps
+// on a 14° DIAGONAL (cloth falls on the bias; a diagonal light sweep reads
+// as a banner through candlelight, never as a slide wipe), the leading
+// edge's falloff widens 14 → 44px (no hard band edge survives), and the
+// glints stay. Deterministic.
 export function kWipe(
   ctx: CanvasRenderingContext2D,
   W: number,
@@ -991,7 +993,11 @@ export function kWipe(
   const ribbonW = W * 0.16;
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
-  // the silk ribbon — a soft-edged vertical band of champagne light
+  // the 14° bias — the silk falls diagonally
+  ctx.translate(W / 2, H / 2);
+  ctx.rotate(0.244);
+  ctx.translate(-W / 2, -H / 2);
+  // the silk ribbon — a soft-edged diagonal band of champagne light
   const g = ctx.createLinearGradient(cx - ribbonW / 2, 0, cx + ribbonW / 2, 0);
   g.addColorStop(0, rgba(PALETTE.gold, 0));
   g.addColorStop(0.35, rgba(PALETTE.gold, 0.14 * a));
@@ -999,15 +1005,16 @@ export function kWipe(
   g.addColorStop(0.8, rgba(PALETTE.gold, 0.12 * a));
   g.addColorStop(1, rgba(PALETTE.gold, 0));
   ctx.fillStyle = g;
-  ctx.fillRect(cx - ribbonW / 2, 0, ribbonW, H);
-  // the leading edge — one bright ivory line, the silk's fold
+  ctx.fillRect(cx - ribbonW / 2, -H * 0.25, ribbonW, H * 1.5);
+  // the leading edge — one bright ivory line, the silk's fold (a 44px
+  // falloff: the edge glows, it never hard-cuts)
   const edgeX = cx + ribbonW * 0.42;
-  const eg = ctx.createLinearGradient(edgeX - 14, 0, edgeX + 14, 0);
+  const eg = ctx.createLinearGradient(edgeX - 44, 0, edgeX + 44, 0);
   eg.addColorStop(0, rgba('#FFF6DC', 0));
   eg.addColorStop(0.5, rgba('#FFF6DC', 0.34 * a));
   eg.addColorStop(1, rgba('#FFF6DC', 0));
   ctx.fillStyle = eg;
-  ctx.fillRect(edgeX - 14, 0, 28, H);
+  ctx.fillRect(edgeX - 44, -H * 0.25, 88, H * 1.5);
   // the trailing glints — five sparks in the wake
   for (let i = 0; i < 5; i++) {
     const gy = H * (0.12 + hash01(i * 7.7) * 0.76);
@@ -1187,6 +1194,72 @@ export function impactRing(
     ctx.stroke();
   }
   ctx.restore();
+}
+
+/**
+ * C3 FIX (market review §2.1 — ANTICIPATION AND FOLLOW-THROUGH ARE MISSING
+ * AT SCENE LEVEL): the film's OBJECTS landed with no follow-through event —
+ * the reveal popped, the frame went still, and the hero register
+ * (14px shake / strikeMul 2.4) sat in perception.ts firing on a handful of
+ * beats (the bigText call sites even DISCARDED microShake's offset — the
+ * follow-through literally no-op'd). heroImpact is the one-call follow-
+ * through for every hero reveal: the double impact ring, a debris burst of
+ * gold shards that fly OUT and decay (deterministic), and a REAL hero shake
+ * (220ms decay at AMP.shakePx) returned for the caller to translate its
+ * content with. Wind-up stays scene-side (the camera's anticipation recoil
+ * + the reveal's own overshoot curve).
+ */
+export function heroImpact(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  t: number,
+  t0: number,
+  opts: { r?: number; col?: string; debris?: number; shakeAmp?: number } = {}
+): { dx: number; dy: number } {
+  const r = opts.r ?? 320;
+  const col = opts.col ?? PALETTE.gold;
+  const nDebris = opts.debris ?? 9;
+  // the double ring — the strike + its echo
+  impactRing(ctx, cx, cy, t, t0, r, 1.3, col);
+  const age = t - t0;
+  // the debris — gold shards fly out on eased radial paths, decaying
+  if (age >= 0 && age < 460) {
+    const p = age / 460;
+    ctx.save();
+    for (let i = 0; i < nDebris; i++) {
+      const a = hash01(i * 11.3) * Math.PI * 2;
+      const dist = (0.25 + 0.75 * easeOutCubic(p)) * r * (0.55 + hash01(i * 5.1) * 0.5);
+      const x = cx + Math.cos(a) * dist;
+      const y = cy + Math.sin(a) * dist * 0.7;
+      const s = (7 + hash01(i * 7.7) * 8) * (1 - p);
+      ctx.globalAlpha = (1 - p) * 0.9;
+      ctx.fillStyle = i % 3 === 0 ? PALETTE.goldDisplay : col;
+      ctx.beginPath();
+      ctx.moveTo(x, y - s);
+      ctx.lineTo(x + s * 0.7, y);
+      ctx.lineTo(x, y + s);
+      ctx.lineTo(x - s * 0.7, y);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  // the REAL hero shake — 220ms decay at the hero register (the old call
+  // sites dropped microShake's 60ms offset entirely: a no-op follow-through)
+  {
+    const a2 = t - t0;
+    if (a2 >= 0 && a2 < 220) {
+      const decay = 1 - a2 / 220;
+      const f = Math.floor(t / 33.33);
+      const amp = opts.shakeAmp ?? HERO.shakePx;
+      return {
+        dx: (hash01(f * 17.3 + 0.5) - 0.5) * amp * 2 * decay,
+        dy: (hash01(f * 31.9 + 5.5) - 0.5) * amp * 1.4 * decay,
+      };
+    }
+  }
+  return { dx: 0, dy: 0 };
 }
 
 /** AUDIT-2 / §10.4 (report Phase 3, D2): ATMOSPHERIC PERSPECTIVE — the
