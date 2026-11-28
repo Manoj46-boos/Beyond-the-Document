@@ -5,7 +5,7 @@
  * breathing, blinking, brow expressions, and a signature gold scarf.
  */
 
-import { clamp01, drift, easeOutCubic, hash01, hashStr, lerp, mix, springTo } from './easing';
+import { clamp01, drift, easeOutCubic, easeInOutSine, hash01, hashStr, lerp, mix, springTo } from './easing';
 import { PALETTE, rgba } from './theme';
 import { AMP, HERO } from './perception';
 
@@ -114,6 +114,12 @@ export const POSES: Record<string, Pose> = {
   // head committing toward the content side. The figure now rests like
   // a person waits, not like a puppet hangs.
   idle: { ...base(), lean: 5, pelvisTilt: 11, shoulderTilt: -6, headTilt: -2, lLU: -6, lLL: -1, rLU: 16, rLL: 10, lAU: -16, lAL: -34, rAU: 12, rAL: 40 },
+  // U9 (§P1 — MAKE HOLDS ALIVE): the MIRRORED idle — the contrapposto
+  // swap's second key. Same stance, weight on the OTHER hip: left/right
+  // limb keys exchange and every lateral tilt flips sign. Every ~6s a
+  // hold blends idle → idleMirror over 600ms — the weight visibly swaps
+  // hips instead of the figure standing at parade rest for 40 seconds.
+  idleMirror: { ...base(), lean: -5, pelvisTilt: -11, shoulderTilt: 6, headTilt: 2, lLU: 16, lLL: 10, rLU: -6, rLL: -1, lAU: 12, lAL: 40, rAU: -16, rAL: -34 },
   // B13 (Visual Quality Audit — THE CAMERA DOES ALL THE ACTING): the
   // sentence-spring poses are the body's own voice — their gesture
   // register rises ~28% so the BODY carries the energy the camera
@@ -629,12 +635,30 @@ export class Stickman {
       // P1 U6 (KILL THE MANNEQUIN DEFAULT): between sentences the figure
       // settles into the ASYMMETRIC idle stance — weight leg, bent near
       // elbow, committing head — instead of holding the beat's gesture
-      // pose forever. The pose keys existed; the blend path above never
-      // reached them. The blend block above smooths the transition, so
-      // the settle reads as a pose change, not a snap.
-      pose = POSES.idle;
+      // pose forever. The pose keys existed; the blend block above never
+      // reached them. The blend smooths the transition, so the settle
+      // reads as a pose change, not a snap.
+      // U9 (§P1 — THE CONTRAPPOSTO WEIGHT SWAP): a hold is not a freeze.
+      // Every ~6s the weight swaps hips — the stance blends to the
+      // MIRRORED idle over 600ms, holds, and blends back on the next
+      // cycle. Kills the breathing-statue read in every long hold.
+      // Pure f(t); scrub-safe.
+      const cyc = t % 6000;
+      const k = Math.floor(t / 6000) % 2;
+      const base = k === 0 ? POSES.idle : POSES.idleMirror;
+      const alt = k === 0 ? POSES.idleMirror : POSES.idle;
+      pose = cyc < 600 ? blendPose(base, alt, easeInOutSine(cyc / 600)) : base;
     } else {
       pose = POSES[gesture] ?? POSES.idle;
+    }
+    // U9 (§P1 — THE HEAD LEADS EVERY SENTENCE START): the headLeadDeg 8
+    // constant existed but fired only on tier-1 strikes. The head now
+    // leads EVERY sentence start — an 8° yaw into the presenting side
+    // with a 450ms decay — the listener's "head turns before the voice
+    // lands" read, on all speech, not only the reaction beats.
+    if (opts.speaking && typeof opts.sentenceT === 'number' && opts.sentenceT >= 0 && opts.sentenceT < 450) {
+      const leadP = easeOutCubic(1 - opts.sentenceT / 450);
+      pose = { ...pose, headYaw: (pose.headYaw ?? 0) + HERO.headLeadDeg * leadP * (opts.pointBias === 'left' ? -1 : 1) };
     }
     // organic life: sway + breathing (deterministic)
     // AUDIT-2 (report §4.2, "the idle is perfectly periodic"): the four
@@ -643,7 +667,10 @@ export class Stickman {
     // incommensurate drift() (sum of three unrelated sines), which breaks
     // the periodicity while staying a pure function of t.
     const sway = Math.sin(t / 1900 + seed * 7.3) * 2.2 + drift(t / 3100 + seed * 2.6, 3) * 1.4;
-    const breathe = Math.sin(t / 2400 + seed * 3.1) * 2.4 + drift(t / 5300 + seed * 1.2, 5) * 1.1;
+    // U9 (§P1): the breath retunes to the report's own numbers — ±3px at
+    // 0.25 Hz (a 4s cycle) on the rib line — the read is a body breathing,
+    // not a metronome.
+    const breathe = Math.sin(t / 4000 + seed * 3.1) * 3 + drift(t / 5300 + seed * 1.2, 5) * 1.1;
     const jitter = opts.speaking ? Math.sin(t / 610 + seed) * 1.1 + drift(t / 1700 + seed, 9) * 0.5 : 0;
     const leaned = {
       ...pose,

@@ -574,17 +574,20 @@ export function scenePlate(
       // B5 FIX (market review §2.1 — THE STAGE IS A VOID): the wall shipped
       // at 0.10 alpha — invisible at feed scale. 2x: the coffered office
       // wall READS on the 320px twin while staying structure, not mass.
-      ctx.fillStyle = rgba('#2A3550', 0.20);
+      // U11 (§P1 — MAKE THE ROOM VISIBLE): the furniture hairlines ride the
+      // 0.40-0.55 register the report sets — the wall panels and their
+      // champagne edges are ARCHITECTURE now, visible at the 320 twin.
+      ctx.fillStyle = rgba('#2A3550', 0.24);
       roundRect(ctx, px, panelTop, pw, panelBottom - panelTop, 8);
       ctx.fill();
-      ctx.strokeStyle = rgba(PALETTE.gold, 0.22);
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.42);
+      ctx.lineWidth = 1.8;
       roundRect(ctx, px, panelTop, pw, panelBottom - panelTop, 8);
       ctx.stroke();
     }
     // the console table — a low silhouette on the left floor edge
     const py = H * 0.72, px0 = W * 0.045, pw = W * 0.068;
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.40);
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.50);
     ctx.lineWidth = 3.5;
     ctx.beginPath();
     ctx.moveTo(px0, py);
@@ -595,7 +598,8 @@ export function scenePlate(
     ctx.lineTo(px0 + pw * 0.88, py + H * 0.05);
     ctx.stroke();
     // a ledger book + lamp on the console (the room's warm light source)
-    glowBlob(ctx, px0 + pw * 0.5, py - H * 0.05, W * 0.05, PALETTE.gold, 0.24);
+    // U11: the lamp pool rises with the key-light register.
+    glowBlob(ctx, px0 + pw * 0.5, py - H * 0.05, W * 0.05, PALETTE.gold, 0.32);
   }
   setRoomFamily(family ?? null);
   ctx.restore();

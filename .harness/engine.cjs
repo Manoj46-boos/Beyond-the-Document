@@ -20,13 +20,16 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // tools/harness-entry.ts
 var harness_entry_exports = {};
 __export(harness_entry_exports, {
+  POSES: () => POSES,
   SCRIPT: () => SCRIPT,
   beatAt: () => beatAt,
   buildTimeline: () => buildTimeline,
   chapterAt: () => chapterAt,
   drawFrame: () => drawFrame,
   drawIdleFrame: () => drawIdleFrame,
+  drawStickmanV2: () => drawStickmanV2,
   gapAfter: () => gapAfter,
+  handGlyph: () => handGlyph,
   renderMix: () => renderMix,
   splitSentences: () => splitSentences,
   youtubeChapters: () => youtubeChapters
@@ -812,16 +815,16 @@ function scenePlate(ctx, W, H, tone = "neutral", strength = 0.8, family = null, 
       const u = hashPanel(i);
       const pw2 = W * (0.075 + hashPanel(i + 40) * 0.045);
       const px = W * (0.08 + u * 0.84) - pw2 / 2;
-      ctx.fillStyle = rgba("#2A3550", 0.2);
+      ctx.fillStyle = rgba("#2A3550", 0.24);
       roundRect(ctx, px, panelTop, pw2, panelBottom - panelTop, 8);
       ctx.fill();
-      ctx.strokeStyle = rgba(PALETTE.gold, 0.22);
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.42);
+      ctx.lineWidth = 1.8;
       roundRect(ctx, px, panelTop, pw2, panelBottom - panelTop, 8);
       ctx.stroke();
     }
     const py = H * 0.72, px0 = W * 0.045, pw = W * 0.068;
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.4);
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
     ctx.lineWidth = 3.5;
     ctx.beginPath();
     ctx.moveTo(px0, py);
@@ -831,7 +834,7 @@ function scenePlate(ctx, W, H, tone = "neutral", strength = 0.8, family = null, 
     ctx.moveTo(px0 + pw * 0.88, py);
     ctx.lineTo(px0 + pw * 0.88, py + H * 0.05);
     ctx.stroke();
-    glowBlob(ctx, px0 + pw * 0.5, py - H * 0.05, W * 0.05, PALETTE.gold, 0.24);
+    glowBlob(ctx, px0 + pw * 0.5, py - H * 0.05, W * 0.05, PALETTE.gold, 0.32);
   }
   setRoomFamily(family ?? null);
   ctx.restore();
@@ -1499,13 +1502,14 @@ function chapterAccent(ctx, W, H, t, tone) {
   ctx.restore();
 }
 function subjectHalo(ctx, cx, cy, r, strength = 0.5) {
-  const g = ctx.createRadialGradient(cx, cy, r * 0.12, cx, cy, r);
-  g.addColorStop(0, rgba("#F0E3C4", 0.34 * strength));
-  g.addColorStop(0.55, rgba("#F0E3C4", 0.16 * strength));
-  g.addColorStop(1, rgba("#F0E3C4", 0));
+  const rr = r * 1.18;
+  const g = ctx.createRadialGradient(cx, cy, rr * 0.12, cx, cy, rr);
+  g.addColorStop(0, rgba("#F2DDB0", 0.34 * strength));
+  g.addColorStop(0.55, rgba("#F2DDB0", 0.16 * strength));
+  g.addColorStop(1, rgba("#F2DDB0", 0));
   ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.arc(cx, cy, rr, 0, Math.PI * 2);
   ctx.fill();
 }
 function drawK(ctx, x, y, s, lineWidth, color = PALETTE.ink, grow = 1) {
@@ -1910,6 +1914,12 @@ var POSES = {
   // head committing toward the content side. The figure now rests like
   // a person waits, not like a puppet hangs.
   idle: { ...base(), lean: 5, pelvisTilt: 11, shoulderTilt: -6, headTilt: -2, lLU: -6, lLL: -1, rLU: 16, rLL: 10, lAU: -16, lAL: -34, rAU: 12, rAL: 40 },
+  // U9 (§P1 — MAKE HOLDS ALIVE): the MIRRORED idle — the contrapposto
+  // swap's second key. Same stance, weight on the OTHER hip: left/right
+  // limb keys exchange and every lateral tilt flips sign. Every ~6s a
+  // hold blends idle → idleMirror over 600ms — the weight visibly swaps
+  // hips instead of the figure standing at parade rest for 40 seconds.
+  idleMirror: { ...base(), lean: -5, pelvisTilt: -11, shoulderTilt: 6, headTilt: 2, lLU: 16, lLL: 10, rLU: -6, rLL: -1, lAU: 12, lAL: 40, rAU: -16, rAL: -34 },
   // B13 (Visual Quality Audit — THE CAMERA DOES ALL THE ACTING): the
   // sentence-spring poses are the body's own voice — their gesture
   // register rises ~28% so the BODY carries the energy the camera
@@ -2242,12 +2252,20 @@ var Stickman = class _Stickman {
     } else if (opts.speaking && gesture === "think") {
       pose = POSES.think;
     } else if (!opts.speaking) {
-      pose = POSES.idle;
+      const cyc = t % 6e3;
+      const k = Math.floor(t / 6e3) % 2;
+      const base2 = k === 0 ? POSES.idle : POSES.idleMirror;
+      const alt = k === 0 ? POSES.idleMirror : POSES.idle;
+      pose = cyc < 600 ? blendPose(base2, alt, easeInOutSine(cyc / 600)) : base2;
     } else {
       pose = POSES[gesture] ?? POSES.idle;
     }
+    if (opts.speaking && typeof opts.sentenceT === "number" && opts.sentenceT >= 0 && opts.sentenceT < 450) {
+      const leadP = easeOutCubic(1 - opts.sentenceT / 450);
+      pose = { ...pose, headYaw: (pose.headYaw ?? 0) + HERO.headLeadDeg * leadP * (opts.pointBias === "left" ? -1 : 1) };
+    }
     const sway = Math.sin(t / 1900 + seed * 7.3) * 2.2 + drift(t / 3100 + seed * 2.6, 3) * 1.4;
-    const breathe = Math.sin(t / 2400 + seed * 3.1) * 2.4 + drift(t / 5300 + seed * 1.2, 5) * 1.1;
+    const breathe = Math.sin(t / 4e3 + seed * 3.1) * 3 + drift(t / 5300 + seed * 1.2, 5) * 1.1;
     const jitter = opts.speaking ? Math.sin(t / 610 + seed) * 1.1 + drift(t / 1700 + seed, 9) * 0.5 : 0;
     const leaned = {
       ...pose,
@@ -3077,11 +3095,14 @@ var SCRIPT = [
         voStyle: "quote",
         voice: "en-GB-SoniaNeural",
         dropOut: true,
-        scene: P("quoteCard", "pe-prophecy", {
+        // U13 (§P2 — THE RHYTHM LAW): this beat broke the law twice over —
+        // the third quote/typography plate in a row (stampCard → quote →
+        // quote) and 48s without the figure in the window. The quote's own
+        // words move to the host's serif headline: the figure DELIVERS the
+        // prophecy instead of a card narrating it. Same VO, existing grammar.
+        scene: P("host", "pe-prophecy", {
           kicker: "JIM GRUBMAN \xB7 VIA CFA INSTITUTE",
-          lines: ["\u201CIt then becomes", "a self-fulfilling prophecy.\u201D"],
-          icon: "quote",
-          soft: true
+          headline: "\u201CIt then becomes a self-fulfilling prophecy.\u201D"
         })
       },
       {
@@ -3643,7 +3664,15 @@ var SCRIPT = [
       {
         vo: "Three things before you go.",
         pauseAfter: 500,
-        scene: P("takeaways", "cl-three", { focus: -1 })
+        // U13 (§P2 — THE RHYTHM LAW): the takeaways preview was the third
+        // typography-led beat in a row (bigText → takeaways → takeaways)
+        // and the longest figure-less stretch of the close. The film's own
+        // rail line becomes the host's headline — he walks in and SAYS the
+        // three takeaways are coming; the focused cards keep their beats.
+        scene: P("host", "cl-three", {
+          kicker: "THE CLOSE",
+          headline: "Three things before you go."
+        })
       },
       {
         vo: "One \u2014 save this video and run the five-layer scorecard with your estate attorney. Everything discussed here is educational; your facts, your state, and your family are unique, and the execution requires qualified legal counsel.",
@@ -3949,10 +3978,10 @@ function boilReset(t, fast = false, rigScale = 1) {
   boilRigScale = Math.max(0.5, rigScale);
   lineTexReset();
 }
-function boilOff() {
+function boilOff(capScreen) {
   if (boilT < 0) return { dx: 0, dy: 0 };
   const mod = boilFast ? 2 : 3;
-  const capPx = boilRigScale >= 2 ? 6 : BOIL_CAP_PX;
+  const capPx = Math.min(boilRigScale >= 2 ? 6 : BOIL_CAP_PX, capScreen ?? 99);
   const amp = (boilFast ? 0.5 : 1) * Math.min(AMP.boilPx, capPx / boilRigScale);
   const phase = Math.floor(boilT / BOIL_MS) % mod;
   const j = boilJoint++;
@@ -4026,12 +4055,13 @@ function limb2(ctx, x, y, aUpper, aLower, lenU, lenL, w0, wJ, w1, col, lift = 0,
   const my = y + Math.cos(aUpper * D2R2) * lenU;
   let ex = mx + Math.sin(aLower * D2R2) * lenL;
   let ey = my + Math.cos(aLower * D2R2) * lenL - lift;
-  const b1 = boilOff();
-  const b2 = boilOff();
+  const minW = Math.min(wJ, w1);
+  const thinStroke = minW < 5.5 || minW * boilRigScale < 4;
+  const b1 = boilOff(thinStroke ? 2 : void 0);
+  const b2 = boilOff(thinStroke ? 2 : void 0);
   const jx = mx + b1.dx, jy = my + b1.dy;
   ex += b2.dx;
   ey += b2.dy;
-  const thinStroke = Math.min(wJ, w1) < 5.5;
   const t0 = thinStroke ? 1 : lineTexNext();
   const t1 = thinStroke ? 1 : lineTexNext();
   const v1x = jx - x, v1y = jy - y, v2x = ex - jx, v2y = ey - jy;
@@ -4100,7 +4130,20 @@ function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0,
   const HAND_SCALE = 0.62;
   s *= HAND_SCALE;
   const a = forearmAngle * D2R2;
-  s = rigScale < 1.4 ? Math.max(s, 12 / Math.max(0.5, rigScale)) : s;
+  s = rigScale < 0.85 ? Math.max(s, 12 / Math.max(0.5, rigScale)) : s;
+  {
+    ctx.save();
+    ctx.fillStyle = col;
+    for (const [d, w] of [[0.5, 1.04], [0.76, 0.94]]) {
+      ctx.save();
+      ctx.translate(x - Math.sin(a) * s * d, y - Math.cos(a) * s * d);
+      ctx.rotate(-a);
+      roundRect(ctx, -s * w / 2, -s * 0.21, s * w, s * 0.42, s * 0.19);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
   if (mode === "palm") {
     mode = "point";
   }
@@ -4748,6 +4791,28 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
       ctx.strokeStyle = ink;
       ctx.lineWidth = 2.6;
       ctx.stroke();
+      if (String(r.subjectGroup ?? "").startsWith("te-") && scale >= 1) {
+        const chainX0 = lX(0.86, wC * 0.58), chainY0 = lY(0.86, wC * 0.58);
+        const watchX = lX(0.99, wC * 0.66), watchY = lY(0.99, wC * 0.66) + 2.5;
+        ctx.strokeStyle = rgba(PALETTE.goldDisplay, 0.95);
+        ctx.lineWidth = 1.6;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(chainX0, chainY0);
+        ctx.quadraticCurveTo((chainX0 + watchX) / 2 + 2.4, (chainY0 + watchY) / 2 + 2.8, watchX, watchY - 2.2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(watchX, watchY, 3.1, 0, Math.PI * 2);
+        ctx.fillStyle = PALETTE.goldDisplay;
+        ctx.fill();
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(watchX, watchY - 3.1);
+        ctx.lineTo(watchX + 1.4, watchY - 4.4);
+        ctx.stroke();
+      }
       if (scale >= 2.2) {
         const kx = rX(0.74, 0), ky = rY(0.74, 0);
         const u = 4.2;
@@ -5611,7 +5676,17 @@ var REACTIONS = {
   // frames the IDEA, not just a face.
   "co-open": { atFrac: 0.55, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.paradox, px: 960, py: 540 },
   "pe-close": { atFrac: 0.35, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.fund, px: 960, py: 470 },
-  "cl-kept": { atFrac: 0.35, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.three, px: 960, py: 500 }
+  "cl-kept": { atFrac: 0.35, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.three, px: 960, py: 500 },
+  // U10 (§P1 — MAKE THE MOUTH EARN ITS LIP-SYNC): the film's five payoff
+  // beats get the reaction close-up (faceScale 1.35 + the DOF veil the
+  // director already hangs on rP) — the collide had the grammar; the
+  // 1014 stamp, the scale, the price line and the scorecard join it.
+  // Lip-sync that cannot be seen is spent effort; these beats frame the
+  // face so it reads.
+  "te-1014": { atFrac: 0.42, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.fund, px: 960, py: 490 },
+  "te-scale": { atFrac: 0.48, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.paradox, px: 960, py: 500 },
+  "te-tools": { atFrac: 0.52, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.fund, px: 960, py: 480 },
+  "sc-five": { atFrac: 0.4, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.three, px: 960, py: 470 }
 };
 function reactionAt(sceneKey, gt, d) {
   const spec = REACTIONS[sceneKey];
@@ -6380,7 +6455,7 @@ function stewardText(g, x, opts = {}) {
     look,
     talk: speaking ? talkAt(beatT, wordTimes) : 0,
     scarf: true,
-    faceScale: 1.22,
+    faceScale: 1.2,
     wordTimes,
     wordTexts,
     beatT,
@@ -6775,7 +6850,7 @@ function drawSteward(g, side, opts = {}) {
   const seed = opts.seed ?? 3;
   const groundY = HOST_GROUND(H);
   const scale = opts.scale ?? HOST_SCALE;
-  const faceBoost = opts.faceScale ?? (reactionAt(g.beat.scene.sceneKey, t, g.d) > 0.2 ? 1.45 : 1.24);
+  const faceBoost = opts.faceScale ?? (reactionAt(g.beat.scene.sceneKey, t, g.d) > 0.2 ? 1.35 : 1.2);
   let x = HOST_X(W, side) + (opts.xShift ?? 0);
   let pose;
   let walkPhase;
@@ -7064,7 +7139,7 @@ function twinNumbersScene(g) {
       look: 0.72,
       talk: speaking ? talkAt(beatT, wordTimes) : 0,
       scarf: true,
-      faceScale: 1.22,
+      faceScale: 1.2,
       wordTimes,
       wordTexts,
       beatT,
@@ -7229,6 +7304,13 @@ function takeawaysScene(g) {
     ctx.restore();
   });
   ctx.restore();
+  drawSteward(g, "right", {
+    gesture: "present",
+    entrance: "walk",
+    scale: 1.3,
+    look: -0.72,
+    xShift: W * 0.06
+  });
 }
 var BUBBLES = [
   { text: "documents \u2014 titling is our gap", dot: PALETTE.up },
@@ -7295,6 +7377,16 @@ function commentPromptScene(g) {
   });
   drawSteward(g, "right", { gesture: "pointL", entrance: "none", scale: 1.5, look: -0.85, xShift: W * 0.075 });
 }
+var FILM_CHAPTERS = [
+  "The confidence paradox",
+  "What the data actually says",
+  "Gap one \u2014 the people problem",
+  "Gap two \u2014 no operating system",
+  "Gap three \u2014 the technical architecture",
+  "The review rhythm",
+  "The five-layer scorecard",
+  "Kept by removing ambiguity"
+];
 function endScreenScene(g) {
   const { ctx, W, H, t, s } = g;
   bg2(g, { furniture: false });
@@ -7336,6 +7428,39 @@ function endScreenScene(g) {
   }
   ctx.restore();
   const sa = clamp01((t - 700) / 450);
+  {
+    const stX = W * 0.575, stY = H * 0.215;
+    const stampA = clamp01((t - 800) / 500);
+    if (stampA > 0) {
+      ctx.save();
+      ctx.globalAlpha = stampA;
+      setFont(ctx, LABEL_FLOOR, 800, FONT_UI);
+      ctx.fillStyle = PALETTE.goldInk;
+      ctx.textAlign = "left";
+      ctx.fillText("IN THIS FILM \xB7 EIGHT CHAPTERS", stX, stY);
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.55);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(stX, stY + 18);
+      ctx.lineTo(stX + W * 0.36, stY + 18);
+      ctx.stroke();
+      FILM_CHAPTERS.forEach((cptName, ci) => {
+        const la = clamp01((t - 950 - ci * 130) / 380);
+        if (la <= 0) return;
+        ctx.save();
+        ctx.globalAlpha = la;
+        const ry = stY + 64 + ci * 52;
+        setFont(ctx, 34, 800, FONT_DISPLAY);
+        ctx.fillStyle = rgba(PALETTE.gold, 0.85);
+        ctx.fillText(String(ci + 1), stX, ry);
+        setFont(ctx, 27, 500, FONT_UI);
+        ctx.fillStyle = PALETTE.ink;
+        ctx.fillText(cptName.toUpperCase(), stX + 52, ry);
+        ctx.restore();
+      });
+      ctx.restore();
+    }
+  }
   if (sa > 0) {
     ctx.save();
     ctx.globalAlpha = sa;
@@ -7372,16 +7497,16 @@ function bg3(g, opts = {}) {
 function title(g, text, x, y, maxW = 1500) {
   const { ctx, t } = g;
   const a = clamp01(t / 420);
+  const label = text.toUpperCase();
   ctx.save();
   ctx.globalAlpha = a;
-  setFont(ctx, 54, 700, FONT_DISPLAY);
-  ctx.fillStyle = PALETTE.inkDeep;
+  ctx.fillStyle = PALETTE.goldInk;
   ctx.textAlign = "left";
-  const size = fitShrink2(ctx, text, maxW, 54, FONT_DISPLAY);
-  ctx.font = `700 ${size}px ${FONT_DISPLAY}`;
-  ctx.fillText(text, x, y);
-  registerText("sceneTitle", x, y - size, Math.min(maxW, ctx.measureText(text).width), size * 1.2);
-  const vw = ctx.measureText(text).width;
+  const size = fitShrink2(ctx, label, maxW, 34, FONT_UI);
+  ctx.font = `800 ${size}px ${FONT_UI}`;
+  ctx.fillText(label, x, y);
+  registerText("sceneTitle", x, y - size, Math.min(maxW, ctx.measureText(label).width), size * 1.2);
+  const vw = ctx.measureText(label).width;
   const rw = vw * 0.42 * easeOutCubic(clamp01((t - 260) / 620));
   ctx.strokeStyle = rgba(PALETTE.gold, 0.9);
   ctx.lineWidth = 4.5;
@@ -7455,7 +7580,7 @@ function steward(g, x, opts = {}) {
     look,
     talk: speaking ? talkAt(beatT, wordTimes) : 0,
     scarf: true,
-    faceScale: 1.22,
+    faceScale: 1.2,
     wordTimes,
     wordTexts,
     beatT,
@@ -7482,45 +7607,74 @@ function statCardsScene(g) {
   const cy = H * 0.36;
   const ch = 380;
   const vSeed = Math.abs([...String(g.beat.scene.sceneKey ?? "st")].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
-  const variant = n === 2 ? ["diag", "bridge", "side"][vSeed % 3] : "side";
+  const variant = n === 2 ? ["diag", "bridge", "hero"][vSeed % 3] : "hero";
+  const heroCy = variant === "hero" ? H * 0.32 : cy;
+  const heroCh = variant === "hero" ? 420 : ch;
   const cardX = (i) => x0 + i * (heroW + gap) - (variant === "diag" ? i * 26 : 0);
-  const cardY = (i) => cy + (variant === "diag" ? i * 64 : 0);
+  const cardY = (i) => heroCy + (variant === "diag" ? i * 64 : 0);
   cards.forEach((c, i) => {
     const st = stagger(t, i, 220, 680);
     if (st <= 0) return;
     const sup = slideUp(t - i * 220, 680, 42);
     const x = cardX(i);
     const y = cardY(i);
+    const isHeroPlate = variant === "hero" && i === 0;
+    const isAnno = variant === "hero" && i > 0;
     ctx.save();
     ctx.globalAlpha = sup.a;
     ctx.translate(0, sup.dy);
     ctx.translate(x, y);
     if (variant === "diag" && i === 1) ctx.rotate(-0.022);
-    card(ctx, 0, 0, heroW, ch, { r: 30, glow: c.tone === "gold" ? rgba(PALETTE.gold, 0.14) : void 0 });
+    if (!isAnno) card(ctx, 0, 0, heroW, heroCh, { r: 30, glow: c.tone === "gold" ? rgba(PALETTE.gold, 0.14) : void 0 });
     const barW = 120 * easeOutCubic(clamp01((t - 400 - i * 220) / 500));
-    ctx.fillStyle = c.tone === "down" ? PALETTE.down : c.tone === "gold" ? PALETTE.gold : PALETTE.up;
-    roundRect(ctx, 44, 44, barW, 8, 4);
-    ctx.fill();
+    if (!isAnno) {
+      ctx.fillStyle = c.tone === "down" ? PALETTE.down : c.tone === "gold" ? PALETTE.gold : PALETTE.up;
+      roundRect(ctx, 44, 44, barW, 8, 4);
+      ctx.fill();
+    }
     const numA = clamp01((t - 260 - i * 220) / 520);
     const num = /^\d+$/.test(c.big) ? fmtCountUp(parseInt(c.big, 10), numA, {}) : c.big;
-    const bigSize = c.big.length > 5 ? 110 : 150;
-    setFont(ctx, bigSize, 800, FONT_DISPLAY);
-    ctx.textAlign = "left";
-    ctx.fillStyle = c.tone === "down" ? PALETTE.downVivid : c.tone === "gold" ? PALETTE.goldDisplay : PALETTE.inkDeep;
-    ctx.fillText(num, 44, 52 + bigSize);
-    registerText(`statBig:${i}`, 44, 44, heroW - 88, bigSize * 1.15);
-    setFont(ctx, 36, 500, FONT_UI);
-    ctx.fillStyle = PALETTE.inkSoft;
-    const ls = wrapText(ctx, c.label, heroW - 88, 36, 500);
-    ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, 44, 44 + bigSize + 58 + li * 46));
-    if (c.tag) {
+    const bigSize = isHeroPlate ? c.big.length > 5 ? 170 : 218 : c.big.length > 5 ? 110 : 150;
+    if (!isAnno) {
+      setFont(ctx, bigSize, 800, FONT_DISPLAY);
+      ctx.textAlign = "left";
+      ctx.fillStyle = c.tone === "down" ? PALETTE.downVivid : c.tone === "gold" ? PALETTE.goldDisplay : PALETTE.inkDeep;
+      ctx.fillText(num, 44, 52 + bigSize);
+      registerText(`statBig:${i}`, 44, 44, heroW - 88, bigSize * 1.15);
+      setFont(ctx, 36, 500, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      const ls = wrapText(ctx, c.label, heroW - 88, 36, 500);
+      ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, 44, 44 + bigSize + 58 + li * 46));
+    } else {
+      const noteA = clamp01((t - 500 - i * 220) / 520);
+      ctx.save();
+      ctx.globalAlpha = noteA;
+      ctx.textAlign = "left";
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.65);
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(0, 44);
+      ctx.lineTo(96, 44);
+      ctx.stroke();
+      setFont(ctx, 64, 800, FONT_DISPLAY);
+      ctx.fillStyle = c.tone === "down" ? PALETTE.downVivid : c.tone === "gold" ? PALETTE.goldDisplay : PALETTE.inkDeep;
+      ctx.fillText(num, 0, 44 + 64);
+      setFont(ctx, 30, 500, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      const nls = wrapText(ctx, c.label, 360, 30, 500);
+      nls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, 0, 44 + 96 + li * 38));
+      if (c.tag) chip(ctx, c.tag.toUpperCase(), 0, 44 + 96 + nls.slice(0, 3).length * 38 + 16, { size: 26, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45) });
+      ctx.restore();
+    }
+    if (c.tag && !isAnno) {
       const ta = clamp01((t - 800 - i * 220) / 420);
-      if (ta > 0) chip(ctx, c.tag.toUpperCase(), 44, ch - 78, { size: 28, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45), alpha: ta });
+      if (ta > 0) chip(ctx, c.tag.toUpperCase(), 44, heroCh - 78, { size: 28, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45), alpha: ta });
     }
     ctx.restore();
     const landT = 420 + i * 220;
-    if (t - landT > 0 && t - landT < 700) {
-      impactRing(ctx, x + heroW / 2, y + ch / 2, t, landT, 260, 1, PALETTE.gold);
+    if (!isAnno && t - landT > 0 && t - landT < 700) {
+      impactRing(ctx, x + heroW / 2, y + heroCh / 2, t, landT, 260, 1, PALETTE.gold);
       sparkles(ctx, x + heroW - 90, y + 120, t, landT, { count: 8, radius: 130 });
     }
   });
@@ -7530,8 +7684,8 @@ function statCardsScene(g) {
     ctx.lineWidth = 3;
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(cardX(0) + heroW - 60, cardY(0) + ch - 60);
-    ctx.quadraticCurveTo(cardX(1) + 6, cardY(1) + ch / 2, cardX(1) + 14, cardY(1) + 90);
+    ctx.moveTo(cardX(0) + heroW - 60, cardY(0) + heroCh - 60);
+    ctx.quadraticCurveTo(cardX(1) + 6, cardY(1) + heroCh / 2, cardX(1) + 14, cardY(1) + 90);
     ctx.stroke();
     ctx.restore();
   }
@@ -7539,31 +7693,35 @@ function statCardsScene(g) {
     const midX = x0 + heroW + gap / 2;
     ctx.save();
     ctx.fillStyle = PALETTE.gold;
-    roundRect(ctx, midX - 26, cy + ch / 2 - 24, 52, 48, 12);
+    roundRect(ctx, midX - 26, heroCy + heroCh / 2 - 24, 52, 48, 12);
     ctx.fill();
     ctx.strokeStyle = "#20262F";
     ctx.lineWidth = 2;
-    roundRect(ctx, midX - 26, cy + ch / 2 - 24, 52, 48, 12);
+    roundRect(ctx, midX - 26, heroCy + heroCh / 2 - 24, 52, 48, 12);
     ctx.stroke();
     ctx.strokeStyle = "#20262F";
     ctx.lineWidth = 4;
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(midX - 12, cy + ch / 2);
-    ctx.lineTo(midX + 12, cy + ch / 2);
-    ctx.moveTo(midX + 4, cy + ch / 2 - 8);
-    ctx.lineTo(midX + 12, cy + ch / 2);
-    ctx.lineTo(midX + 4, cy + ch / 2 + 8);
+    ctx.moveTo(midX - 12, heroCy + heroCh / 2);
+    ctx.lineTo(midX + 12, heroCy + heroCh / 2);
+    ctx.moveTo(midX + 4, heroCy + heroCh / 2 - 8);
+    ctx.lineTo(midX + 12, heroCy + heroCh / 2);
+    ctx.lineTo(midX + 4, heroCy + heroCh / 2 + 8);
     ctx.stroke();
     ctx.restore();
   }
   if (n > 0) {
+    const HOLD_KEYS = /* @__PURE__ */ new Set(["da-card", "pe-methods", "te-1014"]);
+    const holdIt = HOLD_KEYS.has(String(g.beat.scene.sceneKey ?? ""));
     steward(g, x0 - 150, {
       scale: 1.35,
       gesture: "present",
       look: 0.72,
       groundY: H * 0.72,
-      contact: { x: x0 + 10, y: cy + ch * 0.58, hand: "fist" }
+      contact: holdIt ? void 0 : { x: x0 + 10, y: heroCy + heroCh * 0.58, hand: "fist" },
+      prop: holdIt ? "holdCard" : void 0,
+      holdCardData: holdIt ? { value: cards[0].big, label: cards[0].label } : void 0
     });
   }
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
@@ -7801,13 +7959,13 @@ function dotGridScene(g) {
   ctx.save();
   ctx.globalAlpha = capA;
   ctx.textAlign = "center";
-  setFont(ctx, 150, 800, FONT_DISPLAY);
+  setFont(ctx, 200, 800, FONT_DISPLAY);
   ctx.fillStyle = PALETTE.goldDisplay;
   const shown = fmtCountUp(highlight, p, { suffix: "%" });
-  ctx.fillText(shown, W * 0.57, H * 0.21);
+  ctx.fillText(shown, W * 0.57, H * 0.225);
   setFont(ctx, 44, 500, FONT_UI);
   ctx.fillStyle = PALETTE.inkSoft;
-  ctx.fillText(String(s.caption ?? ""), W * 0.57, H * 0.265);
+  ctx.fillText(String(s.caption ?? ""), W * 0.57, H * 0.275);
   ctx.restore();
   declareOnScreenHeadline(`${shown} ${String(s.caption ?? "")}`);
   {
@@ -7844,6 +8002,8 @@ function dotGridScene(g) {
     scale: 1.3,
     groundY: H * 0.7,
     look: 0.72,
+    walkFrom: W * 0.02,
+    walkMs: 1400,
     pointAt: { x: W * 0.3 - 4, y: H * 0.3 + H * 0.46 * 0.3, w: 110, h: 70, touch: true, hand: "point" }
   });
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
@@ -7974,6 +8134,7 @@ function balanceScaleScene(g) {
   const headline = String(s.headline ?? "");
   const sub = String(s.sub ?? "");
   if (headline) title(g, headline, W * 0.3, H * 0.155, 1100);
+  chip(ctx, "SCREENSHOT THIS", W * 0.775, H * 0.112, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.55) });
   const pivot = { x: W * 0.56, y: H * 0.44 };
   const armW = W * 0.26;
   const target = side === "left" ? -1 : 1;
@@ -10164,13 +10325,16 @@ function getSharedAudioContext() {
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
+  POSES,
   SCRIPT,
   beatAt,
   buildTimeline,
   chapterAt,
   drawFrame,
   drawIdleFrame,
+  drawStickmanV2,
   gapAfter,
+  handGlyph,
   renderMix,
   splitSentences,
   youtubeChapters

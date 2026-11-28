@@ -60,7 +60,7 @@ function drawSteward(
   const seed = opts.seed ?? 3;
   const groundY = HOST_GROUND(H);
   const scale = opts.scale ?? HOST_SCALE;
-  const faceBoost = opts.faceScale ?? (reactionAt(g.beat.scene.sceneKey, t, g.d) > 0.2 ? 1.45 : 1.24); // C5: the working-rig face lifts one register - the mouth READS
+  const faceBoost = opts.faceScale ?? (reactionAt(g.beat.scene.sceneKey, t, g.d) > 0.2 ? 1.35 : 1.2); // C5: the working-rig face lifts one register - the mouth READS
 
   // entrance — a real walk (eased distance, feet planted) or a rise
   let x = HOST_X(W, side) + (opts.xShift ?? 0);
@@ -405,7 +405,7 @@ export function twinNumbersScene(g: SceneCtx): void {
       look: 0.72,
       talk: speaking ? talkAt(beatT, wordTimes) : 0,
       scarf: true,
-      faceScale: 1.22,
+      faceScale: 1.2,
       wordTimes,
       wordTexts,
       beatT,
@@ -596,6 +596,18 @@ export function takeawaysScene(g: SceneCtx): void {
     ctx.restore();
   });
   ctx.restore();
+
+  // U13 (§P2 — THE RHYTHM LAW, THE FIGURE EVERY BEAT): takeaways was the
+  // last figure-less scene type in the film. The focused takeaway gains
+  // the steward on the right margin, presenting the card — he walks in,
+  // settles, and the close's save-frames have a person delivering them.
+  drawSteward(g, 'right', {
+    gesture: 'present',
+    entrance: 'walk',
+    scale: 1.3,
+    look: -0.72,
+    xShift: W * 0.06,
+  });
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -690,6 +702,20 @@ export function commentPromptScene(g: SceneCtx): void {
 // ══════════════════════════════════════════════════════════════════════════════
 // END SCREEN — the farewell with the WATCH NEXT click target
 // ══════════════════════════════════════════════════════════════════════════════
+// U16 (§P2 — THE END-SCREEN CHAPTER STAMP): the film's eight chapters as a
+// numbered ledger in the right column — the closing save-frame names the
+// whole architecture (the chapters are the film's own, verbatim).
+const FILM_CHAPTERS = [
+  'The confidence paradox',
+  'What the data actually says',
+  'Gap one — the people problem',
+  'Gap two — no operating system',
+  'Gap three — the technical architecture',
+  'The review rhythm',
+  'The five-layer scorecard',
+  'Kept by removing ambiguity',
+];
+
 export function endScreenScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   bg(g, { furniture: false });
@@ -740,6 +766,43 @@ export function endScreenScene(g: SceneCtx): void {
 
   // the subscribe strip — the channel + the sourcing promise
   const sa = clamp01((t - 700) / 450);
+
+  // U16 — THE CHAPTER STAMP: the eight chapters as a gold-numbered ledger
+  // in the free right column, staggered in after the teaser card lands.
+  {
+    const stX = W * 0.575, stY = H * 0.215;
+    const stampA = clamp01((t - 800) / 500);
+    if (stampA > 0) {
+      ctx.save();
+      ctx.globalAlpha = stampA;
+      setFont(ctx, LABEL_FLOOR, 800, FONT_UI);
+      ctx.fillStyle = PALETTE.goldInk;
+      ctx.textAlign = 'left';
+      ctx.fillText('IN THIS FILM · EIGHT CHAPTERS', stX, stY);
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.55);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(stX, stY + 18);
+      ctx.lineTo(stX + W * 0.36, stY + 18);
+      ctx.stroke();
+      FILM_CHAPTERS.forEach((cptName, ci) => {
+        const la = clamp01((t - 950 - ci * 130) / 380);
+        if (la <= 0) return;
+        ctx.save();
+        ctx.globalAlpha = la;
+        const ry = stY + 64 + ci * 52;
+        setFont(ctx, 34, 800, FONT_DISPLAY);
+        ctx.fillStyle = rgba(PALETTE.gold, 0.85);
+        ctx.fillText(String(ci + 1), stX, ry);
+        setFont(ctx, 27, 500, FONT_UI);
+        ctx.fillStyle = PALETTE.ink;
+        ctx.fillText(cptName.toUpperCase(), stX + 52, ry);
+        ctx.restore();
+      });
+      ctx.restore();
+    }
+  }
+
   if (sa > 0) {
     ctx.save();
     ctx.globalAlpha = sa;

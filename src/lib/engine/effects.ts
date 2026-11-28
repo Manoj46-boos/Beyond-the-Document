@@ -619,13 +619,18 @@ export function subjectHalo(
   r: number,
   strength = 0.5
 ): void {
-  const g = ctx.createRadialGradient(cx, cy, r * 0.12, cx, cy, r);
-  g.addColorStop(0, rgba('#F0E3C4', 0.34 * strength));
-  g.addColorStop(0.55, rgba('#F0E3C4', 0.16 * strength));
-  g.addColorStop(1, rgba('#F0E3C4', 0));
+  // U11 (§P1 — MAKE THE ROOM VISIBLE): the halo becomes the WARM KEY-LIGHT
+  // POOL — widened 1.18x (a pool of lamp-light, not a rim glow) and warmed
+  // one step (#F2DDB0). With E1's alpha cut the figure reads as LIT IN the
+  // room; never fog over the reading surfaces.
+  const rr = r * 1.18;
+  const g = ctx.createRadialGradient(cx, cy, rr * 0.12, cx, cy, rr);
+  g.addColorStop(0, rgba('#F2DDB0', 0.34 * strength));
+  g.addColorStop(0.55, rgba('#F2DDB0', 0.16 * strength));
+  g.addColorStop(1, rgba('#F2DDB0', 0));
   ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.arc(cx, cy, rr, 0, Math.PI * 2);
   ctx.fill();
 }
 

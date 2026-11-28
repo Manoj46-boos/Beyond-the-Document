@@ -44,17 +44,20 @@ function title(
 ): void {
   const { ctx, t } = g;
   const a = clamp01(t / 420);
+  // U15 (§P2 — NUMBERS FIRST): on the data scenes the TITLE shrinks to a
+  // KICKER — uppercase 34px in the gold-ink register — so the hero numeral
+  // (150-218px) leads the frame, unchallenged.
+  const label = text.toUpperCase();
   ctx.save();
   ctx.globalAlpha = a;
-  setFont(ctx, 54, 700, FONT_DISPLAY);
-  ctx.fillStyle = PALETTE.inkDeep;
+  ctx.fillStyle = PALETTE.goldInk;
   ctx.textAlign = 'left';
-  const size = fitShrink(ctx, text, maxW, 54, FONT_DISPLAY);
-  ctx.font = `700 ${size}px ${FONT_DISPLAY}`;
-  ctx.fillText(text, x, y);
-  registerText('sceneTitle', x, y - size, Math.min(maxW, ctx.measureText(text).width), size * 1.2);
+  const size = fitShrink(ctx, label, maxW, 34, FONT_UI);
+  ctx.font = `800 ${size}px ${FONT_UI}`;
+  ctx.fillText(label, x, y);
+  registerText('sceneTitle', x, y - size, Math.min(maxW, ctx.measureText(label).width), size * 1.2);
   // the gold underline — one sweep, deterministic variant by hash
-  const vw = ctx.measureText(text).width;
+  const vw = ctx.measureText(label).width;
   const rw = vw * 0.42 * easeOutCubic(clamp01((t - 260) / 620));
   ctx.strokeStyle = rgba(PALETTE.gold, 0.9);
   ctx.lineWidth = 4.5;
@@ -178,7 +181,7 @@ function steward(
     look,
     talk: speaking ? talkAt(beatT, wordTimes) : 0,
     scarf: true,
-    faceScale: 1.22,
+    faceScale: 1.2,
     wordTimes,
     wordTexts,
     beatT,
@@ -212,14 +215,21 @@ export function statCardsScene(g: SceneCtx): void {
   const ch = 380;
   // D6 FIX (ONE STAT-CARD LAYOUT, SEVEN USES — 12% OF THE FILM THE SAME
   // FRAME WITH DIFFERENT NUMBERS): three compositions now rotate by
-  // sceneKey, deterministic per beat: 'side' (the house two-plate),
-  // 'diag' (the cascade — card two drops 64px and tilts −1.3°, a gold
-  // connector ties the pair), 'bridge' (the gap made physical — a gold
-  // arrow lozenge carries the comparison between the plates).
+  // sceneKey, deterministic per beat: 'diag' (the cascade — card two drops
+  // 64px and tilts −1.3°, a gold connector ties the pair), 'bridge' (the
+  // gap made physical — a gold arrow lozenge carries the comparison
+  // between the plates), and U14's 'hero' (ONE hero plate carrying the
+  // 218px numeral, the second card demoted to a gold-ruled MARGINAL
+  // ANNOTATION at the plate's right).
+  // U14 (§P2 — VARY THE CARD GRAMMAR): the hash spread covers all three
+  // across the six keys — seven identical compositions was a pattern the
+  // eye learned to skip.
   const vSeed = Math.abs([...String(g.beat.scene.sceneKey ?? 'st')].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
-  const variant = n === 2 ? (['diag', 'bridge', 'side'] as const)[vSeed % 3] : 'side';
+  const variant = n === 2 ? (['diag', 'bridge', 'hero'] as const)[vSeed % 3] : 'hero';
+  const heroCy = variant === 'hero' ? H * 0.32 : cy;
+  const heroCh = variant === 'hero' ? 420 : ch;
   const cardX = (i: number) => x0 + i * (heroW + gap) - (variant === 'diag' ? i * 26 : 0);
-  const cardY = (i: number) => cy + (variant === 'diag' ? i * 64 : 0);
+  const cardY = (i: number) => heroCy + (variant === 'diag' ? i * 64 : 0);
 
   cards.forEach((c, i) => {
     const st = stagger(t, i, 220, 680);
@@ -227,44 +237,77 @@ export function statCardsScene(g: SceneCtx): void {
     const sup = slideUp(t - i * 220, 680, 42);
     const x = cardX(i);
     const y = cardY(i);
+    const isHeroPlate = variant === 'hero' && i === 0;
+    const isAnno = variant === 'hero' && i > 0;
     ctx.save();
     ctx.globalAlpha = sup.a;
     ctx.translate(0, sup.dy);
     // the diag variant tilts the second plate (the cascade read)
     ctx.translate(x, y);
     if (variant === 'diag' && i === 1) ctx.rotate(-0.022);
-    card(ctx, 0, 0, heroW, ch, { r: 30, glow: c.tone === 'gold' ? rgba(PALETTE.gold, 0.14) : undefined });
+    if (!isAnno) card(ctx, 0, 0, heroW, heroCh, { r: 30, glow: c.tone === 'gold' ? rgba(PALETTE.gold, 0.14) : undefined });
     // the accent bar — the tone's metal edge, drawing on
     const barW = 120 * easeOutCubic(clamp01((t - 400 - i * 220) / 500));
-    ctx.fillStyle = c.tone === 'down' ? PALETTE.down : c.tone === 'gold' ? PALETTE.gold : PALETTE.up;
-    roundRect(ctx, 44, 44, barW, 8, 4);
-    ctx.fill();
+    if (!isAnno) {
+      ctx.fillStyle = c.tone === 'down' ? PALETTE.down : c.tone === 'gold' ? PALETTE.gold : PALETTE.up;
+      roundRect(ctx, 44, 44, barW, 8, 4);
+      ctx.fill();
+    }
     // the big numeral — count-up when numeric
+    // U14: the HERO plate rides the top of the report's 150-218 numeral
+    // band (218 for short figures, 170 for long); the pair layouts keep
+    // the 110/150 register.
     const numA = clamp01((t - 260 - i * 220) / 520);
     const num = /^\d+$/.test(c.big)
       ? fmtCountUp(parseInt(c.big, 10), numA, {})
       : c.big;
-    const bigSize = c.big.length > 5 ? 110 : 150;
-    setFont(ctx, bigSize, 800, FONT_DISPLAY);
-    ctx.textAlign = 'left';
-    ctx.fillStyle = c.tone === 'down' ? PALETTE.downVivid : c.tone === 'gold' ? PALETTE.goldDisplay : PALETTE.inkDeep;
-    ctx.fillText(num, 44, 52 + bigSize);
-    registerText(`statBig:${i}`, 44, 44, heroW - 88, bigSize * 1.15);
-    // the label — wrapped beneath
-    setFont(ctx, 36, 500, FONT_UI);
-    ctx.fillStyle = PALETTE.inkSoft;
-    const ls = wrapText(ctx, c.label, heroW - 88, 36, 500);
-    ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, 44, 44 + bigSize + 58 + li * 46));
+    const bigSize = isHeroPlate ? (c.big.length > 5 ? 170 : 218) : c.big.length > 5 ? 110 : 150;
+    if (!isAnno) {
+      setFont(ctx, bigSize, 800, FONT_DISPLAY);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = c.tone === 'down' ? PALETTE.downVivid : c.tone === 'gold' ? PALETTE.goldDisplay : PALETTE.inkDeep;
+      ctx.fillText(num, 44, 52 + bigSize);
+      registerText(`statBig:${i}`, 44, 44, heroW - 88, bigSize * 1.15);
+      // the label — wrapped beneath
+      setFont(ctx, 36, 500, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      const ls = wrapText(ctx, c.label, heroW - 88, 36, 500);
+      ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, 44, 44 + bigSize + 58 + li * 46));
+    } else {
+      // U14 — THE MARGINAL ANNOTATION: the second card's fact demoted to a
+      // gold-ruled margin note beside the hero plate (the grammar the
+      // report names: single hero card + marginal annotation).
+      const noteA = clamp01((t - 500 - i * 220) / 520);
+      ctx.save();
+      ctx.globalAlpha = noteA;
+      ctx.textAlign = 'left';
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.65);
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 44);
+      ctx.lineTo(96, 44);
+      ctx.stroke();
+      setFont(ctx, 64, 800, FONT_DISPLAY);
+      ctx.fillStyle = c.tone === 'down' ? PALETTE.downVivid : c.tone === 'gold' ? PALETTE.goldDisplay : PALETTE.inkDeep;
+      ctx.fillText(num, 0, 44 + 64);
+      setFont(ctx, 30, 500, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      const nls = wrapText(ctx, c.label, 360, 30, 500);
+      nls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, 0, 44 + 96 + li * 38));
+      if (c.tag) chip(ctx, c.tag.toUpperCase(), 0, 44 + 96 + nls.slice(0, 3).length * 38 + 16, { size: 26, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45) });
+      ctx.restore();
+    }
     // the tag chip
-    if (c.tag) {
+    if (c.tag && !isAnno) {
       const ta = clamp01((t - 800 - i * 220) / 420);
-      if (ta > 0) chip(ctx, c.tag.toUpperCase(), 44, ch - 78, { size: 28, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45), alpha: ta });
+      if (ta > 0) chip(ctx, c.tag.toUpperCase(), 44, heroCh - 78, { size: 28, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45), alpha: ta });
     }
     ctx.restore();
     // the landing event
     const landT = 420 + i * 220;
-    if (t - landT > 0 && t - landT < 700) {
-      impactRing(ctx, x + heroW / 2, y + ch / 2, t, landT, 260, 1, PALETTE.gold);
+    if (!isAnno && t - landT > 0 && t - landT < 700) {
+      impactRing(ctx, x + heroW / 2, y + heroCh / 2, t, landT, 260, 1, PALETTE.gold);
       sparkles(ctx, x + heroW - 90, y + 120, t, landT, { count: 8, radius: 130 });
     }
   });
@@ -276,8 +319,8 @@ export function statCardsScene(g: SceneCtx): void {
     ctx.lineWidth = 3;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(cardX(0) + heroW - 60, cardY(0) + ch - 60);
-    ctx.quadraticCurveTo(cardX(1) + 6, cardY(1) + ch / 2, cardX(1) + 14, cardY(1) + 90);
+    ctx.moveTo(cardX(0) + heroW - 60, cardY(0) + heroCh - 60);
+    ctx.quadraticCurveTo(cardX(1) + 6, cardY(1) + heroCh / 2, cardX(1) + 14, cardY(1) + 90);
     ctx.stroke();
     ctx.restore();
   }
@@ -285,22 +328,22 @@ export function statCardsScene(g: SceneCtx): void {
     const midX = x0 + heroW + gap / 2;
     ctx.save();
     ctx.fillStyle = PALETTE.gold;
-    roundRect(ctx, midX - 26, cy + ch / 2 - 24, 52, 48, 12);
+    roundRect(ctx, midX - 26, heroCy + heroCh / 2 - 24, 52, 48, 12);
     ctx.fill();
     ctx.strokeStyle = '#20262F';
     ctx.lineWidth = 2;
-    roundRect(ctx, midX - 26, cy + ch / 2 - 24, 52, 48, 12);
+    roundRect(ctx, midX - 26, heroCy + heroCh / 2 - 24, 52, 48, 12);
     ctx.stroke();
     // the arrow — the comparison's direction
     ctx.strokeStyle = '#20262F';
     ctx.lineWidth = 4;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(midX - 12, cy + ch / 2);
-    ctx.lineTo(midX + 12, cy + ch / 2);
-    ctx.moveTo(midX + 4, cy + ch / 2 - 8);
-    ctx.lineTo(midX + 12, cy + ch / 2);
-    ctx.lineTo(midX + 4, cy + ch / 2 + 8);
+    ctx.moveTo(midX - 12, heroCy + heroCh / 2);
+    ctx.lineTo(midX + 12, heroCy + heroCh / 2);
+    ctx.moveTo(midX + 4, heroCy + heroCh / 2 - 8);
+    ctx.lineTo(midX + 12, heroCy + heroCh / 2);
+    ctx.lineTo(midX + 4, heroCy + heroCh / 2 + 8);
     ctx.stroke();
     ctx.restore();
   }
@@ -309,12 +352,20 @@ export function statCardsScene(g: SceneCtx): void {
   // presenter and the number share the frame and the contact is physical
   // (the IK wrist lands on the card edge — a grip, not a point from afar).
   if (n > 0) {
+    // U14 (§P2 — VARY THE CARD GRAMMAR): on three of the seven uses the
+    // steward HOLDS the card — U1's holdCard prop carrying the beat's real
+    // number (the prop and the data path already existed). The other uses
+    // keep the fist grip on the plate's edge.
+    const HOLD_KEYS = new Set(['da-card', 'pe-methods', 'te-1014']);
+    const holdIt = HOLD_KEYS.has(String(g.beat.scene.sceneKey ?? ''));
     steward(g, x0 - 150, {
       scale: 1.35,
       gesture: 'present',
       look: 0.72,
       groundY: H * 0.72,
-      contact: { x: x0 + 10, y: cy + ch * 0.58, hand: 'fist' },
+      contact: holdIt ? undefined : { x: x0 + 10, y: heroCy + heroCh * 0.58, hand: 'fist' },
+      prop: holdIt ? 'holdCard' : undefined,
+      holdCardData: holdIt ? { value: cards[0].big, label: cards[0].label } : undefined,
     });
   }
 
@@ -616,13 +667,16 @@ export function dotGridScene(g: SceneCtx): void {
   ctx.save();
   ctx.globalAlpha = capA;
   ctx.textAlign = 'center';
-  setFont(ctx, 150, 800, FONT_DISPLAY);
+  // U15 (§P2 — NUMBERS FIRST): the 55% IS the frame — the numeral rides
+  // the top of the report's band (200px, was 150): the largest object in
+  // the frame, the dot field its evidence.
+  setFont(ctx, 200, 800, FONT_DISPLAY);
   ctx.fillStyle = PALETTE.goldDisplay;
   const shown = fmtCountUp(highlight, p, { suffix: '%' });
-  ctx.fillText(shown, W * 0.57, H * 0.21);
+  ctx.fillText(shown, W * 0.57, H * 0.225);
   setFont(ctx, 44, 500, FONT_UI);
   ctx.fillStyle = PALETTE.inkSoft;
-  ctx.fillText(String(s.caption ?? ''), W * 0.57, H * 0.265);
+  ctx.fillText(String(s.caption ?? ''), W * 0.57, H * 0.275);
   ctx.restore();
   declareOnScreenHeadline(`${shown} ${String(s.caption ?? '')}`);
 
@@ -660,10 +714,15 @@ export function dotGridScene(g: SceneCtx): void {
 
   // B1/B2 — the Steward beside the household field, fingertip ON the gold
   // rows he is counting (the delay made physical).
+  // U15 (§P2): the host WALKS the dot rows he counts — one long stride
+  // along the field's bottom edge before the fingertip settles on the
+  // counted row. The empty bottom half belongs to the walk.
   steward(g, W * 0.155, {
     scale: 1.3,
     groundY: H * 0.70,
     look: 0.72,
+    walkFrom: W * 0.02,
+    walkMs: 1400,
     pointAt: { x: W * 0.30 - 4, y: H * 0.30 + H * 0.46 * 0.3, w: 110, h: 70, touch: true, hand: 'point' },
   });
 
@@ -816,6 +875,12 @@ export function balanceScaleScene(g: SceneCtx): void {
   const sub = String(s.sub ?? '');
 
   if (headline) title(g, headline, W * 0.30, H * 0.155, 1100);
+
+  // U16 (§P2 — THE SECOND SAVE-FRAME): the rebuilt scale carries the same
+  // "SCREENSHOT THIS" tag the scorecard wears — the film's central
+  // metaphor is the mid-film save-frame (the tag is the scorecard's own
+  // chip, same register, same border).
+  chip(ctx, 'SCREENSHOT THIS', W * 0.775, H * 0.112, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.55) });
 
   // THE SCALE — a drawn brass instrument, center-right of the content
   // column (B1: the Steward owns the left third and LOADS the heavy pan).

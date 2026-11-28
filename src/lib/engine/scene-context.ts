@@ -119,6 +119,16 @@ export const REACTIONS: Record<string, ReactionSpec> = {
   'co-open': { atFrac: 0.55, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.paradox, px: 960, py: 540 },
   'pe-close': { atFrac: 0.35, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.fund, px: 960, py: 470 },
   'cl-kept': { atFrac: 0.35, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.three, px: 960, py: 500 },
+  // U10 (§P1 — MAKE THE MOUTH EARN ITS LIP-SYNC): the film's five payoff
+  // beats get the reaction close-up (faceScale 1.35 + the DOF veil the
+  // director already hangs on rP) — the collide had the grammar; the
+  // 1014 stamp, the scale, the price line and the scorecard join it.
+  // Lip-sync that cannot be seen is spent effort; these beats frame the
+  // face so it reads.
+  'te-1014': { atFrac: 0.42, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.fund, px: 960, py: 490 },
+  'te-scale': { atFrac: 0.48, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.paradox, px: 960, py: 500 },
+  'te-tools': { atFrac: 0.52, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.fund, px: 960, py: 480 },
+  'sc-five': { atFrac: 0.40, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.three, px: 960, py: 470 },
 };
 
 /**

@@ -59,7 +59,7 @@ function stewardText(
     look,
     talk: speaking ? talkAt(beatT, wordTimes) : 0,
     scarf: true,
-    faceScale: 1.22,
+    faceScale: 1.2,
     wordTimes,
     wordTexts,
     beatT,

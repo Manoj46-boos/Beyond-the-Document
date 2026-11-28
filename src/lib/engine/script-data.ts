@@ -369,11 +369,14 @@ export const SCRIPT: ChapterSpec[] = [
         voStyle: 'quote',
         voice: 'en-GB-SoniaNeural',
         dropOut: true,
-        scene: P('quoteCard', 'pe-prophecy', {
+        // U13 (§P2 — THE RHYTHM LAW): this beat broke the law twice over —
+        // the third quote/typography plate in a row (stampCard → quote →
+        // quote) and 48s without the figure in the window. The quote's own
+        // words move to the host's serif headline: the figure DELIVERS the
+        // prophecy instead of a card narrating it. Same VO, existing grammar.
+        scene: P('host', 'pe-prophecy', {
           kicker: 'JIM GRUBMAN · VIA CFA INSTITUTE',
-          lines: ['\u201cIt then becomes', 'a self-fulfilling prophecy.\u201d'],
-          icon: 'quote',
-          soft: true,
+          headline: '\u201cIt then becomes a self-fulfilling prophecy.\u201d',
         }),
       },
       {
@@ -940,7 +943,15 @@ export const SCRIPT: ChapterSpec[] = [
       {
         vo: 'Three things before you go.',
         pauseAfter: 500,
-        scene: P('takeaways', 'cl-three', { focus: -1 }),
+        // U13 (§P2 — THE RHYTHM LAW): the takeaways preview was the third
+        // typography-led beat in a row (bigText → takeaways → takeaways)
+        // and the longest figure-less stretch of the close. The film's own
+        // rail line becomes the host's headline — he walks in and SAYS the
+        // three takeaways are coming; the focused cards keep their beats.
+        scene: P('host', 'cl-three', {
+          kicker: 'THE CLOSE',
+          headline: 'Three things before you go.',
+        }),
       },
       {
         vo: 'One — save this video and run the five-layer scorecard with your estate attorney. Everything discussed here is educational; your facts, your state, and your family are unique, and the execution requires qualified legal counsel.',

@@ -489,7 +489,7 @@ function boilReset(t: number, fast = false, rigScale = 1): void {
   // so each draw call cycles through the 6 variations deterministically.
   lineTexReset();
 }
-function boilOff(): { dx: number; dy: number } {
+function boilOff(capScreen?: number): { dx: number; dy: number } {
   if (boilT < 0) return { dx: 0, dy: 0 };
   // A1 (market review, defect A1 — ONE INK AT EVERY RIG): the old rig < 1.5
   // gate drew clean vectors on every working staging and alive ink only at
@@ -500,8 +500,11 @@ function boilOff(): { dx: number; dy: number } {
   // ±4-6 at hero. One hand drew every frame.
   // P2-6: quiet = on-threes (3 phases, full amplitude); fast = on-twos
   // (2 phases), half amplitude.
+  // U12 (§P1 — THE SHIMMER FLOOR): far/thin limbs pass a 2px SCREEN cap —
+  // alive ink on the masses, calm ink on the hairlines (the ±4px wobble
+  // on a 3px stroke read as line flicker at the feed twin).
   const mod = boilFast ? 2 : 3;
-  const capPx = boilRigScale >= 2 ? 6.0 : BOIL_CAP_PX;
+  const capPx = Math.min(boilRigScale >= 2 ? 6.0 : BOIL_CAP_PX, capScreen ?? 99);
   const amp = (boilFast ? 0.5 : 1) * Math.min(AMP.boilPx, capPx / boilRigScale);
   const phase = Math.floor(boilT / BOIL_MS) % mod;
   const j = boilJoint++;
@@ -654,8 +657,15 @@ export function limb2(
   const my = y + Math.cos(aUpper * D2R) * lenU;
   let ex = mx + Math.sin(aLower * D2R) * lenL;
   let ey = my + Math.cos(aLower * D2R) * lenL - lift;
-  const b1 = boilOff();
-  const b2 = boilOff();
+  // U12 (§P1 — THE SHIMMER FLOOR): the width-texture gate becomes a
+  // SCREEN-space law — variation stops on strokes under 4px on screen
+  // (the local 5.5-unit guard stays for the tiny rigs), and the same
+  // strokes cap the boil at 2px screen. Alive ink on the masses; calm
+  // ink on the hairlines.
+  const minW = Math.min(wJ, w1);
+  const thinStroke = minW < 5.5 || minW * boilRigScale < 4;
+  const b1 = boilOff(thinStroke ? 2.0 : undefined);
+  const b2 = boilOff(thinStroke ? 2.0 : undefined);
   const jx = mx + b1.dx, jy = my + b1.dy;
   ex += b2.dx; ey += b2.dy;
   // 100-JUDGE AUDIT (Part 8.3 — HAND-DRAWN LINE TEXTURE): each limb segment
@@ -667,7 +677,6 @@ export function limb2(
   // reads as an encoding artifact, not as hand-drawn life. Below the floor
   // the stroke stays flat (the boil keeps the alive line; the WIDTH stops
   // vibrating). The boil amplitude halves on the same strokes.
-  const thinStroke = Math.min(wJ, w1) < 5.5;
   const t0 = thinStroke ? 1 : lineTexNext();
   const t1 = thinStroke ? 1 : lineTexNext();
   // the bow: each bone curves to the OUTSIDE of the joint's bend,
@@ -836,8 +845,30 @@ export function handGlyph(
   // hand WITH a gesture at a side rig, per the report's own floors.
   // A2 FIX (market review §2.1): the 24px screen floor retires at working
   // rigs — hands size from the wrist, not from a screen clamp (the balloon
-  // read). Below rig 1.4 a 12px screen floor keeps the feed twin's hand.
-  s = rigScale < 1.4 ? Math.max(s, 12 / Math.max(0.5, rigScale)) : s;
+  // read). U7 (§P1 — ONE LINE LANGUAGE): the floor now survives ONLY at
+  // the feed twins (rig < 0.85) — every working rig sizes the hand from
+  // the wrist alone (HAND_SCALE 0.62 = mass ≈ 1.6× the wrist width), so
+  // one pencil draws hand and limb at every staging.
+  s = rigScale < 0.85 ? Math.max(s, 12 / Math.max(0.5, rigScale)) : s;
+  // U8 (§P1 — OWN THE SILHOUETTE): the ROLLED-SLEEVE CUFFS — one ownable,
+  // theme-true detail beyond the vest. Two rolled turns sit on every
+  // forearm just above the wrist, filled in the working ink: the
+  // steward's sleeves are rolled for work at EVERY rig, and the cuff
+  // reads at the 320 twin. Nameable in three seconds: gold vest, glasses,
+  // rolled sleeves, ink hands — one drawer, one pencil.
+  {
+    ctx.save();
+    ctx.fillStyle = col;
+    for (const [d, w] of [[0.50, 1.04], [0.76, 0.94]] as const) {
+      ctx.save();
+      ctx.translate(x - Math.sin(a) * s * d, y - Math.cos(a) * s * d);
+      ctx.rotate(-a);
+      roundRect(ctx, -s * w / 2, -s * 0.21, s * w, s * 0.42, s * 0.19);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
   // P1-2 (100-judge audit, Table 3 — HANDS): the FIST + COUNT glyphs.
   // "Featureless mitts in every pose" / "a withered claw" — and the
   // count poses had nothing to count WITH. The fist: a rounded mass + a
@@ -2313,6 +2344,33 @@ export function drawStickmanV2(
       ctx.strokeStyle = ink;
       ctx.lineWidth = 2.6;
       ctx.stroke();
+      // U8 (§P1 — OWN THE SILHOUETTE): the POCKET-WATCH FOB on the estate
+      // beats (the te-* sceneKeys) — the second ownable, theme-true detail.
+      // A short gold chain drops from the vest's lower edge to the watch
+      // disc: the steward of estates carries the family's time. Ink
+      // outline — everything the figure wears comes off the same pencil.
+      if (String(r.subjectGroup ?? '').startsWith('te-') && scale >= 1.0) {
+        const chainX0 = lX(0.86, wC * 0.58), chainY0 = lY(0.86, wC * 0.58);
+        const watchX = lX(0.99, wC * 0.66), watchY = lY(0.99, wC * 0.66) + 2.5;
+        ctx.strokeStyle = rgba(PALETTE.goldDisplay, 0.95);
+        ctx.lineWidth = 1.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(chainX0, chainY0);
+        ctx.quadraticCurveTo((chainX0 + watchX) / 2 + 2.4, (chainY0 + watchY) / 2 + 2.8, watchX, watchY - 2.2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(watchX, watchY, 3.1, 0, Math.PI * 2);
+        ctx.fillStyle = PALETTE.goldDisplay;
+        ctx.fill();
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(watchX, watchY - 3.1);
+        ctx.lineTo(watchX + 1.4, watchY - 4.4);
+        ctx.stroke();
+      }
       // A5 FIX (100-JUDGE PANEL REPORT §2.1 — THE MONOGRAM): the film's own
       // signature letter rides the vest chest at hero rigs (≥ 2.2) — the
       // one-glyph brand mark the report's identity prescription names.

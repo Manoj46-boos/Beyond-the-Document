@@ -7,4 +7,6 @@ export { buildTimeline, beatAt, chapterAt, youtubeChapters, gapAfter } from '../
 export { renderMix } from '../src/lib/engine/audio';
 export { SCRIPT } from '../src/lib/engine/script-data';
 export { splitSentences } from '../src/lib/engine/easing';
+export { drawStickmanV2, handGlyph } from '../src/lib/engine/stickman-v2';
+export { POSES } from '../src/lib/engine/stickman';
 export type { AudioManifest } from '../src/lib/engine/timeline';
