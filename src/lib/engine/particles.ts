@@ -18,10 +18,20 @@ import { hash01, drift } from './easing';
 import { PALETTE, rgba } from './theme';
 import { camState } from './effects';
 
-export const PARTICLE_CAP = 120;
+export const PARTICLE_CAP = 60;
 export type EmitterKind = 'gold' | 'mist' | 'ember' | 'dust' | 'none';
 
 const SCENE_KIND: Record<string, EmitterKind> = {
+  // E1 FIX (market review §2.2 — THE FOG FLATTENS THE MID-FIELD): every
+  // frame stacked grain + 10 bg bokeh + up to 18 fg discs + vignette +
+  // subject halo — the atmosphere stack diluted the engine's own law
+  // (ONE dark mass + ONE bright mass) into mush. The fg bokeh pass is
+  // already cut (B19) and the grain sits below the feed floor; the
+  // remaining fog is THIS emitter layer: 46 gold discs at up to 0.52
+  // alpha over the data scenes. Premium dark-field work is HIGH
+  // CONTRAST — the emitters halve in count and drop one full alpha
+  // register: they stay as a whisper of room air, never as fog over the
+  // reading surfaces.
   // the estate register — gold dust in the wealth/data rooms
   statCards: 'gold',
   barsCompare: 'gold',
@@ -62,7 +72,8 @@ export function drawParticles(
   if (kind === 'none') return;
   const camX = camState.dx * (1 - 0.45);
   const camY = camState.dy * (1 - 0.45);
-  const counts: Record<string, number> = { dust: 40, gold: 46, mist: 40, ember: 26 };
+  // E1: the fog register — halved counts, one alpha register down
+  const counts: Record<string, number> = { dust: 16, gold: 18, mist: 12, ember: 8 };
   const N = counts[kind] ?? 0;
   ctx.save();
   for (let i = 0; i < N; i++) {
@@ -76,21 +87,21 @@ export function drawParticles(
       const ph = ((t / 5200) * (0.7 + hash01(i * 3.3) * 0.6) + hash01(i)) % 1;
       x = (hash01(i * 5.1 + seed) * W + drift(t / 8000 + i, i) * 30 - camX * depth + W) % W;
       y = (H * (1.05 - ph) - camY * depth + H * 2) % H;
-      a = (0.30 + hash01(i * 7.9) * 0.22) * Math.sin(ph * Math.PI) * depth;
+      a = (0.15 + hash01(i * 7.9) * 0.11) * Math.sin(ph * Math.PI) * depth;
       col = hash01(i * 11.1) < 0.75 ? PALETTE.goldDisplay : '#E8DCC0';
     } else if (kind === 'mist') {
       // falling cool mist, 9s cycle, sine sway
       const ph = ((t / 9000) * (0.6 + hash01(i * 2.9) * 0.8) + hash01(i * 1.7)) % 1;
       x = (hash01(i * 6.7 + seed) * W + Math.sin(t / 4600 + i) * 46 - camX * depth + W) % W;
       y = (H * ph - camY * depth + H * 2) % H;
-      a = (0.16 + hash01(i * 9.7) * 0.12) * Math.sin(ph * Math.PI) * depth;
+      a = (0.09 + hash01(i * 9.7) * 0.06) * Math.sin(ph * Math.PI) * depth;
       col = '#8FA0BC';
     } else if (kind === 'ember') {
       // fast warm embers, 3.4s cycle
       const ph = ((t / 3400) * (0.8 + hash01(i * 4.1) * 0.5) + hash01(i * 2.3)) % 1;
       x = (hash01(i * 8.3 + seed) * W + drift(t / 5200 + i * 2, i) * 44 - camX * depth + W) % W;
       y = (H * (1.08 - ph) - camY * depth + H * 2) % H;
-      a = (0.34 + hash01(i * 5.7) * 0.26) * Math.sin(ph * Math.PI) * depth;
+      a = (0.19 + hash01(i * 5.7) * 0.13) * Math.sin(ph * Math.PI) * depth;
       col = hash01(i * 13.3) < 0.6 ? '#E9C97E' : '#C96A4E';
     } else {
       // foot-level dust kicks — 640ms life, mostly dead air between
@@ -100,7 +111,7 @@ export function drawParticles(
       const kick = Math.sin((ph / 0.27) * Math.PI);
       x = (hash01(i * 9.2 + seed) * W + kick * 30 * (hash01(i) < 0.5 ? -1 : 1) - camX * depth + W) % W;
       y = H * 0.86 - kick * 26 * depth - camY * depth;
-      a = 0.20 * kick * depth;
+      a = 0.12 * kick * depth;
       col = '#9D947E';
     }
     ctx.globalAlpha = Math.max(0, Math.min(0.6, a));

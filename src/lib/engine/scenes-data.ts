@@ -112,6 +112,13 @@ function steward(
      *  content — the grey placeholder blob is retired. */
     prop?: 'coffee' | 'thumb' | 'holdCard' | 'coinStack';
     holdCardData?: { value: string; label: string };
+    /** U1/U3 (WIRE THE CHARACTER IN — ONE WALK PER CARD): the figure
+     *  WALKS to its mark from `walkFrom` (the previous column's stance),
+     *  then the C1 arrival settle blends the stride into the contact
+     *  pose. A teleport between columns reads as a layout bug; a walk
+     *  reads as a presenter moving to the next exhibit. */
+    walkFrom?: number;
+    walkMs?: number;
   } = {}
 ): void {
   const { ctx, W, H, t, beatT, speaking, wordTimes, wordTexts } = g;
@@ -135,14 +142,36 @@ function steward(
   const exitP = camState.exitCharP;
   let ex = x;
   let walkPhase: number | undefined;
-  let p2 = pose;
+  let p2: Pose = pose;
   if (exitP > 0) {
     ex += exitP * 420;
     walkPhase = exitP * 2.2;
     p2 = Stickman.walkPose(walkPhase % 1, 1);
   }
+  // U1/U3 — THE WALK-IN + C1 ARRIVAL SETTLE: stride from the mark's
+  // neighbor, blend into the keyed contact pose over 700ms with the
+  // weight-absorption dip. The contact IK engages only once the figure
+  // is on its mark (a solved hand mid-stride reads as a glide).
+  let contactDeferred = false;
+  if (opts.walkFrom !== undefined && opts.walkFrom !== x) {
+    const walkMs = opts.walkMs ?? 820;
+    const walkT = clamp01(beatT / walkMs);
+    const e = easeOutCubic(walkT);
+    ex = opts.walkFrom + (x - opts.walkFrom) * e;
+    walkPhase = e * 1.7;
+    if (beatT < walkMs) {
+      p2 = Stickman.walkPose(walkPhase % 1, 1);
+      contactDeferred = true;
+    } else {
+      const sp = clamp01((beatT - walkMs) / 700);
+      if (sp < 1) {
+        p2 = blendPose(Stickman.walkPose(walkPhase % 1, 1), pose, easeInOutSine(sp));
+        p2 = { ...p2, rootY: (p2.rootY ?? 0) - Math.sin(sp * Math.PI) * 5 };
+      }
+    }
+  }
   // the lit halo — the figure reads as lit IN the room (B5's key light)
-  subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.62);
+  subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.38); // E1: the halo drops one register - the figure, not its glow, carries the contrast
   drawStickmanV2(ctx, ex, groundY, scale, t, {
     pose: p2,
     walkPhase,
@@ -157,7 +186,7 @@ function steward(
     subject: true,
     figureTag: 'steward-side',
     subjectGroup: g.beat.scene.sceneKey,
-    contact: opts.contact,
+    contact: contactDeferred ? undefined : opts.contact,
     pointAt: opts.pointAt,
     prop: opts.prop,
     holdCardData: opts.holdCardData,
@@ -804,10 +833,13 @@ export function balanceScaleScene(g: SceneCtx): void {
   const inkLine = '#20262F';
 
   // the pillar + base (the film's emblem rendered as furniture)
+  // U2 (§P0 — DESIGNED SET PIECE): the instrument's contour rides the
+  // DRAWN-INK register — 6-8px strokes, the same pencil as the cast.
+  // The old 2.5px hairlines read as a UI diagram, not a brass scale.
   ctx.save();
   ctx.fillStyle = '#232E44';
-  ctx.strokeStyle = rgba(PALETTE.gold, 0.55);
-  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = inkLine;
+  ctx.lineWidth = 6;
   roundRect(ctx, pivot.x - 16, pivot.y, 32, baseY - pivot.y, 8);
   ctx.fill();
   ctx.stroke();
@@ -828,14 +860,17 @@ export function balanceScaleScene(g: SceneCtx): void {
   roundRect(ctx, -armW, -9, armW * 2, 18, 9);
   ctx.fillStyle = '#2A364E';
   ctx.fill();
-  ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
-  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = inkLine;
+  ctx.lineWidth = 8;
   ctx.stroke();
   // the pivot finial
   ctx.beginPath();
   ctx.arc(0, -14, 10, 0, Math.PI * 2);
   ctx.fillStyle = PALETTE.gold;
   ctx.fill();
+  ctx.strokeStyle = inkLine;
+  ctx.lineWidth = 5;
+  ctx.stroke();
 
   // the two pans (hang from the beam ends)
   const pans = [
@@ -846,7 +881,7 @@ export function balanceScaleScene(g: SceneCtx): void {
     const active = (i === 0 && side === 'left') || (i === 1 && side === 'right');
     // the chains
     ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 3;
     for (const dx of [-52, 52]) {
       ctx.beginPath();
       ctx.moveTo(p.x + dx * 0.4, 9);
@@ -860,8 +895,8 @@ export function balanceScaleScene(g: SceneCtx): void {
     ctx.closePath();
     ctx.fillStyle = active ? 'rgba(212,178,110,0.22)' : '#1E2838';
     ctx.fill();
-    ctx.strokeStyle = active ? PALETTE.goldDisplay : rgba(PALETTE.gold, 0.4);
-    ctx.lineWidth = active ? 3.5 : 2.5;
+    ctx.strokeStyle = active ? PALETTE.goldDisplay : inkLine;
+    ctx.lineWidth = active ? 8 : 4;
     ctx.stroke();
     // B3 (WEIGHT ON THE PANS): each pan CARRIES its outcome as a stacked
     // gold ingot — the trade-off reads as physics, not as floating labels.
@@ -899,10 +934,10 @@ export function balanceScaleScene(g: SceneCtx): void {
       const na = clamp01((t - 500) / 450);
       ctx.save();
       ctx.globalAlpha = na;
-      setFont(ctx, 28, 400, FONT_UI);
+      setFont(ctx, 30, 400, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
-      const ls = wrapText(ctx, p.notes, 520, 28, 400);
-      ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, p.x, 190 + li * 40));
+      const ls = wrapText(ctx, p.notes, 520, 30, 400);
+      ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, p.x, 192 + li * 42));
       ctx.restore();
       // the active glow
       impactRing(ctx, p.x, 64, t, 100, 120, 1, PALETTE.gold);
@@ -916,6 +951,10 @@ export function balanceScaleScene(g: SceneCtx): void {
   // beat finally has a person doing the weighing. The host stands on the
   // OUTSIDE of the active pan so the pan's own labels and notes stay clear
   // (a text pass-behind the body reads as a layout bug).
+  // U2 (§P0 — THE PUSH): the steward WALKS from the pivot post to the
+  // heavy pan (one load walk per beat) and PUSHES it down — fist contact
+  // on the rim at the tilt's target, the contact squash carrying the
+  // weight. The metaphor is performed, not drawn.
   {
     const actPx = side === 'left' ? -armW : armW;
     const cs = Math.cos(tilt), sn = Math.sin(tilt);
@@ -926,6 +965,8 @@ export function balanceScaleScene(g: SceneCtx): void {
       scale: 1.55,
       groundY: H * 0.78,
       look: side === 'left' ? 0.72 : -0.72,
+      walkFrom: pivot.x + out * 30,
+      walkMs: 950,
       contact: { x: panX + out * 58, y: panY + 26, hand: 'fist' },
     });
   }
@@ -1055,20 +1096,26 @@ const TRIO = [
     // B4 (FROM TEXT WALLS TO CHIPS): the paragraph retires — the card
     // carries the acronym, the price block, and 3 word-chips restating
     // the film's own card text (no new facts; the detail lives in the VO).
-    chips: ['spouse-to-spouse gift', 'beneficiary keeps access', 'the UHNW workhorse'],
+    // U3 (§P0): the chips ride the 34px label floor — the strings tighten
+    // to fit the pill at that register; the full sentences stay in the
+    // voice and the caption band.
+    chips: ['spousal gift', 'access preserved', 'the UHNW workhorse'],
     what: 'One spouse gifts into an irrevocable trust; the beneficiary spouse keeps indirect access. The workhorse of married UHNW planning.',
+    verdict: 'no step-up on gifts',
     prices: ['no step-up on gifted assets', 'divorce or death can sever access', 'mirror SLATs \u2192 Estate of Grace risk'],
   },
   {
     code: 'GRAT', name: 'Grantor Retained Annuity Trust',
-    chips: ['asset + annuity back', 'growth above hurdle passes', 'a bet on outperformance'],
+    chips: ['asset + annuity', 'growth above hurdle', 'bets on outgrowth'],
     what: 'Transfer an asset, take back annuity payments; growth above the \u00a77520 hurdle passes gift-tax-free. A bet on outperformance.',
+    verdict: 'miss hurdle \u2192 a zero',
     prices: ['miss the hurdle \u2192 a zero', 'death in term \u2192 snaps back into the estate', 'the remainder carries no step-up'],
   },
   {
     code: 'DAPT', name: 'Domestic Asset Protection Trust',
-    chips: ['AK \u00b7 NV \u00b7 SD \u00b7 WY', 'discretionary beneficiary', 'shields future creditors'],
+    chips: ['AK \u00b7 NV \u00b7 SD \u00b7 WY', 'you stay beneficiary', 'shields creditors'],
     what: 'An irrevocable trust (AK \u00b7 NV \u00b7 SD \u00b7 WY) where you stay a discretionary beneficiary \u2014 shielded from future creditors, proactively.',
+    verdict: 'court-dependent',
     prices: ['only as strong as the court that respects it', 'In re Huber: Washington law voided an Alaska trust', 'post-claim transfers \u2192 fraudulent conveyance'],
   },
 ];
@@ -1117,73 +1164,79 @@ export function trioColumnsScene(g: SceneCtx): void {
     ctx.textAlign = 'center';
     ctx.fillStyle = active ? PALETTE.goldDisplay : PALETTE.inkSoft;
     ctx.fillText(tr.code, x + cw / 2, topY + lift + 66);
-    // the name
-    setFont(ctx, 30, 600, FONT_UI);
+    // the name — U3: the label floor inside the cards (34px, was 30)
+    setFont(ctx, 34, 600, FONT_UI);
     ctx.fillStyle = PALETTE.inkFaint;
-    const nls = wrapText(ctx, tr.name, cw - 48, 30, 600);
-    nls.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, x + cw / 2, topY + lift + 132 + li * 34));
+    const nls = wrapText(ctx, tr.name, cw - 44, 34, 600);
+    nls.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, x + cw / 2, topY + lift + 136 + li * 38));
     // WHAT block — B4: three WORD-CHIPS, not a paragraph. The card's body
     // was 24-27px paragraph text (below the engine's own floors — 4px mush
     // at the feed twin, the film's weakest visual). Chips carry the same
-    // facts at 28px in readable pills; the detail lives in the voice.
+    // facts at 34px (U3 floor) in readable pills; the detail lives in the
+    // voice and the caption band.
     const whatA = clamp01((t - delay - 300) / 420);
     if (whatA > 0 && (active || isSummary)) {
       ctx.save();
       ctx.globalAlpha = whatA;
       ctx.textAlign = 'left';
-      setFont(ctx, 28, 700, FONT_UI);
+      setFont(ctx, 34, 700, FONT_UI);
       ctx.fillStyle = PALETTE.goldInk;
-      ctx.fillText('WHAT IT DOES', x + 30, topY + lift + 200);
+      ctx.fillText('WHAT IT DOES', x + 28, topY + lift + 208);
       tr.chips.forEach((cpt, ci) => {
         const ca = clamp01((t - delay - 380 - ci * 300) / 360);
         if (ca <= 0) return;
         ctx.save();
         ctx.globalAlpha = ca;
-        setFont(ctx, 28, 500, FONT_UI);
+        setFont(ctx, 34, 500, FONT_UI);
         const tw = ctx.measureText(cpt).width;
-        const pwid = Math.min(tw + 40, cw - 44), pxp = x + 26, pyp = topY + lift + 224 + ci * 60;
+        const pwid = Math.min(tw + 40, cw - 40), pxp = x + 24, pyp = topY + lift + 232 + ci * 66;
         ctx.fillStyle = 'rgba(34,44,63,0.88)';
-        roundRect(ctx, pxp, pyp, pwid, 46, 12);
+        roundRect(ctx, pxp, pyp, pwid, 54, 12);
         ctx.fill();
         ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
         ctx.lineWidth = 1.8;
-        roundRect(ctx, pxp, pyp, pwid, 46, 12);
+        roundRect(ctx, pxp, pyp, pwid, 54, 12);
         ctx.stroke();
         ctx.fillStyle = PALETTE.ink;
-        ctx.fillText(cpt, pxp + 20, pyp + 31);
+        ctx.fillText(cpt, pxp + 20, pyp + 37);
         ctx.restore();
       });
       ctx.restore();
     }
-    // PRICE block (price mode or summary)
+    // PRICE block (price mode or summary) — U3: ONE verdict pill carrying
+    // the structure's real price in the film's own words; the wrapped
+    // sentence list retires to the voice and the caption band.
     if (isPrice || isSummary) {
       const prA = clamp01((t - delay - 600) / 420);
       if (prA > 0 && active) {
         ctx.save();
         ctx.globalAlpha = prA;
         ctx.textAlign = 'left';
-        setFont(ctx, 28, 700, FONT_UI);
+        setFont(ctx, 34, 700, FONT_UI);
         ctx.fillStyle = PALETTE.downVivid;
-        ctx.fillText('WHAT IT COSTS', x + 30, topY + lift + 448);
-        tr.prices.forEach((pr, pi) => {
-          const pa = clamp01((t - delay - 700 - pi * 380) / 380);
-          if (pa <= 0) return;
-          ctx.save();
-          ctx.globalAlpha = pa;
-          // the price row — crimson tick + text
-          ctx.strokeStyle = PALETTE.down;
-          ctx.lineWidth = 3;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(x + 34, topY + lift + 488 + pi * 58 - 8);
-          ctx.lineTo(x + 46, topY + lift + 488 + pi * 58 + 4);
-          ctx.stroke();
-          setFont(ctx, 28, 500, FONT_UI);
-          ctx.fillStyle = PALETTE.inkSoft;
-          const pls = wrapText(ctx, pr, cw - 100, 28, 500);
-          pls.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, x + 62, topY + lift + 488 + pi * 58 + li * 30));
-          ctx.restore();
-        });
+        ctx.fillText('WHAT IT COSTS', x + 28, topY + lift + 452);
+        const vt = (tr as typeof tr & { verdict?: string }).verdict ?? tr.prices[0];
+        setFont(ctx, 34, 700, FONT_UI);
+        const vtw = ctx.measureText(vt).width;
+        const vpw = Math.min(vtw + 44, cw - 40), vpx = x + 24, vpy = topY + lift + 476;
+        ctx.fillStyle = 'rgba(64,34,42,0.85)';
+        roundRect(ctx, vpx, vpy, vpw, 56, 12);
+        ctx.fill();
+        ctx.strokeStyle = rgba(PALETTE.down, 0.85);
+        ctx.lineWidth = 2.2;
+        roundRect(ctx, vpx, vpy, vpw, 56, 12);
+        ctx.stroke();
+        // the price tick — the crimson mark
+        ctx.strokeStyle = PALETTE.down;
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(vpx + 20, vpy + 20);
+        ctx.lineTo(vpx + 30, vpy + 34);
+        ctx.lineTo(vpx + 48, vpy + 14);
+        ctx.stroke();
+        ctx.fillStyle = PALETTE.ink;
+        ctx.fillText(vt, vpx + 58, vpy + 38);
         ctx.restore();
       }
     }
@@ -1199,10 +1252,17 @@ export function trioColumnsScene(g: SceneCtx): void {
   // at all three structures.
   if (col >= 0) {
     const colX = x0 + col * (cw + gap);
+    // U1/U3 — ONE WALK PER CARD: the steward strides from the previous
+    // column's stance (from deeper left on the first) and settles into
+    // the grip on the column's edge — a presenter moving to the next
+    // exhibit, not a teleport.
+    const walkFrom = col === 0 ? colX - 420 : x0 + (col - 1) * (cw + gap) - 110;
     steward(g, colX - 110, {
       scale: 1.4,
       groundY: H * 0.74,
       look: 0.72,
+      walkFrom,
+      walkMs: col === 0 ? 1000 : 820,
       contact: { x: colX + 8, y: topY + chh * 0.55, hand: 'fist' },
     });
   } else {

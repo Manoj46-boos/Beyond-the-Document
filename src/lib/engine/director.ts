@@ -1262,7 +1262,7 @@ export function drawFrame(
   // into the grey-sage fog after the transcode; strengths step down with it
   // (mint 0.22 → 0.16, gold/coral 0.30 → 0.22) — the cinematic focus read
   // survives, the mottling does not.
-  lightVignette(ctx, W, H, [0, 1, 4, 5, 6, 7].includes(beat.chapter) ? 0.16 : 0.22);
+  lightVignette(ctx, W, H, [0, 1, 4, 5, 6, 7].includes(beat.chapter) ? 0.10 : 0.14); // E1: the vignette follows the fog down
 
   // global fades: from ink at start, to ink at end
   // P1-8 (report §12.8): the cold-open white fade 600ms → 180ms. The 600ms

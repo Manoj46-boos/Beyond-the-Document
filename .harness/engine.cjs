@@ -1770,6 +1770,16 @@ function heroImpact(ctx, cx, cy, t, t0, opts = {}) {
 
 // src/lib/engine/particles.ts
 var SCENE_KIND = {
+  // E1 FIX (market review §2.2 — THE FOG FLATTENS THE MID-FIELD): every
+  // frame stacked grain + 10 bg bokeh + up to 18 fg discs + vignette +
+  // subject halo — the atmosphere stack diluted the engine's own law
+  // (ONE dark mass + ONE bright mass) into mush. The fg bokeh pass is
+  // already cut (B19) and the grain sits below the feed floor; the
+  // remaining fog is THIS emitter layer: 46 gold discs at up to 0.52
+  // alpha over the data scenes. Premium dark-field work is HIGH
+  // CONTRAST — the emitters halve in count and drop one full alpha
+  // register: they stay as a whisper of room air, never as fog over the
+  // reading surfaces.
   // the estate register — gold dust in the wealth/data rooms
   statCards: "gold",
   barsCompare: "gold",
@@ -1801,7 +1811,7 @@ function drawParticles(ctx, W, H, t, kind, seed) {
   if (kind === "none") return;
   const camX = camState.dx * (1 - 0.45);
   const camY = camState.dy * (1 - 0.45);
-  const counts = { dust: 40, gold: 46, mist: 40, ember: 26 };
+  const counts = { dust: 16, gold: 18, mist: 12, ember: 8 };
   const N = counts[kind] ?? 0;
   ctx.save();
   for (let i = 0; i < N; i++) {
@@ -1813,19 +1823,19 @@ function drawParticles(ctx, W, H, t, kind, seed) {
       const ph = (t / 5200 * (0.7 + hash01(i * 3.3) * 0.6) + hash01(i)) % 1;
       x = (hash01(i * 5.1 + seed) * W + drift(t / 8e3 + i, i) * 30 - camX * depth + W) % W;
       y = (H * (1.05 - ph) - camY * depth + H * 2) % H;
-      a = (0.3 + hash01(i * 7.9) * 0.22) * Math.sin(ph * Math.PI) * depth;
+      a = (0.15 + hash01(i * 7.9) * 0.11) * Math.sin(ph * Math.PI) * depth;
       col = hash01(i * 11.1) < 0.75 ? PALETTE.goldDisplay : "#E8DCC0";
     } else if (kind === "mist") {
       const ph = (t / 9e3 * (0.6 + hash01(i * 2.9) * 0.8) + hash01(i * 1.7)) % 1;
       x = (hash01(i * 6.7 + seed) * W + Math.sin(t / 4600 + i) * 46 - camX * depth + W) % W;
       y = (H * ph - camY * depth + H * 2) % H;
-      a = (0.16 + hash01(i * 9.7) * 0.12) * Math.sin(ph * Math.PI) * depth;
+      a = (0.09 + hash01(i * 9.7) * 0.06) * Math.sin(ph * Math.PI) * depth;
       col = "#8FA0BC";
     } else if (kind === "ember") {
       const ph = (t / 3400 * (0.8 + hash01(i * 4.1) * 0.5) + hash01(i * 2.3)) % 1;
       x = (hash01(i * 8.3 + seed) * W + drift(t / 5200 + i * 2, i) * 44 - camX * depth + W) % W;
       y = (H * (1.08 - ph) - camY * depth + H * 2) % H;
-      a = (0.34 + hash01(i * 5.7) * 0.26) * Math.sin(ph * Math.PI) * depth;
+      a = (0.19 + hash01(i * 5.7) * 0.13) * Math.sin(ph * Math.PI) * depth;
       col = hash01(i * 13.3) < 0.6 ? "#E9C97E" : "#C96A4E";
     } else {
       const cyc = 2400;
@@ -1834,7 +1844,7 @@ function drawParticles(ctx, W, H, t, kind, seed) {
       const kick = Math.sin(ph / 0.27 * Math.PI);
       x = (hash01(i * 9.2 + seed) * W + kick * 30 * (hash01(i) < 0.5 ? -1 : 1) - camX * depth + W) % W;
       y = H * 0.86 - kick * 26 * depth - camY * depth;
-      a = 0.2 * kick * depth;
+      a = 0.12 * kick * depth;
       col = "#9D947E";
     }
     ctx.globalAlpha = Math.max(0, Math.min(0.6, a));
@@ -6364,7 +6374,7 @@ function stewardText(g, x, opts = {}) {
     words: wordTexts,
     pointBias: look >= 0 ? "right" : "left"
   });
-  subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.62);
+  subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.38);
   drawStickmanV2(ctx, x, groundY, scale, t, {
     pose,
     look,
@@ -6808,7 +6818,7 @@ function drawSteward(g, side, opts = {}) {
     walkPhase = (walkPhase ?? 0) + exitP * 2.4;
     pose = Stickman.walkPose((walkPhase ?? 0) % 1, 1);
   }
-  subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.62);
+  subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.38);
   drawStickmanV2(ctx, x, groundY, scale, t, {
     pose,
     walkPhase,
@@ -7037,7 +7047,7 @@ function twinNumbersScene(g) {
     numeral(noteB, bx, bAt);
   }
   if (phase !== "intro") {
-    subjectHalo(ctx, W * 0.26, H * 0.72 - 130 * 1.5 * 0.6, 300 * 1.5 * 0.62, 0.62);
+    subjectHalo(ctx, W * 0.26, H * 0.72 - 130 * 1.5 * 0.6, 300 * 1.5 * 0.62, 0.38);
     const twinPose = Stickman.poseAt(beatT, {
       gesture: phase === "collide" ? "crossed" : "present",
       speaking,
@@ -7420,7 +7430,25 @@ function steward(g, x, opts = {}) {
     walkPhase = exitP * 2.2;
     p2 = Stickman.walkPose(walkPhase % 1, 1);
   }
-  subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.62);
+  let contactDeferred = false;
+  if (opts.walkFrom !== void 0 && opts.walkFrom !== x) {
+    const walkMs = opts.walkMs ?? 820;
+    const walkT = clamp01(beatT / walkMs);
+    const e = easeOutCubic(walkT);
+    ex = opts.walkFrom + (x - opts.walkFrom) * e;
+    walkPhase = e * 1.7;
+    if (beatT < walkMs) {
+      p2 = Stickman.walkPose(walkPhase % 1, 1);
+      contactDeferred = true;
+    } else {
+      const sp = clamp01((beatT - walkMs) / 700);
+      if (sp < 1) {
+        p2 = blendPose(Stickman.walkPose(walkPhase % 1, 1), pose, easeInOutSine(sp));
+        p2 = { ...p2, rootY: (p2.rootY ?? 0) - Math.sin(sp * Math.PI) * 5 };
+      }
+    }
+  }
+  subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.38);
   drawStickmanV2(ctx, ex, groundY, scale, t, {
     pose: p2,
     walkPhase,
@@ -7435,7 +7463,7 @@ function steward(g, x, opts = {}) {
     subject: true,
     figureTag: "steward-side",
     subjectGroup: g.beat.scene.sceneKey,
-    contact: opts.contact,
+    contact: contactDeferred ? void 0 : opts.contact,
     pointAt: opts.pointAt,
     prop: opts.prop,
     holdCardData: opts.holdCardData
@@ -7954,8 +7982,8 @@ function balanceScaleScene(g) {
   const inkLine = "#20262F";
   ctx.save();
   ctx.fillStyle = "#232E44";
-  ctx.strokeStyle = rgba(PALETTE.gold, 0.55);
-  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = inkLine;
+  ctx.lineWidth = 6;
   roundRect(ctx, pivot.x - 16, pivot.y, 32, baseY - pivot.y, 8);
   ctx.fill();
   ctx.stroke();
@@ -7973,13 +8001,16 @@ function balanceScaleScene(g) {
   roundRect(ctx, -armW, -9, armW * 2, 18, 9);
   ctx.fillStyle = "#2A364E";
   ctx.fill();
-  ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
-  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = inkLine;
+  ctx.lineWidth = 8;
   ctx.stroke();
   ctx.beginPath();
   ctx.arc(0, -14, 10, 0, Math.PI * 2);
   ctx.fillStyle = PALETTE.gold;
   ctx.fill();
+  ctx.strokeStyle = inkLine;
+  ctx.lineWidth = 5;
+  ctx.stroke();
   const pans = [
     { x: -armW, label: "GIFT NOW", tone: "up", notes: "freeze the value \xB7 remove growth \xB7 heirs keep YOUR low basis" },
     { x: armW, label: "HOLD UNTIL DEATH", tone: "gold", notes: "keep the step-up \xB7 the gain is erased \xB7 stay in the estate" }
@@ -7987,7 +8018,7 @@ function balanceScaleScene(g) {
   pans.forEach((p, i) => {
     const active = i === 0 && side === "left" || i === 1 && side === "right";
     ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 3;
     for (const dx of [-52, 52]) {
       ctx.beginPath();
       ctx.moveTo(p.x + dx * 0.4, 9);
@@ -8000,8 +8031,8 @@ function balanceScaleScene(g) {
     ctx.closePath();
     ctx.fillStyle = active ? "rgba(212,178,110,0.22)" : "#1E2838";
     ctx.fill();
-    ctx.strokeStyle = active ? PALETTE.goldDisplay : rgba(PALETTE.gold, 0.4);
-    ctx.lineWidth = active ? 3.5 : 2.5;
+    ctx.strokeStyle = active ? PALETTE.goldDisplay : inkLine;
+    ctx.lineWidth = active ? 8 : 4;
     ctx.stroke();
     const ingot = p.tone === "gold" ? "STEP-UP \xB7 $0 GAIN TAX" : "NO STEP-UP";
     const iw = p.tone === "gold" ? 306 : 176;
@@ -8031,10 +8062,10 @@ function balanceScaleScene(g) {
       const na = clamp01((t - 500) / 450);
       ctx.save();
       ctx.globalAlpha = na;
-      setFont(ctx, 28, 400, FONT_UI);
+      setFont(ctx, 30, 400, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
-      const ls = wrapText(ctx, p.notes, 520, 28, 400);
-      ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, p.x, 190 + li * 40));
+      const ls = wrapText(ctx, p.notes, 520, 30, 400);
+      ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, p.x, 192 + li * 42));
       ctx.restore();
       impactRing(ctx, p.x, 64, t, 100, 120, 1, PALETTE.gold);
     }
@@ -8050,6 +8081,8 @@ function balanceScaleScene(g) {
       scale: 1.55,
       groundY: H * 0.78,
       look: side === "left" ? 0.72 : -0.72,
+      walkFrom: pivot.x + out * 30,
+      walkMs: 950,
       contact: { x: panX + out * 58, y: panY + 26, hand: "fist" }
     });
   }
@@ -8140,22 +8173,28 @@ var TRIO = [
     // B4 (FROM TEXT WALLS TO CHIPS): the paragraph retires — the card
     // carries the acronym, the price block, and 3 word-chips restating
     // the film's own card text (no new facts; the detail lives in the VO).
-    chips: ["spouse-to-spouse gift", "beneficiary keeps access", "the UHNW workhorse"],
+    // U3 (§P0): the chips ride the 34px label floor — the strings tighten
+    // to fit the pill at that register; the full sentences stay in the
+    // voice and the caption band.
+    chips: ["spousal gift", "access preserved", "the UHNW workhorse"],
     what: "One spouse gifts into an irrevocable trust; the beneficiary spouse keeps indirect access. The workhorse of married UHNW planning.",
+    verdict: "no step-up on gifts",
     prices: ["no step-up on gifted assets", "divorce or death can sever access", "mirror SLATs \u2192 Estate of Grace risk"]
   },
   {
     code: "GRAT",
     name: "Grantor Retained Annuity Trust",
-    chips: ["asset + annuity back", "growth above hurdle passes", "a bet on outperformance"],
+    chips: ["asset + annuity", "growth above hurdle", "bets on outgrowth"],
     what: "Transfer an asset, take back annuity payments; growth above the \xA77520 hurdle passes gift-tax-free. A bet on outperformance.",
+    verdict: "miss hurdle \u2192 a zero",
     prices: ["miss the hurdle \u2192 a zero", "death in term \u2192 snaps back into the estate", "the remainder carries no step-up"]
   },
   {
     code: "DAPT",
     name: "Domestic Asset Protection Trust",
-    chips: ["AK \xB7 NV \xB7 SD \xB7 WY", "discretionary beneficiary", "shields future creditors"],
+    chips: ["AK \xB7 NV \xB7 SD \xB7 WY", "you stay beneficiary", "shields creditors"],
     what: "An irrevocable trust (AK \xB7 NV \xB7 SD \xB7 WY) where you stay a discretionary beneficiary \u2014 shielded from future creditors, proactively.",
+    verdict: "court-dependent",
     prices: ["only as strong as the court that respects it", "In re Huber: Washington law voided an Alaska trust", "post-claim transfers \u2192 fraudulent conveyance"]
   }
 ];
@@ -8197,35 +8236,35 @@ function trioColumnsScene(g) {
     ctx.textAlign = "center";
     ctx.fillStyle = active ? PALETTE.goldDisplay : PALETTE.inkSoft;
     ctx.fillText(tr.code, x + cw / 2, topY + lift + 66);
-    setFont(ctx, 30, 600, FONT_UI);
+    setFont(ctx, 34, 600, FONT_UI);
     ctx.fillStyle = PALETTE.inkFaint;
-    const nls = wrapText(ctx, tr.name, cw - 48, 30, 600);
-    nls.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, x + cw / 2, topY + lift + 132 + li * 34));
+    const nls = wrapText(ctx, tr.name, cw - 44, 34, 600);
+    nls.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, x + cw / 2, topY + lift + 136 + li * 38));
     const whatA = clamp01((t - delay - 300) / 420);
     if (whatA > 0 && (active || isSummary)) {
       ctx.save();
       ctx.globalAlpha = whatA;
       ctx.textAlign = "left";
-      setFont(ctx, 28, 700, FONT_UI);
+      setFont(ctx, 34, 700, FONT_UI);
       ctx.fillStyle = PALETTE.goldInk;
-      ctx.fillText("WHAT IT DOES", x + 30, topY + lift + 200);
+      ctx.fillText("WHAT IT DOES", x + 28, topY + lift + 208);
       tr.chips.forEach((cpt, ci) => {
         const ca = clamp01((t - delay - 380 - ci * 300) / 360);
         if (ca <= 0) return;
         ctx.save();
         ctx.globalAlpha = ca;
-        setFont(ctx, 28, 500, FONT_UI);
+        setFont(ctx, 34, 500, FONT_UI);
         const tw = ctx.measureText(cpt).width;
-        const pwid = Math.min(tw + 40, cw - 44), pxp = x + 26, pyp = topY + lift + 224 + ci * 60;
+        const pwid = Math.min(tw + 40, cw - 40), pxp = x + 24, pyp = topY + lift + 232 + ci * 66;
         ctx.fillStyle = "rgba(34,44,63,0.88)";
-        roundRect(ctx, pxp, pyp, pwid, 46, 12);
+        roundRect(ctx, pxp, pyp, pwid, 54, 12);
         ctx.fill();
         ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
         ctx.lineWidth = 1.8;
-        roundRect(ctx, pxp, pyp, pwid, 46, 12);
+        roundRect(ctx, pxp, pyp, pwid, 54, 12);
         ctx.stroke();
         ctx.fillStyle = PALETTE.ink;
-        ctx.fillText(cpt, pxp + 20, pyp + 31);
+        ctx.fillText(cpt, pxp + 20, pyp + 37);
         ctx.restore();
       });
       ctx.restore();
@@ -8236,27 +8275,30 @@ function trioColumnsScene(g) {
         ctx.save();
         ctx.globalAlpha = prA;
         ctx.textAlign = "left";
-        setFont(ctx, 28, 700, FONT_UI);
+        setFont(ctx, 34, 700, FONT_UI);
         ctx.fillStyle = PALETTE.downVivid;
-        ctx.fillText("WHAT IT COSTS", x + 30, topY + lift + 448);
-        tr.prices.forEach((pr, pi) => {
-          const pa = clamp01((t - delay - 700 - pi * 380) / 380);
-          if (pa <= 0) return;
-          ctx.save();
-          ctx.globalAlpha = pa;
-          ctx.strokeStyle = PALETTE.down;
-          ctx.lineWidth = 3;
-          ctx.lineCap = "round";
-          ctx.beginPath();
-          ctx.moveTo(x + 34, topY + lift + 488 + pi * 58 - 8);
-          ctx.lineTo(x + 46, topY + lift + 488 + pi * 58 + 4);
-          ctx.stroke();
-          setFont(ctx, 28, 500, FONT_UI);
-          ctx.fillStyle = PALETTE.inkSoft;
-          const pls = wrapText(ctx, pr, cw - 100, 28, 500);
-          pls.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, x + 62, topY + lift + 488 + pi * 58 + li * 30));
-          ctx.restore();
-        });
+        ctx.fillText("WHAT IT COSTS", x + 28, topY + lift + 452);
+        const vt = tr.verdict ?? tr.prices[0];
+        setFont(ctx, 34, 700, FONT_UI);
+        const vtw = ctx.measureText(vt).width;
+        const vpw = Math.min(vtw + 44, cw - 40), vpx = x + 24, vpy = topY + lift + 476;
+        ctx.fillStyle = "rgba(64,34,42,0.85)";
+        roundRect(ctx, vpx, vpy, vpw, 56, 12);
+        ctx.fill();
+        ctx.strokeStyle = rgba(PALETTE.down, 0.85);
+        ctx.lineWidth = 2.2;
+        roundRect(ctx, vpx, vpy, vpw, 56, 12);
+        ctx.stroke();
+        ctx.strokeStyle = PALETTE.down;
+        ctx.lineWidth = 3;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(vpx + 20, vpy + 20);
+        ctx.lineTo(vpx + 30, vpy + 34);
+        ctx.lineTo(vpx + 48, vpy + 14);
+        ctx.stroke();
+        ctx.fillStyle = PALETTE.ink;
+        ctx.fillText(vt, vpx + 58, vpy + 38);
         ctx.restore();
       }
     }
@@ -8267,10 +8309,13 @@ function trioColumnsScene(g) {
   });
   if (col >= 0) {
     const colX = x0 + col * (cw + gap);
+    const walkFrom = col === 0 ? colX - 420 : x0 + (col - 1) * (cw + gap) - 110;
     steward(g, colX - 110, {
       scale: 1.4,
       groundY: H * 0.74,
       look: 0.72,
+      walkFrom,
+      walkMs: col === 0 ? 1e3 : 820,
       contact: { x: colX + 8, y: topY + chh * 0.55, hand: "fist" }
     });
   } else {
@@ -8904,7 +8949,7 @@ function drawFrame(ctx, tl, tMs, opts) {
     ].includes(sceneType) ? 0.14 : sceneType === "bigText" || sceneType === "scorecard" ? 0.1 : 0.16;
     drawGrain(ctx, W, H, grainAlpha, t);
   }
-  lightVignette(ctx, W, H, [0, 1, 4, 5, 6, 7].includes(beat.chapter) ? 0.16 : 0.22);
+  lightVignette(ctx, W, H, [0, 1, 4, 5, 6, 7].includes(beat.chapter) ? 0.1 : 0.14);
   const fadeIn = 1 - clamp01(t / 320);
   const fadeOut = clamp01((t - (tl.durationMs - 1100)) / 1100);
   const veil = Math.max(fadeIn, fadeOut);

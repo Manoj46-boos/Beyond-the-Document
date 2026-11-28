@@ -53,7 +53,7 @@ function stewardText(
     words: wordTexts,
     pointBias: look >= 0 ? 'right' : 'left',
   });
-  subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.62);
+  subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.38); // E1: the halo drops one register - the figure, not its glow, carries the contrast
   drawStickmanV2(ctx, x, groundY, scale, t, {
     pose,
     look,

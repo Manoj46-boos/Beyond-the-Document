@@ -119,7 +119,7 @@ function drawSteward(
   // the lit halo — the figure reads as lit in a room, not pasted on the field
   // B5 (THE STAGE IS A VOID): the key-light pool widens and warms with the
   // raised room registers — the halo is the figure's light IN the office.
-  subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.62);
+  subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.38); // E1: the halo drops one register - the figure, not its glow, carries the contrast
 
   drawStickmanV2(ctx, x, groundY, scale, t, {
     pose,
@@ -388,7 +388,7 @@ export function twinNumbersScene(g: SceneCtx): void {
   // during the collide (the sanctioned refusal — nothing to touch while
   // two contradictory numbers collide).
   if (phase !== 'intro') {
-    subjectHalo(ctx, W * 0.26, H * 0.72 - 130 * 1.5 * 0.6, 300 * 1.5 * 0.62, 0.62);
+    subjectHalo(ctx, W * 0.26, H * 0.72 - 130 * 1.5 * 0.6, 300 * 1.5 * 0.62, 0.38);
     const twinPose = Stickman.poseAt(beatT, {
       gesture: phase === 'collide' ? 'crossed' : 'present',
       speaking,
