@@ -82,7 +82,7 @@ export function drawCaptions(
 
   const words = active.words;
   const maxRows = Math.max(1, Math.min(2, style.maxRows ?? 2));
-  const maxWords = Math.max(3, style.maxWords ?? 8);
+  const maxWords = Math.max(3, style.maxWords ?? 6); // S9: 8 -> 6 words per window
   // v8: 40→46px, 600→700 weight. The vision panel measured the caption as
   // the smallest reading text on a phone in landscape — the majority view
   // for finance explainers. 46px/1080 = 4.26% of frame height, inside
@@ -246,11 +246,16 @@ export function drawCaptions(
   // contradicted the upper-right key light, on the element that appears in
   // the most frames. It now falls (−4, 0), the exact vector every figure's
   // ground shadow obeys.
-  ctx.fillStyle = rgba(PALETTE.shadow, 0.5);
+  // S9 (Frame Audit — THE QUIETER PLATE): the caption supports the frame
+  // instead of owning its bottom band — fill 0.88 -> 0.72, shadow
+  // 0.5 -> 0.38, window 8 -> 6 words (director.ts default). The dedup
+  // (already wired) silences it entirely when the serif headline carries
+  // the same words.
+  ctx.fillStyle = rgba(PALETTE.shadow, 0.38);
   roundRect(ctx, px - 4, py, widest + 68, totalH, 18);
   ctx.fill();
   // the dark glass plate — a caption floating in the dark room, lit text
-  ctx.fillStyle = 'rgba(13,18,28,0.88)';
+  ctx.fillStyle = 'rgba(13,18,28,0.72)';
   roundRect(ctx, px, py, widest + 68, totalH, 18);
   ctx.fill();
   ctx.lineWidth = 1.8;
@@ -329,8 +334,12 @@ export function drawChapterCard(
   totalChapters = 10, // v2 (PATCH 8): dots match the real chapter count
   tone: 'up' | 'down' | 'gold' | 'neutral' = 'up' // P1-2: the incoming chapter's room
 ): void {
+  // U16 choreography: title lands 0-400ms, the chapter map + kicker arrive
+  // 400-900ms, the rail fills 900-1500ms, fade 1500-1800ms. (dur=1800;
+  // the second half of the card overlays the opening scene's entrance —
+  // see timeline.ts CHAPTER_CARD_COST.)
   const p = clamp01(t / Math.min(dur, 500));
-  const out = clamp01((t - (dur - 380)) / 380);
+  const out = clamp01((t - (dur - 300)) / 300);
   const a = Math.min(1, p * 1.4) * (1 - easeInOutSine(out));
   ctx.save();
   ctx.globalAlpha = a;
@@ -436,6 +445,9 @@ export function drawChapterCard(
     for (let i = 1; i <= total; i++) {
       const mx = W * (0.5 + (i - (total + 1) / 2) * 0.088);
       const cur = i === index;
+      // U16: the map is the card's second beat (400-900ms, staggered)
+      const mapA = easeOutCubic(clamp01((t - 400 - i * 40) / 320));
+      ctx.globalAlpha = a * mapA;
       ctx.fillStyle = cur ? PALETTE.goldNumeral : rgba(PALETTE.ink, 0.30);
       ctx.fillText(String(i).padStart(2, '0'), mx, mapY);
       if (i < total) {
@@ -517,11 +529,13 @@ export function drawChapterCard(
     ctx.lineTo(startX + (total - 1) * gap, dotY);
     ctx.stroke();
     const activeX = startX + (index - 1) * gap;
+    // U16: the rail fill is the card's third beat (900-1500ms)
+    const fillP = easeOutCubic(clamp01((t - 900) / 600));
     ctx.strokeStyle = PALETTE.gold;
     ctx.lineWidth = 3.5;
     ctx.beginPath();
     ctx.moveTo(startX, dotY);
-    ctx.lineTo(activeX, dotY);
+    ctx.lineTo(startX + (activeX - startX) * fillP, dotY);
     ctx.stroke();
   }
   for (let i = 0; i < total; i++) {

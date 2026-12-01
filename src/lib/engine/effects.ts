@@ -490,6 +490,7 @@ export function sparkles(
   const { count = 14, radius = 120, gold = true } = opts;
   const n = Math.min(count, 10); // ≤10 per burst
   const age = t - t0;
+  logEvent(t0, t0 + 900, 'sparkles'); // U15: the burst's window
   if (age < 0 || age > 900) return;
   const p = age / 900;
   const cam = camState.scale;
@@ -507,6 +508,33 @@ export function sparkles(
     drawGlint(ctx, 0, 0, s, gold ? PALETTE.goldDisplay : PALETTE.upVivid);
     ctx.restore();
   }
+}
+
+// ── U15 (Frame Audit — THE EVENT GRID AS A RENDER GATE) ────────────────────
+// Every visible event (data lands, rings, spark bursts, statement slams,
+// shakes) registers its ACTIVE WINDOW here. The qa-sweep gate drains this
+// log after a full-timeline pass and fails the render if any 2.5s window
+// runs dark — the pacing law from the audit report, enforced by the engine.
+export interface EngineEvent { from: number; to: number; kind: string }
+const EVENT_LOG: EngineEvent[] = [];
+/** U15: the ABSOLUTE film time of the frame currently being drawn — the
+ *  scene drawers and effects run on beat-local clocks, so every logEvent
+ *  input is a LOCAL offset that this clock converts to film time. Set by
+ *  director.drawFrame at the top of every frame. */
+let EVENT_CLOCK = 0;
+export function setEventClock(absMs: number): void {
+  EVENT_CLOCK = absMs;
+}
+export function logEvent(localFrom: number, localTo: number, kind: string): void {
+  if (localTo > localFrom) EVENT_LOG.push({ from: EVENT_CLOCK + localFrom, to: EVENT_CLOCK + localTo, kind });
+}
+export function drainEventLog(): EngineEvent[] {
+  const out = EVENT_LOG.slice();
+  EVENT_LOG.length = 0;
+  return out;
+}
+export function resetEventLog(): void {
+  EVENT_LOG.length = 0;
 }
 
 /** A four-point star glint — the AURUM celebration particle. */
@@ -1146,6 +1174,7 @@ export function floatCoins(
  * hero slams pass HERO.shakePx (2.3× ambient). Default stays ambient.
  */
 export function microShake(t: number, t0: number, amp?: number): { dx: number; dy: number } {
+  logEvent(t0, t0 + 450, 'microShake'); // U15
   const age = t - t0;
   if (age < 0 || age > 60) return { dx: 0, dy: 0 };
   const decay = Math.sin((age / 80) * Math.PI);
@@ -1175,6 +1204,7 @@ export function impactRing(
   col: string = PALETTE.gold
 ): void {
   const age = t - t0;
+  logEvent(t0, t0 + 380, 'impactRing'); // U15
   if (age < 0 || age > 380) return;
   const p = age / 380;
   // re-review calibration: the first pass fired at 0.55 peak alpha and

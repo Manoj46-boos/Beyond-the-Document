@@ -201,7 +201,7 @@ export const SCRIPT: ChapterSpec[] = [
         voStyle: 'reveal',
         dropOut: true,
         scene: P('bigText', 'da-3words', {
-          lines: ['Uncomprehended.', 'Uncoordinated.', 'Uncurrent.'],
+          lines: ['Uncomprehended.', 'Uncoordinated.', 'Out of date.'],
         }),
       },
       {

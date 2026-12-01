@@ -50,6 +50,16 @@ const D2R = Math.PI / 180;
 const INK_CONTOUR = '#20262F';
 
 /**
+ * U8 (Frame Audit — THE SIGNATURE KIT): the scarf's two-tone register is
+ * CRIMSON — the second half of the owned color pair (gold vest / crimson
+ * scarf). The old gold-on-gold scarf vanished against the vest and the
+ * numerals; crimson reads at the 320px feed and stays exclusive to the
+ * Steward (no other figure, prop or chart may use it).
+ */
+const SCARF_MAIN = '#B3463E';
+const SCARF_DEEP = '#8C3530';
+
+/**
  * PHASE 3 (Composition & value) — the figure's drawn-bbox tracker. One
  * figure at a time: drawStickmanV2 resets it at entry, the joint/anchor
  * sites touch it as they compute positions, and the subject registers
@@ -2245,7 +2255,7 @@ export function drawStickmanV2(
     // strap-read is geometrically impossible (the ribbon never crosses the
     // chest). The verlet chain gives it the follow-through the knot never
     // had: the cloth lags the talk/walk clocks, overshoots and settles.
-    scarfTail(ctx, neckX - 3, neckY + 2, 0, PALETTE.gold, PALETTE.goldDeep,
+    scarfTail(ctx, neckX - 3, neckY + 2, 0, SCARF_MAIN, SCARF_DEEP,
       // A5 FIX (100-JUDGE PANEL REPORT §2.1 — THE SCARF FLICK): the tail's
       // anchor register now carries the accent strikes — on every gesture
       // smear the cloth flicks visibly (the follow-through the report
@@ -2512,14 +2522,14 @@ export function drawStickmanV2(
     // 13×8 ellipse + 26×11 collar band read as a chest plate at hero rigs.
     // A knot is a knot: 10×6.5 with a 20×9 collar wrap keeps the tied-scarf
     // read and lets the head/neck anatomy show.
-    ctx.fillStyle = PALETTE.gold;
+    ctx.fillStyle = SCARF_MAIN;
     ctx.beginPath();
     ctx.ellipse(neckX, neckY + 10, 10, 6.5, leanR * 0.6, 0, Math.PI * 2);
     ctx.fill();
-    // v10 (panel CHAR-3): a goldDeep outline on the knot — at side-host
+    // v10 (panel CHAR-3): a deep outline on the knot — at side-host
     // scale the solid knot read as "a stain"; the two-tone knot reads as
-    // a tied scarf at any size.
-    ctx.strokeStyle = PALETTE.goldDeep;
+    // a tied scarf at any size. (U8: crimson pair.)
+    ctx.strokeStyle = SCARF_DEEP;
     ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.ellipse(neckX, neckY + 10, 10, 6.5, leanR * 0.6, 0, Math.PI * 2);
@@ -2528,10 +2538,10 @@ export function drawStickmanV2(
     // around the neck base, drawn after the torso so it sits ON the body.
     // This is what makes the scarf read as WORN (the tail lives behind the
     // shoulder, drawn pre-torso); the knot becomes the band's tie knot.
-    ctx.fillStyle = PALETTE.gold;
+    ctx.fillStyle = SCARF_MAIN;
     roundRect(ctx, neckX - 10, neckY + 1, 20, 9, 4.5);
     ctx.fill();
-    ctx.strokeStyle = PALETTE.goldDeep;
+    ctx.strokeStyle = SCARF_DEEP;
     ctx.lineWidth = 2;
     roundRect(ctx, neckX - 10, neckY + 1, 20, 9, 4.5);
     ctx.stroke();
@@ -3428,18 +3438,18 @@ export function drawStickmanV2(
     // the glasses bridge down to a small tip shadow, inkDark at 0.5 so it reads
     // as line work at every rig, not as a blush. The face gains its third
     // anchor (eyes / nose / mouth) and stops reading as a blank egg.
-    ctx.strokeStyle = rgba(inkDark, 0.5);
-    ctx.lineWidth = 2.6;
+    // Frame-Audit face note: the old S-curl + shadow ellipse read as a
+    // gray smudge between the eyes at working rigs. The nose is now ONE
+    // short confident stroke — bridge to tip, small hook — no shadow
+    // ellipse, slightly firmer alpha so it reads as line work.
+    ctx.strokeStyle = rgba(inkDark, 0.55);
+    ctx.lineWidth = 2.4;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(4.5, -1.5);
-    ctx.quadraticCurveTo(9.5, 5, 5.5, 9.5);
+    ctx.moveTo(4.5, -2);
+    ctx.quadraticCurveTo(7.5, 3.5, 6.5, 7.5);
+    ctx.quadraticCurveTo(6, 9, 4.5, 9);
     ctx.stroke();
-    // the nostril shadow — one small ellipse under the stroke's tip
-    ctx.fillStyle = rgba(inkDark, 0.28);
-    ctx.beginPath();
-    ctx.ellipse(3.5, 10.5, 3.2, 2.1, -0.35, 0, Math.PI * 2);
-    ctx.fill();
   }
   // AUDIT-ROUND-2 (fix 21 — CHARACTER RIM LIGHT): the head's upper-right
   // rim — one warm ivory arc on the light side (the film's light is

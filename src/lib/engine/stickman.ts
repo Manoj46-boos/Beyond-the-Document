@@ -132,6 +132,11 @@ export const POSES: Record<string, Pose> = {
   // with the plain mitten (the splay-fan palm is retired).
   pointR: { ...base(), rAU: 78, rAL: 96, lAU: -8, lAL: -6, headTilt: -3, lean: 3, lLU: -8, rLU: 9, rLL: 5, rHand: 'point' },
   pointL: { ...base(), lAU: -78, lAL: -96, rAU: 8, rAL: 6, headTilt: 3, lean: -2, lLU: -7, rLU: 9, rLL: 5, lHand: 'point' },
+  // U9 — THE WIND-UP KEYS: the coil before the strike (arm pulled back and
+  // low, torso coiled opposite, root dipped, brow lifting). blendPose toward
+  // these before every sentence-point; the release is the existing strike.
+  windup: { ...base(), rAU: -22, rAL: -26, lAU: 16, lAL: 12, lean: -5, rootY: 4, headTilt: -2, browRaise: 0.3 },
+  windupL: { ...base(), lAU: -22, lAL: -26, rAU: 16, rAL: 12, lean: 5, rootY: 4, headTilt: 2, browRaise: 0.3 },
   present: { ...base(), lAU: -26, lAL: -32, rAU: 54, rAL: 76, smile: 0.5, lean: 2, lLU: -8, rLU: 9, rLL: 6 }, // PHASE-1: the mitten presents
   think: { ...base(), rAU: 14, rAL: 150, lAU: -14, lAL: -10, headTilt: 5, browRaise: 0.35 },
   // A4 FIX: the shrug was a matched double splay (lAU -66 / rAU 68, both
@@ -626,9 +631,22 @@ export class Stickman {
         pose = blendPose(prev, cur, clamp01(springTo(0, 1, k * TRANS, 150, 19)));
       }
     } else if (opts.speaking && gesture === 'pointR') {
+      // U9 (Frame Audit — ANTICIPATION BEFORE THE ACT): the direct point
+      // branches fired instantly — no coil, no release. The first 260ms of
+      // the sentence now blends toward the mirror wind-up key (arm pulls
+      // back, torso coils opposite, root dips) with a sine envelope, then
+      // releases into the strike. Pure function of sentenceT — scrub-safe.
       pose = POSES.pointR;
+      const stU9 = opts.sentenceT ?? 1e9;
+      if (stU9 < 260) {
+        pose = blendPose(POSES.pointR, POSES.windup, Math.sin((stU9 / 260) * Math.PI) * 0.6);
+      }
     } else if (opts.speaking && gesture === 'pointL') {
       pose = POSES.pointL;
+      const stU9 = opts.sentenceT ?? 1e9;
+      if (stU9 < 260) {
+        pose = blendPose(POSES.pointL, POSES.windupL, Math.sin((stU9 / 260) * Math.PI) * 0.6);
+      }
     } else if (opts.speaking && gesture === 'think') {
       pose = POSES.think;
     } else if (!opts.speaking) {

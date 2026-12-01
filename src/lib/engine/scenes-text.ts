@@ -4,14 +4,14 @@
  * Typography owns these frames — no furniture, no figure, whisper grain.
  */
 
-import { clamp01, easeOutCubic, easeOutBack, hash01, springTo } from './easing';
+import { clamp01, easeOutCubic, easeOutBack, easeInOutSine, hash01, springTo } from './easing';
 import {
   PALETTE, rgba, roundRect, setFont, card, chip, mixHex,
   FONT_DISPLAY, FONT_UI, LABEL_FLOOR,
 } from './theme';
-import { impactRing, microShake, slideUp, popIn, subjectHalo, heroImpact } from './effects';
+import { impactRing, microShake, slideUp, popIn, subjectHalo, heroImpact, logEvent } from './effects';
 import { sourceTag, wrapText } from './charts';
-import { Stickman, POSES } from './stickman';
+import { Stickman, POSES, blendPose } from './stickman';
 import { drawStickmanV2, talkAt } from './stickman-v2';
 import { registerText } from './collision';
 import { declareOnScreenHeadline, type SceneCtx } from './scene-context';
@@ -36,6 +36,10 @@ function stewardText(
     gesture?: string;
     pointAt?: { x: number; y: number; w: number; h: number; touch?: boolean; hand?: 'point' | 'palm' };
     contact?: { x: number; y: number; hand?: 'fist' | 'point' | 'palm' };
+    /** D10 (Frame Audit): one approach stride — the statement-room steward
+     *  walks to his mark instead of teleporting (parity with scenes-data). */
+    walkFrom?: number;
+    walkMs?: number;
   } = {}
 ): void {
   const { ctx, H, t, beatT, speaking, wordTimes, wordTexts } = g;
@@ -53,9 +57,37 @@ function stewardText(
     words: wordTexts,
     pointBias: look >= 0 ? 'right' : 'left',
   });
-  subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.38); // E1: the halo drops one register - the figure, not its glow, carries the contrast
-  drawStickmanV2(ctx, x, groundY, scale, t, {
-    pose,
+  let ex = x;
+  let walkPhase: number | undefined;
+  let p2: typeof pose = pose;
+  let settleSquash = 0;
+  if (opts.walkFrom !== undefined && opts.walkFrom !== x) {
+    const walkMs = opts.walkMs ?? 900;
+    const walkT = clamp01(beatT / walkMs);
+    const e = easeOutCubic(walkT);
+    ex = opts.walkFrom + (x - opts.walkFrom) * e;
+    walkPhase = e * 1.7;
+    if (beatT < walkMs) {
+      p2 = Stickman.walkPose(walkPhase % 1, 1);
+    } else {
+      // the C1 arrival settle (U11 squash + U12 arm lag, as drawSteward)
+      const sp = clamp01((beatT - walkMs) / 700);
+      p2 = blendPose(Stickman.walkPose(walkPhase % 1, 1), pose, easeInOutSine(sp));
+      p2 = { ...p2, rootY: (p2.rootY ?? 0) - Math.sin(sp * Math.PI) * 5 };
+      settleSquash = Math.sin(sp * Math.PI);
+    }
+  }
+  logEvent(g.t - 20, g.t + 1350, speaking ? 'steward-talk' : 'steward-hold'); // U15 presence
+  subjectHalo(ctx, ex, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.38); // E1: the halo drops one register - the figure, not its glow, carries the contrast
+  ctx.save();
+  if (settleSquash > 0) {
+    ctx.translate(ex, groundY);
+    ctx.scale(1 + 0.045 * settleSquash, 1 - 0.055 * settleSquash);
+    ctx.translate(-ex, -groundY);
+  }
+  drawStickmanV2(ctx, ex, groundY, scale, t, {
+    pose: p2,
+    walkPhase,
     look,
     talk: speaking ? talkAt(beatT, wordTimes) : 0,
     scarf: true,
@@ -70,7 +102,9 @@ function stewardText(
     pointAt: opts.pointAt,
     contact: opts.contact,
   }, 5);
+  if (settleSquash > 0) ctx.restore();
 }
+
 void POSES;
 
 /**
@@ -123,7 +157,27 @@ export function bigTextScene(g: SceneCtx): void {
   // B1: the statement shifts into the content column; the Steward owns the
   // left third (the film's loudest frames gain the person saying them).
   const centerX = W * 0.60;
-  const startY = H / 2 - ((n - 1) * lh) / 2 + 10;
+
+  // U2 (Frame Audit S2 — FIT EVERY HERO LINE TO THE FRAME): the fixed size
+  // let long serif statements clip off BOTH frame edges (7:00 "…s judgmen",
+  // 11:30 "…d plan collects structu…", 3:50 "…Uncurrent." overflow zone).
+  // Every line now measures and shrinks to the usable column bound
+  // (W*0.72 centered at 0.60W — steward's third stays clear), floor 44px.
+  const fitSize = (ln: string, base: number): number => {
+    let fs = base;
+    setFont(ctx, fs, 800, FONT_DISPLAY);
+    const maxW = W * 0.72;
+    while (ctx.measureText(ln).width > maxW && fs > 44) {
+      fs -= 2;
+      setFont(ctx, fs, 800, FONT_DISPLAY);
+    }
+    return fs;
+  };
+  const lineSizes = lines.map((ln) => fitSize(ln, size));
+  const lineHeights = lineSizes.map((fs) => fs * 1.24);
+  const totalH = lineHeights.reduce((a, b) => a + b, 0);
+  const startY = H / 2 - totalH / 2 + lineHeights[0] * 0.5 + 10;
+  const yOf = (i: number): number => startY + lineHeights.slice(0, i).reduce((a, b) => a + b, 0);
 
   // C3 (HERO FOLLOW-THROUGH): the statement slam gains a REAL drop-in
   // (34px at the blockTravel register), a 9% overshoot (the old 5% was
@@ -131,11 +185,14 @@ export function bigTextScene(g: SceneCtx): void {
   // microShake call — the landing fires ring + debris + a real 14px hero
   // shake the type translates with, instead of a no-op.
   const landT = (n - 1) * 240 + 160;
-  const slamShake = heroImpact(ctx, centerX, startY + Math.max(0, n - 1) * lh, t, landT, { r: 340, debris: 10 });
+  const slamShake = heroImpact(ctx, centerX, yOf(n - 1), t, landT, { r: 340, debris: 10 });
 
   lines.forEach((ln, i) => {
+    // D5: the statement starts arriving at t=0 (a 380ms fade-in) — the
+    // group's first frame already carries the arriving line.
     const la = clamp01((t - i * 240) / 380);
     if (la <= 0) return;
+    const sizeI = lineSizes[i];
     // the slam — a scale drop with an easeOutBack settle at the hero register
     const sc = 1 + (1 - easeOutBack(clamp01((t - i * 240) / 520))) * 0.09;
     // the wind-up: every line drops IN from 22px above — the drop SETTLES
@@ -145,13 +202,13 @@ export function bigTextScene(g: SceneCtx): void {
     const drop = (1 - easeOutCubic(clamp01((t - i * 240) / 300))) * -22;
     ctx.save();
     ctx.globalAlpha = la;
-    ctx.translate(centerX + slamShake.dx, startY + i * lh + drop + slamShake.dy);
+    ctx.translate(centerX + slamShake.dx, yOf(i) + drop + slamShake.dy);
     ctx.scale(sc, sc);
     ctx.textAlign = 'center';
-    setFont(ctx, size, 800, FONT_DISPLAY);
+    setFont(ctx, sizeI, 800, FONT_DISPLAY);
     ctx.fillStyle = i === n - 1 && n > 1 ? PALETTE.goldDisplay : PALETTE.inkDeep;
     ctx.fillText(ln, 0, 0);
-    registerText(`bigText:${i}`, centerX - 700, startY + i * lh - size, 1400, size * 1.3);
+    registerText(`bigText:${i}`, centerX - W * 0.36, yOf(i) - sizeI, W * 0.72, sizeI * 1.3);
     ctx.restore();
   });
   declareOnScreenHeadline(lines.join(' '));
@@ -160,13 +217,13 @@ export function bigTextScene(g: SceneCtx): void {
   // settle beat, drawn after the shake's decay window)
   const ua = clamp01((t - landT - 120) / 500);
   if (ua > 0) {
-    const uw = 560 * easeOutCubic(ua);
+    const uw = Math.min(560, W * 0.36) * easeOutCubic(ua);
     ctx.strokeStyle = rgba(PALETTE.gold, 0.85);
     ctx.lineWidth = 5;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(centerX - uw / 2, startY + (n - 1) * lh + 64);
-    ctx.lineTo(centerX + uw / 2, startY + (n - 1) * lh + 64);
+    ctx.moveTo(centerX - uw / 2, yOf(n - 1) + 64);
+    ctx.lineTo(centerX + uw / 2, yOf(n - 1) + 64);
     ctx.stroke();
   }
 
@@ -177,7 +234,7 @@ export function bigTextScene(g: SceneCtx): void {
     look: 0.72,
     pointAt: {
       x: centerX - 560,
-      y: startY + Math.max(0, n - 1) * lh - size * 0.8,
+      y: yOf(n - 1) - size * 0.8,
       w: 1120,
       h: size * 1.4,
       hand: 'point',
@@ -260,13 +317,18 @@ export function stampCardScene(g: SceneCtx): void {
   }
   declareOnScreenHeadline(stamp);
 
-  // B1 — the Steward beside the stamp plate (cleared point, never crowding
-  // the wax-seal slam).
-  stewardText(g, W * 0.155, {
+  // D10 (Frame Audit — THE NOTIONAL POINT): the steward no longer parks at
+  // 0.155W pointing across ~500px of empty field. He WALKS to the plate's
+  // left edge (one stride, after the slam settles) and the fingertip lands
+  // ON the plate's lower-left corner — the plate zone he can physically
+  // reach at the 1.45 working rig.
+  stewardText(g, cx - pw / 2 - 130, {
     scale: 1.45,
     groundY: H * 0.72,
     look: 0.72,
-    pointAt: { x: cx - pw / 2 - 6, y: cy - ph / 2, w: pw + 12, h: ph, hand: 'point' },
+    walkFrom: W * 0.10,
+    walkMs: 950,
+    pointAt: { x: cx - pw / 2 + 6, y: cy + ph / 2 - 40, w: pw - 12, h: ph * 0.6, touch: true, hand: 'point' },
   });
 }
 
@@ -331,12 +393,26 @@ export function quoteCardScene(g: SceneCtx): void {
   }
 
   // the quote lines — Playfair with the pull-bar drawing on
+  // D6 (Frame Audit — THE CLIPPED PULL-QUOTE): lines measured against the
+  // panel's text bound (0.55W from the 0.345W start) and shrunk to fit —
+  // the old fixed 56px ran 'trustees, terms, fu…' past the card edge.
+  const quoteBound = W * 0.55;
+  const fitQuote = (ln: string): number => {
+    let fs = 56;
+    setFont(ctx, fs, 700, FONT_DISPLAY);
+    while (ctx.measureText(ln).width > quoteBound && fs > 40) {
+      fs -= 2;
+      setFont(ctx, fs, 700, FONT_DISPLAY);
+    }
+    return fs;
+  };
   lines.forEach((ln, i) => {
     const la = clamp01((t - 380 - i * 260) / 380);
     if (la <= 0) return;
+    const qFs = fitQuote(ln);
     ctx.save();
     ctx.globalAlpha = la;
-    setFont(ctx, 56, 700, FONT_DISPLAY);
+    setFont(ctx, qFs, 700, FONT_DISPLAY);
     ctx.fillStyle = i === lines.length - 1 ? PALETTE.goldDisplay : PALETTE.inkDeep;
     ctx.textAlign = 'left';
     ctx.fillText(ln, W * 0.345, by + 200 + i * 76);
@@ -488,10 +564,13 @@ export function scorecardScene(g: SceneCtx): void {
     ctx.textAlign = 'left';
     ctx.fillText(layer.name, lx + 128, y + (active ? 46 : 48));
     registerText(`layer:${i}`, lx, y, lw, rowH);
-    setFont(ctx, 28, 400, FONT_UI);
+    // D15 (Frame Audit): desc rides 30px (was 28 — under the label floor)
+    // and the steward stages at the 1.7 side tier so the person running the
+    // test is not dwarfed by the ledger he is scoring.
+    setFont(ctx, 30, 400, FONT_UI);
     ctx.fillStyle = PALETTE.inkSoft;
-    const ds = wrapText(ctx, layer.desc, lw - 420, 28, 400);
-    ds.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, lx + 128, y + (active ? 80 : 78) + li * 32));
+    const ds = wrapText(ctx, layer.desc, lw - 420, 30, 400);
+    ds.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, lx + 128, y + (active ? 80 : 78) + li * 34));
     // the checkmark — layers up to focus
     if (passed) {
       ctx.save();
@@ -542,14 +621,14 @@ export function scorecardScene(g: SceneCtx): void {
   // cleared point at the ledger.
   if (focus >= 0) {
     stewardText(g, lx - 155, {
-      scale: 1.4,
+      scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,
       pointAt: { x: lx, y: topY + focus * (rowH + rowGap), w: lw, h: rowH, touch: true, hand: 'point' },
     });
   } else {
     stewardText(g, lx - 155, {
-      scale: 1.4,
+      scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,
       pointAt: { x: lx, y: topY, w: lw, h: 5 * (rowH + rowGap), hand: 'point' },

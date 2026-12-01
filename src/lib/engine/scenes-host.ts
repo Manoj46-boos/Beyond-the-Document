@@ -10,7 +10,7 @@ import {
   PALETTE, rgba, roundRect, setFont, card,
   FONT_DISPLAY, FONT_UI, LABEL_FLOOR,
 } from './theme';
-import { subjectHalo, impactRing, sparkles, microShake, slideUp, popIn, camState, drawEmblem3D } from './effects';
+import { subjectHalo, impactRing, sparkles, microShake, slideUp, popIn, camState, drawEmblem3D, logEvent } from './effects';
 import { sourceTag, wrapText } from './charts';
 import { Stickman, walkIn, POSES, blendPose, type Pose } from './stickman';
 import { drawStickmanV2, talkAt } from './stickman-v2';
@@ -95,16 +95,24 @@ function drawSteward(
   // dip (rootY sinks ~6 local and recovers — the knees taking the arrival),
   // then the two-state contrapposto idle owns the hold (C2). The figure
   // arrives with mass, not with a cut.
+  // U11 (Frame Audit — SQUASH & STRETCH ON EVERY ARRIVAL): the weight dip
+  // now SCALES the mass (0.945Y / 1.045X at the dip's peak, recovering with
+  // the settle) — the classic landing squash, feet still ground-anchored.
+  // U12 (Frame Audit — OVERLAP): the arms lag the torso by 120ms in the
+  // same settle — the figure stops in two waves instead of one.
+  let settleSquash = 0;
   {
     const settleP = enterMs > 0 ? clamp01((beatT - enterMs) / 700) : 1;
     if (settleP < 1) {
       const e = easeInOutSine(settleP);
-      pose = blendPose(
-        Stickman.walkPose(((walkPhase ?? 0) + 0.02) % 1, 1),
-        arrivedPose,
-        e,
-      );
+      const walkP = Stickman.walkPose(((walkPhase ?? 0) + 0.02) % 1, 1);
+      pose = blendPose(walkP, arrivedPose, e);
       pose = { ...pose, rootY: (pose.rootY ?? 0) - Math.sin(settleP * Math.PI) * 6 };
+      // U12: arms ride a 120ms-delayed blend of the same cycle
+      const armP = easeInOutSine(clamp01((settleP - 0.12) / 0.88));
+      const armPose = blendPose(walkP, arrivedPose, armP);
+      pose = { ...pose, lAU: armPose.lAU, lAL: armPose.lAL, rAU: armPose.rAU, rAL: armPose.rAL };
+      settleSquash = Math.sin(settleP * Math.PI);
     }
   }
 
@@ -116,11 +124,22 @@ function drawSteward(
     pose = Stickman.walkPose((walkPhase ?? 0) % 1, 1);
   }
 
+  // U15: the host on screen IS a pacing event (talk visemes, gesture
+  // springs, walk) — register a rolling window so the gate reads presence.
+  logEvent(g.t - 20, g.t + 1350, speaking ? 'host-talk' : 'host-hold');
   // the lit halo — the figure reads as lit in a room, not pasted on the field
   // B5 (THE STAGE IS A VOID): the key-light pool widens and warms with the
   // raised room registers — the halo is the figure's light IN the office.
   subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.38); // E1: the halo drops one register - the figure, not its glow, carries the contrast
 
+  // U11: the arrival squash wraps the whole figure (anchored at the ground
+  // point so the shoes stay planted while the mass compresses).
+  ctx.save();
+  if (settleSquash > 0) {
+    ctx.translate(x, groundY);
+    ctx.scale(1 + 0.045 * settleSquash, 1 - 0.055 * settleSquash);
+    ctx.translate(-x, -groundY);
+  }
   drawStickmanV2(ctx, x, groundY, scale, t, {
     pose,
     walkPhase,
@@ -137,6 +156,7 @@ function drawSteward(
     figureTag: 'steward',
     subjectGroup: g.beat.scene.sceneKey,
   }, seed);
+  if (settleSquash > 0) ctx.restore();
   registerFigure(g.beat.scene.sceneKey, 'steward', 'subject', scale, H, false);
 }
 
@@ -328,7 +348,11 @@ export function twinNumbersScene(g: SceneCtx): void {
     n: { big: string; label: string; tone: 'gold' | 'down' },
     x: number,
     showAt: number,
-    big = 218
+    big = 218,
+    /** U3 (Frame Audit S3 — LABEL-SPACING LAW): the label may never cross
+     *  the midpoint toward its twin; it wraps into <=2 lines inside this
+     *  bound instead of overprinting (the 0:30 "pla[n]/[ad]mit" collision). */
+    maxLabelW = 460
   ): void => {
     const a = clamp01((t - showAt) / 420);
     if (a <= 0) return;
@@ -343,10 +367,11 @@ export function twinNumbersScene(g: SceneCtx): void {
     ctx.fillStyle = n.tone === 'gold' ? PALETTE.goldDisplay : PALETTE.downVivid;
     ctx.fillText(n.big, 0, big * 0.34);
     registerText(`twin:${n.big}`, x - big, cy - big * 0.2, big * 2, big * 0.9);
-    // the label beneath
+    // the label beneath — wrapped inside the spacing bound, 36px floor kept
     setFont(ctx, 36, 600, FONT_UI);
     ctx.fillStyle = PALETTE.inkSoft;
-    ctx.fillText(n.label, 0, big * 0.34 + 66);
+    const labelLines = wrapText(ctx, n.label, maxLabelW, 36, 600).slice(0, 2);
+    labelLines.forEach((ln, li) => ctx.fillText(ln, 0, big * 0.34 + 66 + li * 44));
     ctx.restore();
     // the landing event
     if (t - showAt < 900 && t - showAt > 0) {
@@ -360,7 +385,12 @@ export function twinNumbersScene(g: SceneCtx): void {
   // never in this scene; the numbers floated alone).
   let ax = W * 0.435, bx = W * 0.715;
   let aAt = -1, bAt = -1;
-  if (phase === 'intro') { ax = W / 2; bx = W / 2; }
+  // U1 (Frame Audit S1 — A REAL 5-SECOND COLD OPEN): the intro no longer
+  // holds an empty room. The two numerals slam at 1.2s / 2.0s (the reveal
+  // events the film already owns), the survey source chip lands at 0.2s,
+  // and the Steward WALKS IN from 0.8s. Nothing new to draw — the phase
+  // machine is reordered.
+  if (phase === 'intro') { ax = W * 0.395; bx = W * 0.645; aAt = 1200; bAt = 2000; }
   if (phase === 'beside') { aAt = 200; bAt = 700; }
   if (phase === 'revealA') { aAt = 120; bAt = -1; }
   if (phase === 'revealB') { aAt = -400; bAt = 120; }
@@ -378,9 +408,32 @@ export function twinNumbersScene(g: SceneCtx): void {
     aAt = -800; bAt = -800;
   }
 
-  if (phase !== 'intro') {
-    numeral(noteA, ax, aAt);
-    numeral(noteB, bx, bAt);
+  if (aAt !== -1 || bAt !== -1) {
+    // U3: each label's bound = half the center distance minus a 44px seam
+    const labelBound = Math.max(180, Math.abs(bx - ax) / 2 - 44);
+    numeral(noteA, ax, aAt, 218, labelBound);
+    if (bAt !== -1) numeral(noteB, bx, bAt, 218, labelBound);
+  }
+
+  // U1: the Steward arrives DURING the intro (walk 0.8-2.5s), ground 0.70H
+  // so the shoes clear the caption band (D1 — the caption never covers feet).
+  if (phase === 'intro' && t > 800) {
+    const wx = lerp(-140, W * 0.26, easeOutCubic(clamp01((t - 800) / 1700)));
+    const w = walkIn(t - 800, -140, wx, 1700, Stickman.poseAt(t, { gesture: 'present', seed: 5 }), 1.4, 5);
+    subjectHalo(ctx, wx, H * 0.70 - 130 * 1.4 * 0.6, 300 * 1.4 * 0.62, 0.38);
+    logEvent(g.t - 20, g.t + 1350, 'steward-walk'); // U15 presence
+    drawStickmanV2(ctx, wx, H * 0.70, 1.4, t, {
+      pose: w.pose,
+      walkPhase: w.phase,
+      look: 0.72,
+      scarf: true,
+      faceScale: 1.2,
+      beatT: t,
+      hostBody: true,
+      subject: true,
+      figureTag: 'steward-twin',
+      subjectGroup: g.beat.scene.sceneKey,
+    }, 5);
   }
 
   // B1/B2 — the Steward IN the signature scene: fingertip ON the first
@@ -400,6 +453,7 @@ export function twinNumbersScene(g: SceneCtx): void {
       words: wordTexts,
       pointBias: 'right',
     });
+    logEvent(g.t - 20, g.t + 1350, speaking ? 'steward-talk' : 'steward-hold'); // U15 presence
     drawStickmanV2(ctx, W * 0.26, H * 0.72, 1.5, t, {
       pose: twinPose,
       look: 0.72,
@@ -604,9 +658,9 @@ export function takeawaysScene(g: SceneCtx): void {
   drawSteward(g, 'right', {
     gesture: 'present',
     entrance: 'walk',
-    scale: 1.3,
+    scale: 1.7,
     look: -0.72,
-    xShift: W * 0.06,
+    xShift: W * 0.05,
   });
 }
 
@@ -637,14 +691,14 @@ export function commentPromptScene(g: SceneCtx): void {
   ctx.translate(0, sup.dy);
   ctx.globalAlpha = sup.a;
   ctx.textAlign = 'left';
-  const size = 72;
+  const size = 80;
   setFont(ctx, size, 800, FONT_DISPLAY);
   ctx.fillStyle = PALETTE.inkDeep;
-  const lines = wrapText(ctx, q, W * 0.40, size, 800);
-  lines.slice(0, 2).forEach((ln, i) => ctx.fillText(ln, W * 0.115, H * 0.27 + i * 86));
+  const lines = wrapText(ctx, q, W * 0.44, size, 800);
+  lines.slice(0, 2).forEach((ln, i) => ctx.fillText(ln, W * 0.115, H * 0.27 + i * 92));
   ctx.restore();
   declareOnScreenHeadline(q);
-  registerText('commentQ', W * 0.115, H * 0.20, W * 0.40, lines.length * 86 + 30);
+  registerText('commentQ', W * 0.115, H * 0.20, W * 0.44, lines.length * 92 + 30);
 
   // the sub — the five layers (wrapped inside the left column too)
   if (sub) {
@@ -665,7 +719,12 @@ export function commentPromptScene(g: SceneCtx): void {
   // 2.0, the "presenter overlapping UI = instant bug" frame).
   // D8 FIX: bubble text rides the 34px LABEL_FLOOR (was 30), wrapped to
   // the pill — no more under-floor UI text.
-  const bx = W * 0.542, bw = 470, bh = 108;
+  // D16 (Frame Audit — BALANCED COMMENT PROMPT): the question column
+  // widens to 0.44W at an 80px floor, the reply wall shifts right and
+  // tightens (no crowding at the frame edge), and the Steward stages at
+  // the 1.7 working tier BETWEEN the columns — presenting the wall,
+  // looking at the question.
+  const bx = W * 0.575, bw = 440, bh = 108;
   BUBBLES.forEach((b, i) => {
     const bt2 = t - 700 - i * 380;
     if (bt2 <= 0) return;
@@ -696,7 +755,7 @@ export function commentPromptScene(g: SceneCtx): void {
     ctx.restore();
   });
 
-  drawSteward(g, 'right', { gesture: 'pointL', entrance: 'none', scale: 1.5, look: -0.85, xShift: W * 0.075 });
+  drawSteward(g, 'right', { gesture: 'pointL', entrance: 'none', scale: 1.7, look: -0.6, xShift: W * 0.055 });
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -769,8 +828,12 @@ export function endScreenScene(g: SceneCtx): void {
 
   // U16 — THE CHAPTER STAMP: the eight chapters as a gold-numbered ledger
   // in the free right column, staggered in after the teaser card lands.
+  // U18 (Frame Audit D17/S4 — THE END SCREEN SELLS THE NEXT CLICK): the
+  // Steward has walked the previous scene out (character-exit), so the list
+  // re-centers into the freed column and lifts to a 32px floor (the widest
+  // entry still clears the frame bound); nothing occludes the ledger.
   {
-    const stX = W * 0.575, stY = H * 0.215;
+    const stX = W * 0.545, stY = H * 0.215;
     const stampA = clamp01((t - 800) / 500);
     if (stampA > 0) {
       ctx.save();
@@ -783,7 +846,7 @@ export function endScreenScene(g: SceneCtx): void {
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(stX, stY + 18);
-      ctx.lineTo(stX + W * 0.36, stY + 18);
+      ctx.lineTo(stX + W * 0.385, stY + 18);
       ctx.stroke();
       FILM_CHAPTERS.forEach((cptName, ci) => {
         const la = clamp01((t - 950 - ci * 130) / 380);
@@ -794,9 +857,9 @@ export function endScreenScene(g: SceneCtx): void {
         setFont(ctx, 34, 800, FONT_DISPLAY);
         ctx.fillStyle = rgba(PALETTE.gold, 0.85);
         ctx.fillText(String(ci + 1), stX, ry);
-        setFont(ctx, 27, 500, FONT_UI);
+        setFont(ctx, 32, 500, FONT_UI);
         ctx.fillStyle = PALETTE.ink;
-        ctx.fillText(cptName.toUpperCase(), stX + 52, ry);
+        ctx.fillText(cptName.toUpperCase(), stX + 48, ry);
         ctx.restore();
       });
       ctx.restore();
@@ -827,6 +890,30 @@ export function endScreenScene(g: SceneCtx): void {
     ctx.restore();
   }
 
-  // the Steward presents the card (mid plane, palm on the card edge)
-  drawSteward(g, 'right', { gesture: 'present', entrance: 'none', scale: 1.9, look: -0.8 });
+  // U18: the 6s progress ring on the teaser card — the film's last frame
+  // shows the autoplay countdown (the retention benchmark: the ending owns
+  // the next click; a visible timer keeps the farewell moving).
+  {
+    const ringA = clamp01((t - 900) / 400);
+    if (ringA > 0) {
+      const rgx = cx + cw - 46, rgy = cy + 46;
+      ctx.save();
+      ctx.globalAlpha = ringA;
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.25);
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(rgx, rgy, 24, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = PALETTE.goldDisplay;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(rgx, rgy, 24, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp01(t / 6000));
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // U18: the Steward has walked out with the previous scene (character-exit
+  // grammar) — the end screen belongs to the two click targets and the
+  // chapter ledger. No figure, no occlusion.
 }

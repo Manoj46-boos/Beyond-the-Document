@@ -71,7 +71,15 @@ const BEAT_LEAD_IN = 70;
 // v2 (PATCH 8): 1250ms hid the host while the next VO had already started —
 // words with no face. 900ms + the built-in 380ms fade keeps the pace up and
 // the presenter visible sooner.
-const CHAPTER_CARD_DUR = 900;
+// U16 (Frame Audit S8): the card's LIFE doubles to 1800ms — title lands
+// (0-400ms), the chapter's promise line fades in (400-1000ms), the chapter
+// rail fills to its dot (1000-1800ms) — but the timeline still consumes
+// 900ms per card: the second half overlays the opening scene's entrance
+// (the head start that C4 built), so the film's total runtime is
+// byte-identical. A card that performs is a re-hook; a card that flashes
+// is an interruption.
+const CHAPTER_CARD_DUR = 1800;
+const CHAPTER_CARD_COST = 900;
 const END_SCREEN_HOLD = 6500;
 
 /**
@@ -115,7 +123,7 @@ export function buildTimeline(manifest: AudioManifest, fps: number): Timeline {
         title: chapter.title,
         chapter: ci,
       });
-      now += CHAPTER_CARD_DUR;
+      now += CHAPTER_CARD_COST;
     }
     chapter.beats.forEach((beat: BeatSpec, bi: number) => {
       const sentences: SentenceSeg[] = [];

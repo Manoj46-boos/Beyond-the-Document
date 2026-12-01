@@ -6,12 +6,12 @@
  * the design.
  */
 
-import { clamp01, easeOutCubic, easeOutQuad, easeInOutSine, lerp, springTo, stagger, fmtCountUp } from './easing';
+import { clamp01, easeOutCubic, easeOutQuad, easeInOutSine, easeOutBack, lerp, springTo, stagger, fmtCountUp } from './easing';
 import {
   PALETTE, rgba, roundRect, setFont, card, chip, hexLerp, mixHex,
   CAPTION_ZONE_TOP, LABEL_FLOOR, FONT_DISPLAY, FONT_UI,
 } from './theme';
-import { impactRing, sparkles, microShake, slideUp, popIn, camState, depthShift, subjectHalo } from './effects';
+import { impactRing, sparkles, microShake, slideUp, popIn, camState, depthShift, subjectHalo, logEvent } from './effects';
 import { sourceTag, sceneTitle, wrapText, barRow, pieChart, dotGrid as dotField, statCard } from './charts';
 import { Stickman, walkIn, POSES, blendPose, type Pose } from './stickman';
 import { drawStickmanV2, talkAt } from './stickman-v2';
@@ -125,8 +125,9 @@ function steward(
   } = {}
 ): void {
   const { ctx, W, H, t, beatT, speaking, wordTimes, wordTexts } = g;
+  logEvent(g.t - 20, g.t + 1350, speaking ? 'steward-talk' : 'steward-hold'); // U15 presence
   const seed = opts.seed ?? 5;
-  const scale = opts.scale ?? 1.3;
+  const scale = opts.scale ?? 1.7; // U6: the 1.7 SIDE tier (was 1.3) — same character, one size law
   const groundY = opts.groundY ?? H * 0.68;
   const look = opts.look ?? 0.72;
   const pose = Stickman.poseAt(beatT, {
@@ -231,6 +232,29 @@ export function statCardsScene(g: SceneCtx): void {
   const cardX = (i: number) => x0 + i * (heroW + gap) - (variant === 'diag' ? i * 26 : 0);
   const cardY = (i: number) => heroCy + (variant === 'diag' ? i * 64 : 0);
 
+  // D3 (Frame Audit — THE $ GLYPH READ): Playfair's dollar stroke sits so
+  // tight against the following digit that the 150px hero read "Si0M+" in
+  // the feed twin. Numerals that start with "$" render the sign with a
+  // fixed 10px kern gap — one glyph width, both registers.
+  const drawNum = (num: string, x: number, y: number, size: number, color: string, align: 'left' | 'center'): void => {
+    setFont(ctx, size, 800, FONT_DISPLAY);
+    ctx.textAlign = align;
+    ctx.fillStyle = color;
+    if (num.startsWith('$')) {
+      const restW = ctx.measureText(num.slice(1)).width;
+      if (align === 'center') {
+        const total = ctx.measureText('$').width + 10 + restW;
+        ctx.fillText('$', x - total / 2 + ctx.measureText('$').width / 2, y);
+        ctx.fillText(num.slice(1), x - total / 2 + ctx.measureText('$').width + 10 + restW / 2, y);
+      } else {
+        ctx.fillText('$', x, y);
+        ctx.fillText(num.slice(1), x + ctx.measureText('$').width + 10, y);
+      }
+    } else {
+      ctx.fillText(num, x, y);
+    }
+  };
+
   cards.forEach((c, i) => {
     const st = stagger(t, i, 220, 680);
     if (st <= 0) return;
@@ -263,10 +287,8 @@ export function statCardsScene(g: SceneCtx): void {
       : c.big;
     const bigSize = isHeroPlate ? (c.big.length > 5 ? 170 : 218) : c.big.length > 5 ? 110 : 150;
     if (!isAnno) {
-      setFont(ctx, bigSize, 800, FONT_DISPLAY);
-      ctx.textAlign = 'left';
-      ctx.fillStyle = c.tone === 'down' ? PALETTE.downVivid : c.tone === 'gold' ? PALETTE.goldDisplay : PALETTE.inkDeep;
-      ctx.fillText(num, 44, 52 + bigSize);
+      drawNum(num, 44, 52 + bigSize, bigSize,
+        c.tone === 'down' ? PALETTE.downVivid : c.tone === 'gold' ? PALETTE.goldDisplay : PALETTE.inkDeep, 'left');
       registerText(`statBig:${i}`, 44, 44, heroW - 88, bigSize * 1.15);
       // the label — wrapped beneath
       setFont(ctx, 36, 500, FONT_UI);
@@ -277,9 +299,13 @@ export function statCardsScene(g: SceneCtx): void {
       // U14 — THE MARGINAL ANNOTATION: the second card's fact demoted to a
       // gold-ruled margin note beside the hero plate (the grammar the
       // report names: single hero card + marginal annotation).
+      // D3 (Frame Audit): the annotation wears a real (smaller) glass plate
+      // — bare text beside a plated hero read as a missing card, not a
+      // deliberate demotion.
       const noteA = clamp01((t - 500 - i * 220) / 520);
       ctx.save();
       ctx.globalAlpha = noteA;
+      card(ctx, -34, 0, 470, 292, { r: 24 });
       ctx.textAlign = 'left';
       ctx.strokeStyle = rgba(PALETTE.gold, 0.65);
       ctx.lineWidth = 3;
@@ -288,9 +314,8 @@ export function statCardsScene(g: SceneCtx): void {
       ctx.moveTo(0, 44);
       ctx.lineTo(96, 44);
       ctx.stroke();
-      setFont(ctx, 64, 800, FONT_DISPLAY);
-      ctx.fillStyle = c.tone === 'down' ? PALETTE.downVivid : c.tone === 'gold' ? PALETTE.goldDisplay : PALETTE.inkDeep;
-      ctx.fillText(num, 0, 44 + 64);
+      drawNum(num, 0, 44 + 64, 64,
+        c.tone === 'down' ? PALETTE.downVivid : c.tone === 'gold' ? PALETTE.goldDisplay : PALETTE.inkDeep, 'left');
       setFont(ctx, 30, 500, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
       const nls = wrapText(ctx, c.label, 360, 30, 500);
@@ -359,7 +384,7 @@ export function statCardsScene(g: SceneCtx): void {
     const HOLD_KEYS = new Set(['da-card', 'pe-methods', 'te-1014']);
     const holdIt = HOLD_KEYS.has(String(g.beat.scene.sceneKey ?? ''));
     steward(g, x0 - 150, {
-      scale: 1.35,
+      scale: 1.7,
       gesture: 'present',
       look: 0.72,
       groundY: H * 0.72,
@@ -394,9 +419,10 @@ export function barsCompareScene(g: SceneCtx): void {
     if (bt <= 0) return;
     const p = clamp01(bt / 900);
     const y = topY + i * rowH;
-    // the track
+    // the track — D4 (Frame Audit): 34px bars (was 30) — the chart's
+    // visual mass reads at feed scale without crowding the row pitch.
     ctx.fillStyle = rgba(PALETTE.track, 0.36);
-    roundRect(ctx, x0, y, chartW, 30, 15);
+    roundRect(ctx, x0, y, chartW, 34, 15);
     ctx.fill();
     // the fill
     const growE = easeOutQuad(p);
@@ -406,12 +432,12 @@ export function barsCompareScene(g: SceneCtx): void {
     grad.addColorStop(0, hexLerp(col, PALETTE.bgTop, 0.35));
     grad.addColorStop(1, col);
     ctx.fillStyle = grad;
-    roundRect(ctx, x0, y, bw, 30, 15);
+    roundRect(ctx, x0, y, bw, 34, 15);
     ctx.fill();
     // the crisp edge
     ctx.strokeStyle = rgba(PALETTE.ink, 0.5);
     ctx.lineWidth = 2;
-    roundRect(ctx, x0, y, bw, 30, 15);
+    roundRect(ctx, x0, y, bw, 34, 15);
     ctx.stroke();
     // the value numeral — the big override or the count
     const va = clamp01((bt - 380) / 380);
@@ -423,7 +449,7 @@ export function barsCompareScene(g: SceneCtx): void {
       const label = b.big ?? `${b.value}%`;
       const vx = Math.max(x0 + bw + 20, x0 + 130);
       ctx.fillStyle = col;
-      ctx.fillText(label, Math.min(vx, x0 + chartW - 60), y + 27);
+      ctx.fillText(label, Math.min(vx, x0 + chartW - 60), y + 29);
       ctx.restore();
     }
     // the tag chip (right-aligned inside the track)
@@ -453,16 +479,19 @@ export function barsCompareScene(g: SceneCtx): void {
   ctx.lineTo(x0 + chartW, topY + bars.length * rowH + 8);
   ctx.stroke();
 
-  // B1/B2 — the Steward beside the chart, fingertip ON the last bar row
-  // (the walk down the rows ends on the punchline bar — the row a ground-
-  // standing figure can physically touch; higher rows point with clearance).
+  // U13/D4 (Frame Audit — CONTACT ON THE PUNCHLINE ROW): the steward walks
+  // the chart's left edge and the fingertip lands ON the punchline row's
+  // left edge (a contact verb — the row itself, inside its rect; the old
+  // point hovered beside it). Scale rides the 1.7 side tier.
   if (bars.length > 0) {
     const lastY = topY + (bars.length - 1) * rowH;
-    steward(g, x0 - 130, {
-      scale: 1.3,
-      groundY: H * 0.70,
+    steward(g, x0 - 88, {
+      scale: 1.7,
+      groundY: H * 0.74,
       look: 0.72,
-      pointAt: { x: x0 - 6, y: lastY - 8, w: 150, h: 46, touch: true, hand: 'point' },
+      walkFrom: W * 0.06,
+      walkMs: 900,
+      contact: { x: x0 + 14, y: lastY + 17, hand: 'point' },
     });
   }
 
@@ -481,10 +510,18 @@ export function splitNumbersScene(g: SceneCtx): void {
   // the left third with his fingertip ON the first panel.
   const panelW = W * 0.30, panelH = H * 0.42;
   const py = H * 0.30;
-  const px1 = W * 0.315, px2 = W * 0.655;
+  // U17 (Frame Audit D07 — THE DEAD vs-PUNCH FRAME): the group's prop
+  // inheritance carries beat 1's `stats` into the vs-punch beat, and the
+  // old guards cancelled EVERYTHING (panels skipped by mode, punch skipped
+  // by stats.length===0, steward skipped by mode) — 3:40 rendered as an
+  // empty room with one floating source chip for ~5s. The panels now PERSIST
+  // through the punch: they dim to 0.35 and step outward 30px, the thesis
+  // line owns the freed center, the steward stays on his panel.
+  const isPunch = mode === 'vs-punch';
+  const px1 = W * 0.315 - (isPunch ? 30 : 0), px2 = W * 0.655 + (isPunch ? 30 : 0);
   const midX = (px1 + panelW + px2) / 2;
 
-  if (mode !== 'vs-punch') {
+  if (stats.length > 0) {
     stats.slice(0, 2).forEach((st, i) => {
       // D5 FIX (DEAD FRAMES WHILE THE NARRATION RUNS): the panels faded in
       // over 660ms on a 260ms stagger — beat openings showed seconds of
@@ -495,7 +532,7 @@ export function splitNumbersScene(g: SceneCtx): void {
       if (sup.a <= 0) return;
       const x = i === 0 ? px1 : px2;
       ctx.save();
-      ctx.globalAlpha = sup.a;
+      ctx.globalAlpha = sup.a * (isPunch ? 0.35 : 1);
       ctx.translate(0, sup.dy);
       card(ctx, x, py, panelW, panelH, { r: 30, glow: st.tone === 'gold' ? rgba(PALETTE.gold, 0.12) : undefined });
       setFont(ctx, 128, 800, FONT_DISPLAY);
@@ -557,30 +594,41 @@ export function splitNumbersScene(g: SceneCtx): void {
   }
 
   // B1/B2 — the Steward left of the panels, fingertip ON the first panel.
-  if (stats.length > 0 && mode !== 'vs-punch') {
+  // U17: he STAYS through the punch (the frame never loses its person).
+  if (stats.length > 0) {
     steward(g, px1 - 150, {
-      scale: 1.3,
+      scale: 1.7,
       groundY: H * 0.70,
       look: 0.72,
       pointAt: { x: px1, y: py + 40, w: 150, h: 100, touch: true, hand: 'point' },
     });
   }
 
-  // the vs-punch — the gap line
-  if (mode === 'vs-punch' && stats.length === 0) {
+  // the vs-punch — the gap line owns the freed center (U17: the punch no
+  // longer depends on stats being absent; the dimmed panels are its wings)
+  if (isPunch) {
     const a = clamp01((t - 200) / 450);
-    ctx.save();
-    ctx.globalAlpha = a;
-    ctx.textAlign = 'center';
-    setFont(ctx, 96, 800, FONT_DISPLAY);
-    ctx.fillStyle = PALETTE.inkDeep;
-    ctx.fillText('The gap is the thesis.', W / 2, H * 0.46);
-    setFont(ctx, 46, 600, FONT_UI);
-    ctx.fillStyle = PALETTE.goldInk;
-    ctx.fillText('who receives is solved — who runs is not', W / 2, H * 0.55);
-    ctx.restore();
-    declareOnScreenHeadline('the gap is the thesis');
-    if (t < 700) microShake(t, 200);
+    if (a > 0) {
+      // a quiet plate behind the thesis so it reads over the dimmed panels
+      ctx.save();
+      ctx.globalAlpha = a * 0.55;
+      ctx.fillStyle = 'rgba(10,14,22,0.72)';
+      roundRect(ctx, W * 0.315, H * 0.40, W * 0.37, 170, 22);
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.textAlign = 'center';
+      setFont(ctx, 88, 800, FONT_DISPLAY);
+      ctx.fillStyle = PALETTE.inkDeep;
+      ctx.fillText('The gap is the thesis.', W / 2, H * 0.475);
+      setFont(ctx, 44, 600, FONT_UI);
+      ctx.fillStyle = PALETTE.goldInk;
+      ctx.fillText('who receives is solved — who runs is not', W / 2, H * 0.555);
+      ctx.restore();
+      declareOnScreenHeadline('the gap is the thesis');
+      if (t < 700) microShake(t, 200);
+    }
   }
 }
 
@@ -602,16 +650,19 @@ export function pieChartScene(g: SceneCtx): void {
   // people are IN the frame. The film's variant cast (prof + worker, cast
   // by gear and mass in the SAME face grammar) reads the chart as the
   // family at the table. The presenter alone for 20 minutes retires here.
-  drawStickmanV2(ctx, W * 0.135, H * 0.72, 1.02, t, {
-    pose: POSES.leanIn, look: 0.8, scarf: false, faceScale: 1.05,
-    variant: 'prof',
-    figureTag: 'cast-prof', subjectGroup: g.beat.scene.sceneKey,
-  }, 11);
-  drawStickmanV2(ctx, W * 0.215, H * 0.73, 0.94, t, {
-    pose: POSES.think, look: 0.85, scarf: false, faceScale: 1.05,
-    variant: 'worker',
-    figureTag: 'cast-worker', subjectGroup: g.beat.scene.sceneKey,
-  }, 17);
+  // U7 (Frame Audit D08 — ONE CHARACTER, ONE DESIGN): the prof/worker
+  // variant cast retires — a second un-vested design inside the Steward's
+  // film broke identity (two mascots in one frame, one half-cropped by the
+  // frame edge). The side Steward now presents the donut with a fingertip
+  // ON the wedge rim (U13 contact verb), staged clear of the legend column.
+  steward(g, W * 0.165, {
+    scale: 1.7,
+    groundY: H * 0.70,
+    look: 0.72,
+    walkFrom: W * 0.02,
+    walkMs: 1100,
+    pointAt: { x: cx - r * 0.72, y: cy + r * 0.42, w: r * 0.55, h: r * 0.5, touch: true, hand: 'point' },
+  });
 
   // the legend — value-forward rows on the right
   const lx = W * 0.60;
@@ -673,7 +724,14 @@ export function dotGridScene(g: SceneCtx): void {
   setFont(ctx, 200, 800, FONT_DISPLAY);
   ctx.fillStyle = PALETTE.goldDisplay;
   const shown = fmtCountUp(highlight, p, { suffix: '%' });
-  ctx.fillText(shown, W * 0.57, H * 0.225);
+  // D9 (Frame Audit): the numeral settles with a 3% easeOutBack (the old
+  // 9% popIn read as a two-frame flicker at 200px / 30fps).
+  const numScale = 1 + (1 - easeOutBack(clamp01((t - 300) / 620))) * 0.03;
+  ctx.save();
+  ctx.translate(W * 0.57, H * 0.225);
+  ctx.scale(numScale, numScale);
+  ctx.fillText(shown, 0, 0);
+  ctx.restore();
   setFont(ctx, 44, 500, FONT_UI);
   ctx.fillStyle = PALETTE.inkSoft;
   ctx.fillText(String(s.caption ?? ''), W * 0.57, H * 0.275);
@@ -718,7 +776,7 @@ export function dotGridScene(g: SceneCtx): void {
   // along the field's bottom edge before the fingertip settles on the
   // counted row. The empty bottom half belongs to the walk.
   steward(g, W * 0.155, {
-    scale: 1.3,
+    scale: 1.7,
     groundY: H * 0.70,
     look: 0.72,
     walkFrom: W * 0.02,
@@ -793,10 +851,11 @@ export function stackDiagramScene(g: SceneCtx): void {
     ctx.fillStyle = PALETTE.inkDeep;
     ctx.textAlign = 'left';
     ctx.fillText(tr.name, cx + 152, y + 62);
-    setFont(ctx, 30, 400, FONT_UI);
+    // D11 (Frame Audit): desc rides 32px (was 30 — under the label floor).
+    setFont(ctx, 32, 400, FONT_UI);
     ctx.fillStyle = PALETTE.inkSoft;
-    const ds = wrapText(ctx, tr.desc, cw - 200, 30, 400);
-    ds.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, cx + 152, y + 108 + li * 38));
+    const ds = wrapText(ctx, tr.desc, cw - 200, 32, 400);
+    ds.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, cx + 152, y + 108 + li * 40));
     registerText(`stack:${i}`, cx, y, cw, rowH);
     ctx.restore();
     // the connector flow to the next tier
@@ -832,11 +891,14 @@ export function stackDiagramScene(g: SceneCtx): void {
       setFont(ctx, 40, 700, FONT_DISPLAY);
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.textAlign = 'center';
-      ctx.fillText('\u201cWhat is this money for?\u201d', W * 0.885, H * 0.30);
+      ctx.fillText('\u201cWhat is this money for?\u201d', W * 0.905, H * 0.30);
       setFont(ctx, 30, 400, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
-      const ls = wrapText(ctx, 'the question every heir eventually asks —\nanswered once, in writing, above the legal layer', 360, 30, 400);
-      ls.forEach((ln, li) => ctx.fillText(ln, W * 0.885, H * 0.355 + li * 42));
+      // D11: the annotation column narrows (300px at 0.905W) so its left
+      // edge clears the slab's right edge (0.82W) — the old 360px column
+      // overlapped the governance slab by ~56px.
+      const ls = wrapText(ctx, 'the question every heir eventually asks —\nanswered once, in writing, above the legal layer', 300, 30, 400);
+      ls.forEach((ln, li) => ctx.fillText(ln, W * 0.905, H * 0.355 + li * 42));
       ctx.restore();
       declareOnScreenHeadline('what is this money for');
     }
@@ -847,14 +909,14 @@ export function stackDiagramScene(g: SceneCtx): void {
   // tier on the single-slab beat (contact verbs on the hero object).
   if (tier >= 1) {
     steward(g, cx - 150, {
-      scale: 1.35,
+      scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,
       contact: { x: cx + 8, y: topY + rowH + 34 + rowH * 0.5, hand: 'fist' },
     });
   } else {
     steward(g, cx - 150, {
-      scale: 1.35,
+      scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,
       pointAt: { x: cx, y: topY, w: cw, h: rowH, hand: 'point' },
@@ -902,7 +964,10 @@ export function balanceScaleScene(g: SceneCtx): void {
   // DRAWN-INK register — 6-8px strokes, the same pencil as the cast.
   // The old 2.5px hairlines read as a UI diagram, not a brass scale.
   ctx.save();
-  ctx.fillStyle = '#232E44';
+  // D12 (Frame Audit): the instrument lifts out of the field — the old
+  // pillar/beam fills sat within ~6 luminance points of the background
+  // and the set piece read faint at feed scale.
+  ctx.fillStyle = '#2E3B58';
   ctx.strokeStyle = inkLine;
   ctx.lineWidth = 6;
   roundRect(ctx, pivot.x - 16, pivot.y, 32, baseY - pivot.y, 8);
@@ -923,7 +988,7 @@ export function balanceScaleScene(g: SceneCtx): void {
   ctx.translate(pivot.x, pivot.y);
   ctx.rotate(tilt);
   roundRect(ctx, -armW, -9, armW * 2, 18, 9);
-  ctx.fillStyle = '#2A364E';
+  ctx.fillStyle = '#384768';
   ctx.fill();
   ctx.strokeStyle = inkLine;
   ctx.lineWidth = 8;
@@ -944,8 +1009,8 @@ export function balanceScaleScene(g: SceneCtx): void {
   ];
   pans.forEach((p, i) => {
     const active = (i === 0 && side === 'left') || (i === 1 && side === 'right');
-    // the chains
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
+    // the chains — D12: 0.7 alpha (was 0.5, sub-visible on the field)
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.7);
     ctx.lineWidth = 3;
     for (const dx of [-52, 52]) {
       ctx.beginPath();
@@ -995,14 +1060,19 @@ export function balanceScaleScene(g: SceneCtx): void {
     ctx.fillStyle = active ? PALETTE.goldDisplay : PALETTE.inkSoft;
     ctx.fillText(p.label, p.x, 148);
     // the notes beneath (only the active side reads them)
+    // U4 (Frame Audit S4 — TEXT NEVER UNDER THE BODY): the notes shift
+    // INBOARD (toward the pivot, away from the steward's outside stance) so
+    // the figure's body column never crosses the note band — the old layout
+    // printed 'heirs keep YOUR low basis' THROUGH his legs.
     if (active) {
+      const pout = i === 0 ? -1 : 1;
       const na = clamp01((t - 500) / 450);
       ctx.save();
       ctx.globalAlpha = na;
       setFont(ctx, 30, 400, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
-      const ls = wrapText(ctx, p.notes, 520, 30, 400);
-      ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, p.x, 192 + li * 42));
+      const ls = wrapText(ctx, p.notes, 480, 30, 400);
+      ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, p.x - pout * 170, 192 + li * 42));
       ctx.restore();
       // the active glow
       impactRing(ctx, p.x, 64, t, 100, 120, 1, PALETTE.gold);
@@ -1026,13 +1096,13 @@ export function balanceScaleScene(g: SceneCtx): void {
     const panX = pivot.x + actPx * cs - 64 * sn;
     const panY = pivot.y + actPx * sn + 64 * cs;
     const out = side === 'left' ? -1 : 1;
-    steward(g, panX + out * 150, {
-      scale: 1.55,
+    steward(g, panX + out * 205, {
+      scale: 1.7,
       groundY: H * 0.78,
       look: side === 'left' ? 0.72 : -0.72,
       walkFrom: pivot.x + out * 30,
       walkMs: 950,
-      contact: { x: panX + out * 58, y: panY + 26, hand: 'fist' },
+      contact: { x: panX + out * 80, y: panY + 26, hand: 'fist' },
     });
   }
 
@@ -1041,9 +1111,17 @@ export function balanceScaleScene(g: SceneCtx): void {
   if (sa > 0 && sub) {
     ctx.save();
     ctx.globalAlpha = sa;
-    setFont(ctx, 26, 600, FONT_UI);
-    const chipText = sub.toUpperCase().slice(0, Math.floor((W * 0.55) / (ctx.measureText('N').width || 14)));
-    chip(ctx, chipText, W * 0.30, H * 0.205, { size: 26, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.4) });
+    // U5 (Frame Audit S5 — FIT, DON'T SLICE): the old char-count slice cut
+    // mid-word ('...FROM THE ESTATE - HE'). The chip text shrinks to the
+    // 0.55W bound instead — floor 18px, no truncation mark, ever.
+    let chipSize = 26;
+    setFont(ctx, chipSize, 600, FONT_UI);
+    const chipText = sub.toUpperCase();
+    while (ctx.measureText(chipText).width > W * 0.55 && chipSize > 18) {
+      chipSize -= 2;
+      setFont(ctx, chipSize, 600, FONT_UI);
+    }
+    chip(ctx, chipText, W * 0.30, H * 0.205, { size: chipSize, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.4) });
     ctx.restore();
   }
 }
@@ -1081,6 +1159,34 @@ export function stateMapScene(g: SceneCtx): void {
       ctx.save();
       ctx.globalAlpha = a;
       chip(ctx, caption.toUpperCase(), W * 0.295, H * 0.205, { size: 28, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45) });
+      ctx.restore();
+    }
+  }
+
+  // D13 (Frame Audit — THE MAP MUST BE A MAP): the hand-authored mainland
+  // outline existed in this file but was NEVER drawn — the 'state map' beat
+  // rendered four floating cards with no geography. The outline now draws
+  // behind the plates (gold stroke + glass fill, faded in with the caption)
+  // and the plates read as pins on the regimes they name.
+  {
+    const a = clamp01((t - 350) / 500);
+    if (a > 0) {
+      const mx0 = W * 0.285, mx1 = W * 0.925, my0 = H * 0.245, my1 = H * 0.755;
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.beginPath();
+      US_OUTLINE.forEach(([nx, ny], ii) => {
+        const px = mx0 + nx * (mx1 - mx0);
+        const pyy = my0 + ny * (my1 - my0);
+        if (ii === 0) ctx.moveTo(px, pyy);
+        else ctx.lineTo(px, pyy);
+      });
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(26,35,52,0.55)';
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
+      ctx.lineWidth = 3;
+      ctx.stroke();
       ctx.restore();
     }
   }
@@ -1146,10 +1252,10 @@ export function stateMapScene(g: SceneCtx): void {
   // plate's lower band (a ground-standing figure touches what is in reach;
   // the plate edge carries the touch).
   steward(g, W * 0.165, {
-    scale: 1.3,
+    scale: 1.7,
     groundY: H * 0.72,
     look: 0.72,
-    pointAt: { x: x0 + 4, y: py + ph - 150, w: 130, h: 140, touch: true, hand: 'point' },
+    pointAt: { x: x0 + 34, y: py + ph - 150, w: 130, h: 140, touch: true, hand: 'point' },
   });
 
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
@@ -1252,8 +1358,19 @@ export function trioColumnsScene(g: SceneCtx): void {
         if (ca <= 0) return;
         ctx.save();
         ctx.globalAlpha = ca;
-        setFont(ctx, 34, 500, FONT_UI);
-        const tw = ctx.measureText(cpt).width;
+        // U4/S5 (Frame Audit — FIT, DON'T CLAMP): the pill bound is the card
+        // width; the TEXT shrinks to it (floor 26px). The old clamp shrank
+        // the pill under a full-width text draw — labels printed past their
+        // own pill edges.
+        let chipFs = 34;
+        setFont(ctx, chipFs, 500, FONT_UI);
+        let tw = ctx.measureText(cpt).width;
+        const pillBound = cw - 64;
+        while (tw + 40 > pillBound && chipFs > 26) {
+          chipFs -= 2;
+          setFont(ctx, chipFs, 500, FONT_UI);
+          tw = ctx.measureText(cpt).width;
+        }
         const pwid = Math.min(tw + 40, cw - 40), pxp = x + 24, pyp = topY + lift + 232 + ci * 66;
         ctx.fillStyle = 'rgba(34,44,63,0.88)';
         roundRect(ctx, pxp, pyp, pwid, 54, 12);
@@ -1281,9 +1398,15 @@ export function trioColumnsScene(g: SceneCtx): void {
         ctx.fillStyle = PALETTE.downVivid;
         ctx.fillText('WHAT IT COSTS', x + 28, topY + lift + 452);
         const vt = (tr as typeof tr & { verdict?: string }).verdict ?? tr.prices[0];
-        setFont(ctx, 34, 700, FONT_UI);
-        const vtw = ctx.measureText(vt).width;
-        const vpw = Math.min(vtw + 44, cw - 40), vpx = x + 24, vpy = topY + lift + 476;
+        let vFs = 34;
+        setFont(ctx, vFs, 700, FONT_UI);
+        let vtw = ctx.measureText(vt).width;
+        while (vtw + 104 > cw - 40 && vFs > 26) {
+          vFs -= 2;
+          setFont(ctx, vFs, 700, FONT_UI);
+          vtw = ctx.measureText(vt).width;
+        }
+        const vpw = Math.min(vtw + 104, cw - 40), vpx = x + 24, vpy = topY + lift + 476;
         ctx.fillStyle = 'rgba(64,34,42,0.85)';
         roundRect(ctx, vpx, vpy, vpw, 56, 12);
         ctx.fill();
@@ -1301,6 +1424,7 @@ export function trioColumnsScene(g: SceneCtx): void {
         ctx.lineTo(vpx + 48, vpy + 14);
         ctx.stroke();
         ctx.fillStyle = PALETTE.ink;
+        setFont(ctx, vFs, 700, FONT_UI);
         ctx.fillText(vt, vpx + 58, vpy + 38);
         ctx.restore();
       }
@@ -1323,7 +1447,7 @@ export function trioColumnsScene(g: SceneCtx): void {
     // exhibit, not a teleport.
     const walkFrom = col === 0 ? colX - 420 : x0 + (col - 1) * (cw + gap) - 110;
     steward(g, colX - 110, {
-      scale: 1.4,
+      scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,
       walkFrom,
@@ -1332,7 +1456,7 @@ export function trioColumnsScene(g: SceneCtx): void {
     });
   } else {
     steward(g, x0 - 130, {
-      scale: 1.35,
+      scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,
       pointAt: { x: x0, y: topY, w: cw * 3 + gap * 2, h: chh, hand: 'point' },
@@ -1345,7 +1469,18 @@ export function trioColumnsScene(g: SceneCtx): void {
     if (a > 0) {
       ctx.save();
       ctx.globalAlpha = a;
-      chip(ctx, `${chipProp.big} — ${chipProp.label}`, Math.min(x0 + cw * 2 + gap + 10, W - 600), topY - 52, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.5) });
+      // D14 (Frame Audit — NO CHIP CROSSES THE FRAME EDGE): the §7520 chip
+      // right-aligns to a hard 30px frame margin and its label shrinks to
+      // the bound (the old fixed-x draw ran 'November 2…' off the frame).
+      const afrText = `${chipProp.big} — ${chipProp.label}`;
+      let afrSize = 30;
+      setFont(ctx, afrSize, 600, FONT_UI);
+      while (ctx.measureText(afrText).width > W * 0.30 && afrSize > 22) {
+        afrSize -= 2;
+        setFont(ctx, afrSize, 600, FONT_UI);
+      }
+      const afrW = ctx.measureText(afrText).width + 48;
+      chip(ctx, afrText, W - afrW - 30, topY - 52, { size: afrSize, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.5) });
       ctx.restore();
     }
   }
@@ -1358,7 +1493,10 @@ export function trioColumnsScene(g: SceneCtx): void {
       setFont(ctx, 40, 700, FONT_DISPLAY);
       ctx.fillStyle = PALETTE.inkDeep;
       ctx.textAlign = 'center';
-      ctx.fillText('Every structure buys protection with a trade-off.', W / 2, H * 0.865);
+      // D14: the summary line rides the content column (0.62W) at 0.845H —
+      // the old W/2@0.865H crossed the steward's stance band and the first
+      // column's lower card edge.
+      ctx.fillText('Every structure buys protection with a trade-off.', W * 0.62, H * 0.845);
       ctx.restore();
       declareOnScreenHeadline('every structure buys protection with a trade-off');
     }

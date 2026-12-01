@@ -11,6 +11,9 @@ export interface SceneCtx {
   beatT: number;
   /** ms since the start of the scene group (beats sharing sceneKey) */
   t: number;
+  /** U15 (Frame Audit): ABSOLUTE film time (ms) — the event-log's clock
+   *  (the scene drawers' own clocks are beat/group-local). */
+  absT: number;
   /** PHASE-4 (report §11 Phase 4): ms since the start of the sceneKey run
    *  (every beat sharing this sceneKey, from its first beat). The 12s cap
    *  re-splits long runs into new groups whose gt resets by design (camera,

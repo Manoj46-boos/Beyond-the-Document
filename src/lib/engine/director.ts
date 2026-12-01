@@ -7,7 +7,7 @@
 
 import { clamp01, easeInQuad, easeInOutSine, easeOutCubic } from './easing';
 import { PALETTE, paintBg, rgba, FONT_DISPLAY, FONT_UI, drawRoomRail, drawChapterRoom, getRoomFamily, setRoomFamily, setWashChapter, setRoomLook } from './theme';
-import { drawGrain, lightVignette, bokehField, scalePunch, camState, guardCamState, kWipe, fgBokeh, dofPass, chapterAccent, drawK3D } from './effects';
+import { drawGrain, lightVignette, bokehField, scalePunch, camState, guardCamState, kWipe, fgBokeh, dofPass, chapterAccent, drawK3D, logEvent, setEventClock } from './effects';
 import { drawParticles, emitterKindFor } from './particles';
 import { drawCaptions, drawChapterCard, drawChapterLabel, drawProgressBar, drawWatermark } from './textfx';
 import { Timeline, beatAt } from './timeline';
@@ -251,10 +251,13 @@ function groupAt(tl: Timeline, tMs: number): Group | null {
  */
 const HERO_MOVES: Record<number, { scene: string; move: 'pullback' | 'push' | 'truck' | 'rise'; amt: number }> = {
   0: { scene: 'twinNumbers', move: 'pullback', amt: 0.14 },  // c0 — the two numbers part as the camera retreats
-  1: { scene: 'barsCompare', move: 'truck', amt: 150 },      // c1 — travel down the completion curve
+  // U2/D14 (Frame Audit): the hero trucks clamp to ±55px of travel — the
+  // old ±75-80px push (150/-160 amt) shoved the DAPT card's chips and the
+  // bars' value numerals past the frame edge at the trucks' extremes.
+  1: { scene: 'barsCompare', move: 'truck', amt: 110 },      // c1 — travel down the completion curve
   2: { scene: 'pieChart', move: 'push', amt: 0.10 },         // c2 — into the 60% human failure
   3: { scene: 'stackDiagram', move: 'pullback', amt: 0.13 }, // c3 — the architecture breathes out
-  4: { scene: 'trioColumns', move: 'truck', amt: -160 },     // c4 — pan across the three structures
+  4: { scene: 'trioColumns', move: 'truck', amt: -110 },     // c4 — pan across the three structures
   5: { scene: 'barsCompare', move: 'push', amt: 0.09 },      // c5 — into the review rhythm
   6: { scene: 'scorecard', move: 'push', amt: 0.08 },        // c6 — lean into the scorecard
   7: { scene: 'endScreen', move: 'pullback', amt: 0.16 },    // c7 — the wide farewell
@@ -515,7 +518,11 @@ function cameraV2(
   const prX = camX, prY = camY, prS = camScale;
   if (rP > 0) {
     const spec = REACTIONS[sceneKey];
-    const rs = 1 + spec.amp * rP;
+    // U2 (Frame Audit): statement beats keep the push gentle — the fitted
+    // hero type must stay inside the frame at the push's peak (a full close-up
+    // amp on a text scene shoved line 2 back to the frame edge mid-window).
+    const ampEff = sceneType === 'bigText' ? Math.min(spec.amp, 0.06) : spec.amp;
+    const rs = 1 + ampEff * rP;
     camX = camX * rs + (960 - spec.px) * (rs - 1);
     camY = camY * rs + (540 - spec.py) * (rs - 1);
     camScale *= rs;
@@ -595,6 +602,12 @@ function cameraV2(
       camScale = 1.06 + (camScale - 1.06) * (1 - exitP0);
     }
   }
+  // U2 (Frame Audit — THE STATEMENT CAMERA CAP): the bigText stack (dolly
+  // 0.24 + hero + reaction push) peaked near 1.25x, which re-clipped the
+  // fitted hero type at the push's peak. Statements cap at 1.05 total —
+  // the dolly still travels (0.90 -> 1.05, +17%), the type never leaves
+  // the frame.
+  if (sceneType === 'bigText' && camScale > 1.05) camScale = 1.05;
   camState.dx = camX * camScale;
   camState.dy = camY * camScale;
   camState.scale = camScale;
@@ -710,6 +723,7 @@ export function drawFrame(
     return;
   }
 
+  setEventClock(t); // U15: effects log in local clocks; this converts them
   const gt = t - group.startMs;
   const groupDur = Math.max(1, group.endMs - group.startMs);
   const bt = t - beat.startMs;
@@ -798,6 +812,7 @@ export function drawFrame(
     ctx,
     W,
     H,
+    absT: t,
     beatT: bt + openBoost,
     // B18 (Visual Quality Audit — ENTRANCES STILL ON-SCREEN AT MID-SCENE):
     // the scene clock IS the beat clock now. The old g.t (= sceneT) reset
@@ -1036,7 +1051,13 @@ export function drawFrame(
       // veil; drawn BEFORE the veil so the value recede stacks on top.
       // PLAYBOOK D2: full close-up register — the clear disc to 420px so
       // the face zone stays sharp at the 0.9-1.1 push amplitudes.
-      dofPass(ctx, W, H, rP * 0.8, { x: cx, y: cy, r: 420 * (W / 1920) * k });
+      // S2 follow-up (Frame Audit): DOF exists to keep a FACE sharp while
+      // the room collapses — on statement beats there is no face, and the
+      // blurred buffer ghost doubled the hero type. Statements keep the
+      // camera push and the veil; the blur is for cast scenes only.
+      if (beat.beat.scene.type !== 'bigText') {
+        dofPass(ctx, W, H, rP * 0.8, { x: cx, y: cy, r: 420 * (W / 1920) * k });
+      }
       const veil = ctx.createRadialGradient(cx, cy, 340 * (W / 1920) * k, cx, cy, 1250 * (W / 1920) * k);
       veil.addColorStop(0, 'rgba(255,255,255,0)');
       veil.addColorStop(1, rgba('#F2E9D4', 0.16 * rP));
@@ -1117,6 +1138,7 @@ export function drawFrame(
   // chapter card overlay (before captions so captions stay readable on top)
   for (const cc of tl.chapterCards) {
     if (t >= cc.startMs && t < cc.endMs) {
+      logEvent(cc.startMs - t, cc.endMs - t, 'chapterCard'); // U15: the card is the event
       // chapter cards intentionally cover the frame — the guard must not
       // read the covered scene content as a collision (P0-1)
       setGuardOverlay(true);
@@ -1168,7 +1190,7 @@ export function drawFrame(
   drawCaptions(ctx, W, H, t, tl.captionLines, {
     mode: opts.captions,
     maxRows: isOneRowScene ? 1 : 2,
-    maxWords: isOneRowScene ? 6 : 8,
+    maxWords: isOneRowScene ? 5 : 6, // S9: quieter windows
     // PHASE-0 (§7-D2): the 16:9 path opts into the caption-vs-headline
     // dedup — while a scene's serif headline is on screen, the karaoke
     // pill stands down for windows that repeat its words.
