@@ -7,10 +7,18 @@
 #   HF_TOKEN=... HF_REPO=user/repo bash tools/render-full.sh --upload
 #
 # On Kaggle (CPU notebook): git clone the repo, npm install, then run this
-# script with nohup; a 19:56 film renders in ~2.5-3.5h on one core. Upload
-# to Hugging Face with the huggingface_hub python snippet printed at the end.
+# script with nohup. U10 (market panel — PRODUCTION HARDENING): the film
+# renders in CHUNKS across Kaggle's vCPUs (CHUNKS=4 by default — one node
+# process per chunk, concatenated losslessly with faststart preserved), so
+# the 19:56 film lands in roughly a quarter of the single-core wall time
+# (~40-60 min on 4 workers instead of 2.5-3.5 h). CHUNKS=1 falls back to
+# the original single-pass render. Upload to Hugging Face with the
+# huggingface_hub python step at the end (--upload).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+CHUNKS="${CHUNKS:-4}"
+mkdir -p dist
 
 echo "[1/4] building the engine bundle + timing cache checks"
 npx esbuild tools/harness-entry.ts --bundle --platform=node --format=cjs \
@@ -24,10 +32,31 @@ else
   echo "  cached TTS manifest found — offline render"
 fi
 
-DUR=$(node -e "
-const r=require('./.harness/engine.cjs');" 2>/dev/null || true)
-echo "[3/4] rendering the full timeline (frame-by-frame, streamed to mp4)"
-node tools/render-harness.mjs --clip 0-1196800 --audio --out dist/BeyondTheDocument.mp4
+echo "[3/4] rendering the timeline (frame-by-frame, streamed to mp4)"
+if [ "$CHUNKS" -gt 1 ]; then
+  echo "  chunked render: $CHUNKS parallel workers"
+  DUR_MS=$(node tools/render-harness.mjs --duration | tail -1)
+  : "${DUR_MS:?timeline duration probe failed}"
+  CHUNK_MS=$(( (DUR_MS + CHUNKS - 1) / CHUNKS ))
+  echo "  duration ${DUR_MS}ms → $CHUNKS chunks of ${CHUNK_MS}ms"
+  PIDS=()
+  for c in $(seq 0 $((CHUNKS - 1))); do
+    A=$((c * CHUNK_MS)); B=$(((c + 1) * CHUNK_MS))
+    if [ "$B" -gt "$DUR_MS" ]; then B=$DUR_MS; fi
+    node tools/render-harness.mjs --clip "$A-$B" --out "dist/part$c.mp4" &
+    PIDS+=($!)
+  done
+  FAIL=0
+  for p in "${PIDS[@]}"; do wait "$p" || FAIL=1; done
+  if [ "$FAIL" -ne 0 ]; then echo "a chunk worker failed"; exit 1; fi
+  rm -f dist/list.txt
+  # concat-demuxer paths resolve relative to the LIST file's directory
+  for c in $(seq 0 $((CHUNKS - 1))); do echo "file 'part$c.mp4'" >> dist/list.txt; done
+  ffmpeg -y -f concat -safe 0 -i dist/list.txt -c copy -movflags +faststart dist/BeyondTheDocument.mp4
+  rm -f dist/part*.mp4 dist/list.txt
+else
+  node tools/render-harness.mjs --clip 0-1196800 --audio --out dist/BeyondTheDocument.mp4
+fi
 
 echo "[4/4] done: dist/BeyondTheDocument.mp4"
 if [ "${1:-}" = "--upload" ]; then

@@ -14,6 +14,7 @@ import { subjectHalo, impactRing, sparkles, microShake, slideUp, popIn, camState
 import { sourceTag, wrapText } from './charts';
 import { Stickman, walkIn, POSES, blendPose, type Pose } from './stickman';
 import { drawStickmanV2, talkAt } from './stickman-v2';
+import { stageStartIdx, stageMoves } from './pivots';
 import { registerText } from './collision';
 import { registerFigure } from './scale-law';
 import { fitTitleBlock } from './scenes-text';
@@ -54,6 +55,14 @@ function drawSteward(
     /** D1 (commentPrompt): a per-call lateral offset — the steward must
      *  never stand ON the scene's UI; scenes nudge him clear of it. */
     xShift?: number;
+    /** V15/U4a (market panel): forward the enforce pointAt clearance solve
+     *  into the rig — the editorial host's presenting arm + accent strikes
+     *  flatten against the reading column's edge instead of plating words. */
+    pointAt?: { x: number; y: number; w: number; h: number; hand?: 'point' | 'palm' | 'fist'; enforce?: boolean };
+    /** U6 (sentence blocking): wire the pivots.ts three-block plan — the
+     *  host crosses to the sentence's assigned stage block mid-sentence
+     *  (the 8.2s static budget the module computes) instead of parking. */
+    blockWalk?: boolean;
   } = {}
 ): void {
   const { ctx, W, H, t, beatT, speaking, wordTimes, wordTexts, s } = g;
@@ -64,6 +73,14 @@ function drawSteward(
 
   // entrance — a real walk (eased distance, feet planted) or a rise
   let x = HOST_X(W, side) + (opts.xShift ?? 0);
+  // U6: the sentence's assigned stage block — blocks sit at base ±5%W
+  // (0.165W / 0.215W / 0.265W for a left host), from pivots.ts's plan.
+  const blkIdx = opts.blockWalk ? stageStartIdx(g.sentenceId) : -1;
+  const mv = opts.blockWalk ? stageMoves(g.sentenceId).find((m) => (g.sentenceT ?? 0) >= m.at) : undefined;
+  const blockX = blkIdx >= 0 || mv
+    ? x + ((mv ? mv.idx : blkIdx) - 1) * W * 0.05
+    : x;
+  const prevBlockX = mv ? x + (mv.from - 1) * W * 0.05 : blockX;
   let pose: Pose;
   let walkPhase: number | undefined;
   const enterMs = opts.entrance === 'walk' ? (opts.walkMs ?? 1100) : 0;
@@ -86,6 +103,23 @@ function drawSteward(
     walkPhase = w.phase;
   } else {
     pose = arrivedPose;
+  }
+  // U6: the mid-sentence block crossing — a real 700ms walk between the
+  // stage blocks (never a teleport), settling into the keyed arrival pose
+  // via walkIn's own blend. The entrance owns the first 600ms of a beat;
+  // crossings fire on the sentence clock after that.
+  if (opts.blockWalk && mv && blockX !== prevBlockX && (g.sentenceT ?? 0) > 600) {
+    const ct = (g.sentenceT ?? 0) - Math.max(600, mv.at);
+    if (ct >= 0 && ct < 760) {
+      const w = walkIn(ct, prevBlockX, blockX, 700, arrivedPose, scale, seed);
+      x = w.x;
+      pose = w.pose;
+      walkPhase = w.phase;
+    } else {
+      x = blockX;
+    }
+  } else if (opts.blockWalk && (blkIdx >= 0 || mv) && !(mv && blockX !== prevBlockX)) {
+    x = blockX;
   }
   // C1 FIX (market review §2.1 — THE ARRIVAL IS A DEAD STOP): the walk
   // handed off to a locked keyed pose — feet planted identically, torso
@@ -117,11 +151,19 @@ function drawSteward(
   }
 
   // the character exit (the director's exit-style 3): the Steward walks out
+  // V10: the walk-out stays INSIDE the frame — the body clamps to its
+  // half-width so seeks/pauses never land on a half-cropped figure; the
+  // last 120ms fades him instead of sliding him under the frame edge.
   const exitP = camState.exitCharP;
+  let exitFade = 1;
   if (exitP > 0) {
-    x += exitP * (side === 'left' ? 460 : -460);
+    const halfBody = 78 * scale;
+    const rawX = x + exitP * (side === 'left' ? 460 : -460);
+    const minX = halfBody + 6, maxX = W - halfBody - 6;
+    x = Math.max(minX, Math.min(maxX, rawX));
     walkPhase = (walkPhase ?? 0) + exitP * 2.4;
     pose = Stickman.walkPose((walkPhase ?? 0) % 1, 1);
+    exitFade = exitP > 0.82 ? clamp01(1 - (exitP - 0.82) / 0.18) : 1;
   }
 
   // U15: the host on screen IS a pacing event (talk visemes, gesture
@@ -135,6 +177,7 @@ function drawSteward(
   // U11: the arrival squash wraps the whole figure (anchored at the ground
   // point so the shoes stay planted while the mass compresses).
   ctx.save();
+  if (exitFade < 1) ctx.globalAlpha = exitFade;
   if (settleSquash > 0) {
     ctx.translate(x, groundY);
     ctx.scale(1 + 0.045 * settleSquash, 1 - 0.055 * settleSquash);
@@ -155,8 +198,9 @@ function drawSteward(
     subject: true,
     figureTag: 'steward',
     subjectGroup: g.beat.scene.sceneKey,
+    ...(opts.pointAt ? { pointAt: opts.pointAt } : {}),
   }, seed);
-  if (settleSquash > 0) ctx.restore();
+  ctx.restore();
   registerFigure(g.beat.scene.sceneKey, 'steward', 'subject', scale, H, false);
 }
 
@@ -222,17 +266,18 @@ export function hostScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   bg(g);
   const side = 'left';
+  // the reading column — V15/U4a: the presenting arm's clearance target
+  const colX = W * 0.42;
+  const colW = W * 0.52;
+  const headY = H * 0.30;
   drawSteward(g, side, {
     gesture: (s.gesture as string) ?? 'present',
     expression: (s.expression as string) ?? undefined,
     entrance: (s.entrance as string) ?? 'walk',
     walkMs: (s.walkMs as number) ?? undefined,
+    pointAt: { x: colX, y: headY - 60, w: colW, h: 280, hand: 'point', enforce: true },
+    blockWalk: true,
   });
-
-  // the right two-thirds — the reading column
-  const colX = W * 0.42;
-  const colW = W * 0.52;
-  const headY = H * 0.30;
 
   if (s.kicker) {
     kicker(ctx, String(s.kicker), colX, headY - 64, t, slideUp(t, 560, 24).a);
@@ -316,6 +361,15 @@ export function hostScene(g: SceneCtx): void {
 // ══════════════════════════════════════════════════════════════════════════════
 // THE TWIN NUMBERS — the film's signature set piece (67% vs 53%)
 // ══════════════════════════════════════════════════════════════════════════════
+// U1 acceptance registry: numeral() reports EVERY label it draws (full
+// source string, the lines actually rendered, the size used) so the
+// offline check (tools/render-check.mjs) can assert no truncation — the
+// wrapText().slice() class is mechanically dead.
+export const labelDebug: Array<{ key: string; lines: string[]; size: number }> = [];
+export function resetLabelDebug(): void {
+  labelDebug.length = 0;
+}
+
 export function twinNumbersScene(g: SceneCtx): void {
   const { ctx, W, H, t, s, beatT, speaking, wordTimes, wordTexts } = g;
   bg(g, { furniture: false });
@@ -325,23 +379,37 @@ export function twinNumbersScene(g: SceneCtx): void {
   const noteB = { big: '53%', label: 'admit the plan is unfinished', tone: 'down' as const };
 
   // the survey plate — the source carries the frame's authority
+  // V2/U1b: the note arrives AFTER the steward's walk clears its span —
+  // text-through-figure in the first ten seconds is the fastest
+  // "this is broken" signal a feed can show. V13: the hairline rides the
+  // same clock (no third rule while the figure crosses the lower third).
+  // U1b: the note is width-capped and centered at 0.60W so the parked
+  // steward (0.26W + reach) never grazes its left edge either.
   const corner = String(s.cornerNote ?? '');
   if (corner && phase === 'intro') {
-    const ia = clamp01(t / 500);
-    ctx.save();
-    ctx.globalAlpha = ia;
-    setFont(ctx, 34, 600, FONT_UI);
-    ctx.fillStyle = PALETTE.inkSoft;
-    ctx.textAlign = 'center';
-    ctx.fillText(corner, W * 0.575, H * 0.615);
-    // the hairline frame
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.35);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(W * 0.575 - 330, H * 0.645);
-    ctx.lineTo(W * 0.575 + 330, H * 0.645);
-    ctx.stroke();
-    ctx.restore();
+    const ia = clamp01((t - 2600) / 500);
+    if (ia > 0) {
+      ctx.save();
+      ctx.globalAlpha = ia;
+      const noteW = W * 0.42;
+      let ns = 34;
+      setFont(ctx, ns, 600, FONT_UI);
+      while (ctx.measureText(corner).width > noteW && ns > 26) {
+        ns -= 1;
+        setFont(ctx, ns, 600, FONT_UI);
+      }
+      ctx.fillStyle = PALETTE.inkSoft;
+      ctx.textAlign = 'center';
+      ctx.fillText(corner, W * 0.60, H * 0.615);
+      // the hairline frame
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.35);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(W * 0.60 - 330, H * 0.645);
+      ctx.lineTo(W * 0.60 + 330, H * 0.645);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   const numeral = (
@@ -367,11 +435,24 @@ export function twinNumbersScene(g: SceneCtx): void {
     ctx.fillStyle = n.tone === 'gold' ? PALETTE.goldDisplay : PALETTE.downVivid;
     ctx.fillText(n.big, 0, big * 0.34);
     registerText(`twin:${n.big}`, x - big, cy - big * 0.2, big * 2, big * 0.9);
-    // the label beneath — wrapped inside the spacing bound, 36px floor kept
+    // the label beneath — U1a: shrink-to-fit so the FULL label renders.
+    // The old wrapText(...).slice(0, 2) silently dropped the third wrapped
+    // line — the word "unfinished" never appeared under the 53% numeral,
+    // on the film's thesis frame. The label now shrinks 36→24px until the
+    // whole string fits two lines inside its column; the column cap also
+    // respects the twin gap so the two labels can never touch (V1-class).
     setFont(ctx, 36, 600, FONT_UI);
     ctx.fillStyle = PALETTE.inkSoft;
-    const labelLines = wrapText(ctx, n.label, maxLabelW, 36, 600).slice(0, 2);
-    labelLines.forEach((ln, li) => ctx.fillText(ln, 0, big * 0.34 + 66 + li * 44));
+    const labelCap = Math.max(180, maxLabelW * 2);
+    let fs = 36;
+    let labelLines = wrapText(ctx, n.label, labelCap, fs, 600);
+    while (fs > 24 && labelLines.length > 2) {
+      fs -= 2;
+      setFont(ctx, fs, 600, FONT_UI);
+      labelLines = wrapText(ctx, n.label, labelCap, fs, 600);
+    }
+    labelLines.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, 0, big * 0.34 + 66 + li * (fs + 10)));
+    labelDebug.push({ key: n.label, lines: labelLines.slice(0, 2).map(String), size: fs });
     ctx.restore();
     // the landing event
     if (t - showAt < 900 && t - showAt > 0) {
@@ -390,7 +471,11 @@ export function twinNumbersScene(g: SceneCtx): void {
   // events the film already owns), the survey source chip lands at 0.2s,
   // and the Steward WALKS IN from 0.8s. Nothing new to draw — the phase
   // machine is reordered.
-  if (phase === 'intro') { ax = W * 0.395; bx = W * 0.645; aAt = 1200; bAt = 2000; }
+  // U1/U5 (the 5-second cold-open contract): the numerals slam at 0.4s /
+  // 1.0s (stake by 0:02, visual lock by 0:04 — the hook research), the
+  // survey chip follows the walk (U1b), and the Steward walks in from
+  // 1.2s so the entrance starts after both numbers have landed.
+  if (phase === 'intro') { ax = W * 0.395; bx = W * 0.645; aAt = 400; bAt = 1000; }
   if (phase === 'beside') { aAt = 200; bAt = 700; }
   if (phase === 'revealA') { aAt = 120; bAt = -1; }
   if (phase === 'revealB') { aAt = -400; bAt = 120; }
@@ -415,11 +500,12 @@ export function twinNumbersScene(g: SceneCtx): void {
     if (bAt !== -1) numeral(noteB, bx, bAt, 218, labelBound);
   }
 
-  // U1: the Steward arrives DURING the intro (walk 0.8-2.5s), ground 0.70H
-  // so the shoes clear the caption band (D1 — the caption never covers feet).
-  if (phase === 'intro' && t > 800) {
-    const wx = lerp(-140, W * 0.26, easeOutCubic(clamp01((t - 800) / 1700)));
-    const w = walkIn(t - 800, -140, wx, 1700, Stickman.poseAt(t, { gesture: 'present', seed: 5 }), 1.4, 5);
+  // U1/U5: the Steward arrives AFTER both numerals have landed (walk
+  // 1.2-2.9s), ground 0.70H so the shoes clear the caption band
+  // (D1 — the caption never covers feet).
+  if (phase === 'intro' && t > 1200) {
+    const wx = lerp(-140, W * 0.235, easeOutCubic(clamp01((t - 1200) / 1700)));
+    const w = walkIn(t - 1200, -140, wx, 1700, Stickman.poseAt(t, { gesture: 'present', seed: 5 }), 1.4, 5);
     subjectHalo(ctx, wx, H * 0.70 - 130 * 1.4 * 0.6, 300 * 1.4 * 0.62, 0.38);
     logEvent(g.t - 20, g.t + 1350, 'steward-walk'); // U15 presence
     drawStickmanV2(ctx, wx, H * 0.70, 1.4, t, {
@@ -474,18 +560,20 @@ export function twinNumbersScene(g: SceneCtx): void {
   }
 
   // the collide payoff — "CONFIDENT. AND UNFINISHED."
-  if (phase === 'collide' && t > 900) {
-    const a = clamp01((t - 900) / 400);
+  // V12: the payoff block lifts 30px — the serif verdict, the caption pill
+  // and the gold rule previously stacked within 130px in the lower third.
+  if (phase === 'collide' && t > 600) {
+    const a = clamp01((t - 600) / 400);
     ctx.save();
     ctx.globalAlpha = a;
     ctx.textAlign = 'center';
     setFont(ctx, 66, 800, FONT_DISPLAY);
     ctx.fillStyle = PALETTE.inkDeep;
-    ctx.fillText('Confident.', W * 0.575, H * 0.685);
+    ctx.fillText('Confident.', W * 0.575, H * 0.655);
     ctx.fillStyle = PALETTE.goldDisplay;
-    ctx.fillText('And unfinished.', W * 0.575, H * 0.685 + 74);
+    ctx.fillText('And unfinished.', W * 0.575, H * 0.655 + 74);
     ctx.restore();
-    if (t < 1500) microShake(t, 900);
+    if (t < 1200) microShake(t, 600);
   }
   // the verdict statement
   if (phase === 'verdict') {

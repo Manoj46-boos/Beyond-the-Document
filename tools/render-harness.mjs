@@ -166,6 +166,13 @@ if (argv.includes('--scene-list')) {
   process.exit(0);
 }
 
+// U10: the duration probe — render-full.sh's chunked mode splits the film
+// on this number (one worker per chunk, concatenated losslessly).
+if (argv.includes('--duration')) {
+  console.log(String(Math.ceil(tl.durationMs)));
+  process.exit(0);
+}
+
 const outDir = arg('--out') ?? 'harness-frames';
 const absOut = path.isAbsolute(outDir) ? outDir : path.join(ROOT, outDir);
 

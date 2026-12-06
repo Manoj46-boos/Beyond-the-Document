@@ -399,7 +399,10 @@ export function drawChapterCard(
   // 04 flush-cut by the frame edge (gold ink measured in rows 0-6). The
   // baseline moves to 0.335H (cap top ~0.04H, 43px of air) and the safe
   // area is asserted below: the numeral's ink must start below y 12.
-  ctx.fillText(String(index).padStart(2, '0'), W / 2, H * 0.335);
+  // V14 (market panel): the ghost numeral shifts left (W/2 -> 0.46W) — at
+  // center it slid under the 0.76W emblem and the film's two brand objects
+  // overlapped at whisper contrast on every card.
+  ctx.fillText(String(index).padStart(2, '0'), W * 0.46, H * 0.335);
   ctx.restore();
   // B6 harness-side assert: the numeral's glyph top must clear the crop.
   // (The draw is the layout contract; this guard trips a build-gate

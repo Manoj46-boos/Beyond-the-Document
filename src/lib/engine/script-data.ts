@@ -352,6 +352,9 @@ export const SCRIPT: ChapterSpec[] = [
           tone: 'down',
           sub: 'the 70% rule traces to a single, methodologically flawed study',
           dataChip: { big: '1987', label: 'one flawed study — CFA Institute · Jim Grubman' },
+          // U3: the myth debunk gets the body's own dismay (facepalm), not
+          // a presenting smile — the pose exists, the beat never used it.
+          gesture: 'facepalm',
         }),
       },
       {
@@ -383,7 +386,8 @@ export const SCRIPT: ChapterSpec[] = [
         vo: "So what do the confident families do instead? Back to Bernstein's two-hundred-million-dollar cohort. They split respondents by confidence in their estate planning, and the difference was stark:",
         pauseAfter: 550,
         scene: P('host', 'pe-instead', {
-          gesture: 'present',
+          // U3: earned optimism — the raised fist beside the head (thumbsUp)
+          gesture: 'thumbsUp',
           kicker: 'WHAT THE CONFIDENT FAMILIES DO',
           headline: 'The confidence split',
           sub: 'Bernstein · $200M average cohort · split by estate-planning confidence',
@@ -433,6 +437,9 @@ export const SCRIPT: ChapterSpec[] = [
         dropOut: true,
         scene: P('bigText', 'pe-close', {
           lines: ['Documents transfer assets.', 'Only process transfers judgment.'],
+          // U3: the close beat hurries IN (one fast stride) — urgency the
+          // camera cannot fake. stewardText maps this to walkFrom + 700ms.
+          entrance: 'hurry',
         }),
       },
     ],
@@ -608,8 +615,10 @@ export const SCRIPT: ChapterSpec[] = [
         vo: 'Under Section 1014 of the tax code, assets held until death receive a step-up in cost basis to fair market value. The capital gain that accrued over your lifetime is, for income tax purposes, erased.',
         pauseAfter: 600,
         scene: P('statCards', 'te-1014', {
+          // V11: the section sign at display weight reads as "$" in the
+          // feed twin — the numeral is clean, the citation rides the tag.
           cards: [
-            { big: '§1014', label: 'step-up in basis at death — the lifetime gain is erased for income tax', tone: 'gold' },
+            { big: '1014', label: 'step-up in basis at death — the lifetime gain is erased for income tax', tone: 'gold', tag: 'IRC §1014' },
           ],
           source: 'IRC §1014',
         }),
@@ -649,6 +658,8 @@ export const SCRIPT: ChapterSpec[] = [
             { big: '$3.5M', label: 'proposed rollback exemption — live in the Senate', tone: 'down' },
             { big: '65%', label: 'proposed top rate — up from 40%', tone: 'down' },
           ],
+          // U3: the risk register gets the recoil body (shock), not a smile
+          gesture: 'shock',
           source: 'For the 99.5% Act / Sanders proposals — proposed, not law',
         }),
       },
@@ -860,7 +871,13 @@ export const SCRIPT: ChapterSpec[] = [
       {
         vo: 'So here is the five-layer test. This is the save-worthy part of the video — run your own plan against it, or better, run it with your attorney. A plan is finished when all five layers are true:',
         pauseAfter: 600,
-        scene: P('scorecard', 'sc-five', { focus: -1 }),
+        scene: P('scorecard', 'sc-five', {
+          // U3: the save frame gets the run-the-test-with-me staging — the
+          // steward settles onto a perch beside the ledger (sitBack) instead
+          // of standing through the test.
+          seat: true,
+          focus: -1,
+        }),
       },
       {
         vo: 'Layer one — Documents. Will, powers of attorney, healthcare directives, and the right trusts — current, signed, and funded. Remember: forty-four percent titling completion in the BNY data. An unfunded trust is an empty container.',
@@ -951,6 +968,9 @@ export const SCRIPT: ChapterSpec[] = [
         scene: P('host', 'cl-three', {
           kicker: 'THE CLOSE',
           headline: 'Three things before you go.',
+          // U3: he counts 1-2-3 on his fingers — the beat announces a
+          // three-item list; the count glyphs exist, the beat never used them.
+          gesture: 'count1',
         }),
       },
       {

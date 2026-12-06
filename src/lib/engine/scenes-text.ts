@@ -40,6 +40,12 @@ function stewardText(
      *  walks to his mark instead of teleporting (parity with scenes-data). */
     walkFrom?: number;
     walkMs?: number;
+    /** U3: 'hurry' — one fast 700ms stride from 320px out (urgency the
+     *  camera cannot fake). */
+    entrance?: string;
+    /** U3: the settled perch — sitBack blend + a drawn perch edge, the
+     *  scorecard's run-the-test-with-me staging. */
+    seat?: boolean;
   } = {}
 ): void {
   const { ctx, H, t, beatT, speaking, wordTimes, wordTexts } = g;
@@ -57,27 +63,48 @@ function stewardText(
     words: wordTexts,
     pointBias: look >= 0 ? 'right' : 'left',
   });
+  const arrived = opts.seat ? blendPose(POSES.sitBack, pose, 0.6) : pose;
+  const effWalkFrom = opts.walkFrom ?? (opts.entrance === 'hurry' ? x - 320 : undefined);
+  const effWalkMs = opts.walkMs ?? (opts.entrance === 'hurry' ? 700 : undefined);
   let ex = x;
   let walkPhase: number | undefined;
-  let p2: typeof pose = pose;
+  let p2: typeof pose = arrived;
   let settleSquash = 0;
-  if (opts.walkFrom !== undefined && opts.walkFrom !== x) {
-    const walkMs = opts.walkMs ?? 900;
+  if (effWalkFrom !== undefined && effWalkFrom !== x) {
+    const walkMs = effWalkMs ?? 900;
     const walkT = clamp01(beatT / walkMs);
     const e = easeOutCubic(walkT);
-    ex = opts.walkFrom + (x - opts.walkFrom) * e;
+    ex = effWalkFrom + (x - effWalkFrom) * e;
     walkPhase = e * 1.7;
     if (beatT < walkMs) {
       p2 = Stickman.walkPose(walkPhase % 1, 1);
     } else {
       // the C1 arrival settle (U11 squash + U12 arm lag, as drawSteward)
       const sp = clamp01((beatT - walkMs) / 700);
-      p2 = blendPose(Stickman.walkPose(walkPhase % 1, 1), pose, easeInOutSine(sp));
+      p2 = blendPose(Stickman.walkPose(walkPhase % 1, 1), arrived, easeInOutSine(sp));
       p2 = { ...p2, rootY: (p2.rootY ?? 0) - Math.sin(sp * Math.PI) * 5 };
       settleSquash = Math.sin(sp * Math.PI);
     }
   }
   logEvent(g.t - 20, g.t + 1350, speaking ? 'steward-talk' : 'steward-hold'); // U15 presence
+  // U3 seat: the perch edge draws behind the figure (the desk-edge grammar
+  // hostScene uses) — a sitBack pose needs something to sit ON.
+  if (opts.seat) {
+    const perchY = groundY - 58 * scale;
+    ctx.save();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.30);
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(ex - 120 * scale * 0.62, perchY);
+    ctx.lineTo(ex + 120 * scale * 0.62, perchY);
+    ctx.moveTo(ex - 100 * scale * 0.62, perchY);
+    ctx.lineTo(ex - 100 * scale * 0.62, perchY + 26 * scale * 0.62);
+    ctx.moveTo(ex + 100 * scale * 0.62, perchY);
+    ctx.lineTo(ex + 100 * scale * 0.62, perchY + 26 * scale * 0.62);
+    ctx.stroke();
+    ctx.restore();
+  }
   subjectHalo(ctx, ex, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.38); // E1: the halo drops one register - the figure, not its glow, carries the contrast
   ctx.save();
   if (settleSquash > 0) {
@@ -102,7 +129,7 @@ function stewardText(
     pointAt: opts.pointAt,
     contact: opts.contact,
   }, 5);
-  if (settleSquash > 0) ctx.restore();
+  ctx.restore();
 }
 
 void POSES;
@@ -228,10 +255,13 @@ export function bigTextScene(g: SceneCtx): void {
   }
 
   // B1 — the Steward beside the statement, cleared point at the type block.
+  // U3: the beat's gesture/entrance ride through (pe-close = 'hurry').
   stewardText(g, W * 0.165, {
     scale: 1.45,
     groundY: H * 0.72,
     look: 0.72,
+    gesture: (s.gesture as string) ?? undefined,
+    entrance: (s.entrance as string) ?? undefined,
     pointAt: {
       x: centerX - 560,
       y: yOf(n - 1) - size * 0.8,
@@ -326,6 +356,9 @@ export function stampCardScene(g: SceneCtx): void {
     scale: 1.45,
     groundY: H * 0.72,
     look: 0.72,
+    // U3: the beat's gesture rides through (pe-myth2 = facepalm — the
+    // dismay body, not a presenting smile, on the myth-debunk beat).
+    gesture: (s.gesture as string) ?? undefined,
     walkFrom: W * 0.10,
     walkMs: 950,
     pointAt: { x: cx - pw / 2 + 6, y: cy + ph / 2 - 40, w: pw - 12, h: ph * 0.6, touch: true, hand: 'point' },
@@ -471,10 +504,13 @@ export function quoteCardScene(g: SceneCtx): void {
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
 
   // B1 — the Steward beside the quote panel (cleared point at its edge).
+  // U3: the beat's gesture/entrance props ride through (hurry = fast stride).
   stewardText(g, W * 0.165, {
     scale: 1.45,
     groundY: H * 0.72,
     look: 0.72,
+    gesture: (s.gesture as string) ?? undefined,
+    entrance: (s.entrance as string) ?? undefined,
     pointAt: { x: W * 0.275, y: by, w: 70, h: bh, hand: 'point' },
   });
 }
@@ -564,13 +600,14 @@ export function scorecardScene(g: SceneCtx): void {
     ctx.textAlign = 'left';
     ctx.fillText(layer.name, lx + 128, y + (active ? 46 : 48));
     registerText(`layer:${i}`, lx, y, lw, rowH);
-    // D15 (Frame Audit): desc rides 30px (was 28 — under the label floor)
-    // and the steward stages at the 1.7 side tier so the person running the
-    // test is not dwarfed by the ledger he is scoring.
-    setFont(ctx, 30, 400, FONT_UI);
+    // D15 (Frame Audit): desc rides 34px (U8: feed type ladder — the
+    // smallest reading text in the film was this row desc) and the steward
+    // stages at the 1.7 side tier so the person running the test is not
+    // dwarfed by the ledger he is scoring.
+    setFont(ctx, 34, 400, FONT_UI);
     ctx.fillStyle = PALETTE.inkSoft;
-    const ds = wrapText(ctx, layer.desc, lw - 420, 30, 400);
-    ds.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, lx + 128, y + (active ? 80 : 78) + li * 34));
+    const ds = wrapText(ctx, layer.desc, lw - 420, 34, 400);
+    ds.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, lx + 128, y + (active ? 80 : 78) + li * 36));
     // the checkmark — layers up to focus
     if (passed) {
       ctx.save();
@@ -624,6 +661,10 @@ export function scorecardScene(g: SceneCtx): void {
       scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,
+      // U3 design note: the perch reads on the INTRO beat only — combined
+      // with the focused row's touch-solve it read as a crouch, so the
+      // focused rows keep the standing touch grammar.
+      seat: false,
       pointAt: { x: lx, y: topY + focus * (rowH + rowGap), w: lw, h: rowH, touch: true, hand: 'point' },
     });
   } else {
@@ -631,6 +672,7 @@ export function scorecardScene(g: SceneCtx): void {
       scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,
+      seat: (s.seat as boolean) ?? false,
       pointAt: { x: lx, y: topY, w: lw, h: 5 * (rowH + rowGap), hand: 'point' },
     });
   }

@@ -18,7 +18,7 @@ import { settleSquash } from './easing';
 
 // v9 (report P0-1): card()/chip()/fitText feed the collision guard when the
 // harness enables it.
-import { registerRect, registerFixed, declareHostContact } from './collision';
+import { registerRect, registerFixed, declareHostContact, registerText } from './collision';
 // The per-family stage world (floor plane, architecture band, desk edge)
 // paints inside paintBg so EVERY scene inherits the depth system.
 import { drawStageWorld } from './stage';
@@ -338,6 +338,11 @@ export function chip(
   const w = tw + padX * 2 + dotW;
   const h = size + padY * 2;
   registerRect(`chip:${text.slice(0, 14)}`, x, y, w, h);
+  // U7 (Guard 3.0): the chip's text band joins the READING-TEXT registry
+  // too — the hand-vs-text pass only checks registerText entries, so the
+  // chip class (the trioColumns grip plated "access preserved" with a
+  // clean sweep) was invisible to the guard until now.
+  registerText(`chipText:${text.slice(0, 14)}`, x + padX + (iconDot ? size * 0.9 + 10 : 0), y + h / 2 - size * 0.7, tw, size * 1.4);
   if (opts.settle) {
     const sq = settleSquash(opts.settle.t - opts.settle.landT);
     if (sq.sy !== 1) {
@@ -635,11 +640,16 @@ export function drawRoomRail(
   const fy = 34; // the rail's FIXED centreline (screen space, 1080 grid)
 
   if (family === 'evidence') {
-    // THE MEASURE RAIL — five descending brass tick marks with percent tags
+    // V7/U9 (market panel — CHROME DIET): the evidence rail keeps its tick
+    // architecture but drops the hardcoded percent tags. The same five
+    // numbers already live ON the active chart at readable size; a second,
+    // smaller copy riding every frame forever was static data chrome that
+    // competed with the live data and shrunk the top band's reading width.
+    // Architecture stays (the office's brass measure rail), commentary goes.
     const marks: [number, string, string][] = [
-      [0.17, '71%', PALETTE.gold], [0.31, '50%', PALETTE.inkSoft],
-      [0.45, '44%', PALETTE.down], [0.59, '31%', PALETTE.down],
-      [0.73, 'n=501', PALETTE.inkFaint],
+      [0.17, '', PALETTE.gold], [0.31, '', PALETTE.inkSoft],
+      [0.45, '', PALETTE.down], [0.59, '', PALETTE.down],
+      [0.73, '', PALETTE.inkFaint],
     ];
     ctx.strokeStyle = rgba(PALETTE.gold, 0.30);
     ctx.lineWidth = 3;
@@ -659,10 +669,12 @@ export function drawRoomRail(
       ctx.moveTo(tx, fy + 2);
       ctx.lineTo(tx, fy + 16);
       ctx.stroke();
-      setFont(ctx, 24, 600, FONT_UI);
-      ctx.textAlign = 'center';
-      ctx.fillStyle = rgba(col, 0.85);
-      ctx.fillText(label, tx, fy + 40);
+      if (label) {
+        setFont(ctx, 24, 600, FONT_UI);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = rgba(col, 0.85);
+        ctx.fillText(label, tx, fy + 40);
+      }
     });
   } else if (family === 'people') {
     // THE LINEAGE RAIL — three generations of seal-dots joined by a line

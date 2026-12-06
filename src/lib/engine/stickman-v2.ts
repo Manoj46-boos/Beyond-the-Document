@@ -60,6 +60,18 @@ const SCARF_MAIN = '#B3463E';
 const SCARF_DEEP = '#8C3530';
 
 /**
+ * U2 (market panel — ONE NAMEABLE SILHOUETTE): the identity diet. The
+ * Steward is read from three elements — round ink glasses, crimson scarf,
+ * gold vest — and every sub-gate accessory that accreted around them is
+ * gated off: the always-on pocket-watch fob (read as a belt buckle at
+ * working rigs), the te-* chest chain variant, and the ≥2.2 vest
+ * monogram (gold-on-gold mush). The count-gesture cuff stays: it is a
+ * functional work cue, not decoration.
+ */
+const SHOW_FOB = false;
+const SHOW_MONOGRAM = false;
+
+/**
  * PHASE 3 (Composition & value) — the figure's drawn-bbox tracker. One
  * figure at a time: drawStickmanV2 resets it at entry, the joint/anchor
  * sites touch it as they compute positions, and the subject registers
@@ -823,8 +835,14 @@ export function handGlyph(
   s: number, col: string,        // glyph size unit (16 near / 12 far at the call sites)
   rigScale = 1,                  // P1-2 r3: the figure's rig scale — picks the glyph tier
   mode: HandMode = undefined,    // P1-2: explicit glyph override (fist / countN)
-  grip = 1                       // PANEL ACCEPTANCE (audit FIX 5): the re-grip flex
+  grip = 1,                      // PANEL ACCEPTANCE (audit FIX 5): the re-grip flex
                                  // 0.84..1.16 — finger splay breathes on a slow clock
+  /** V4 (market panel, final root cause): the A1 ink contour fires on
+   *  NEAR / contact hands only — on the far hand the contour strokes land
+   *  where the glyph's own parts cannot cover them, leaving dark pockets
+   *  at the wrist that read as the gray "claw/flag" object on every
+   *  ambient hand. The far hand draws bare in its limb ink. */
+  contour = true
 ): void {
   // A2 FIX (market review §2.1 — BALLOON HANDS): HAND_SCALE 0.72 → 0.62.
   // One sizing law: the hand rides the WRIST taper (palm mass ≈ 1.6× the
@@ -986,9 +1004,11 @@ export function handGlyph(
     ctx.rotate(a);
     ctx.beginPath();
     roundRect(ctx, -s * 0.42, -s * 0.34, s * 0.56, s * 0.7, s * 0.26);
-    ctx.strokeStyle = INK_CONTOUR;
-    ctx.lineWidth = 4.2 / rigScale;
-    ctx.stroke();
+    if (contour) {
+      ctx.strokeStyle = INK_CONTOUR;
+      ctx.lineWidth = 4.2 / rigScale;
+      ctx.stroke();
+    }
     ctx.restore();
     // the thumb bar across the fist — the closed-hand read
     taper(ctx, x + Math.sin(a) * s * 0.06, y + Math.cos(a) * s * 0.06,
@@ -1077,9 +1097,11 @@ export function handGlyph(
     ctx.rotate(a);
     ctx.beginPath();
     roundRect(ctx, -s * 0.62, -s * 0.44, s * 0.84, s * 0.9, s * 0.4);
-    ctx.strokeStyle = INK_CONTOUR;
-    ctx.lineWidth = 4.2 / rigScale;
-    ctx.stroke();
+    if (contour) {
+      ctx.strokeStyle = INK_CONTOUR;
+      ctx.lineWidth = 4.2 / rigScale;
+      ctx.stroke();
+    }
     ctx.restore();
     return;
   }
@@ -1126,9 +1148,11 @@ export function handGlyph(
     ctx.fill();
     // A1 (ONE LINE LANGUAGE): the open palm's wedge takes the head's ink
     // contour — one drawer for every mass on the figure.
-    ctx.strokeStyle = INK_CONTOUR;
-    ctx.lineWidth = 4.2 / rigScale;
-    ctx.stroke();
+    if (contour) {
+      ctx.strokeStyle = INK_CONTOUR;
+      ctx.lineWidth = 4.2 / rigScale;
+      ctx.stroke();
+    }
     ctx.restore();
     // four separated fingers — the count glyph's PROVEN finger path (roots
     // buried in the wedge, quadratic-capped tips, fan ±0.30 rad breathing
@@ -1190,9 +1214,11 @@ export function handGlyph(
     }
     ctx.fill();
     // A1 (ONE LINE LANGUAGE): the pinch's folded mass takes the ink contour.
-    ctx.strokeStyle = INK_CONTOUR;
-    ctx.lineWidth = 4.2 / rigScale;
-    ctx.stroke();
+    if (contour) {
+      ctx.strokeStyle = INK_CONTOUR;
+      ctx.lineWidth = 4.2 / rigScale;
+      ctx.stroke();
+    }
     ctx.restore();
     // the index — curls from the mass to the pinch point (1.0s out)
     taper(ctx, x + Math.sin(fa) * s * 0.18, y + Math.cos(fa) * s * 0.18,
@@ -1394,8 +1420,15 @@ function scarfTail(
   // bones shorten to 17/14, and the ribbon thins to 8.5→3.2 units — the
   // flick stays at the shoulder line, the knot + collar carry the brand,
   // and the strap read is geometrically impossible.
-  const rl = Math.hypot(14, 5);
-  const [fp, tp] = followChain(t, seed, anchor, { x: -14 / rl, y: 5 / rl }, 17, 14, -0.0002, 0.0011, 0.86);
+  // V4/U4d (market panel — THE WRIST OBJECT): the tail's rest direction
+  // leaves the knot back-UP (the droop is gone) with shorter bones and a
+  // lower gravity — the flick stays ABOVE the far hand's hang zone, so the
+  // dark under-layer can no longer fuse with the hand glyph into the
+  // unnameable "gray claw" the panel caught at every working rig. The tail
+  // also draws AFTER the torso now (see the call site), so the body
+  // occludes the root instead of the ribbon layering over the arm.
+  const rl = Math.hypot(14, -5);
+  const [fp, tp] = followChain(t, seed, anchor, { x: -14 / rl, y: -5 / rl }, 14, 10, -0.0002, 0.0009, 0.86);
   const fxp = fp.x, fyp = fp.y;       // the fold — chain node 1
   const ex = tp.x, ey = tp.y;         // the tip — chain node 2
   // ONE continuous tapered ribbon — root segment then fold segment,
@@ -2149,7 +2182,7 @@ export function drawStickmanV2(
     // dark tee); every extra warm band on the arms was a fourth gold that
     // blurred the silhouette into "hoodie with a bag" at 1080p and a tan
     // blob at 320px. Ink arms, clean shoulders.
-    handGlyph(ctx, farHand.ex, farHand.ey, farAL, 15, farInk, scale, pose.lHand, grip); // PHASE-1: the far hand runs the same mitten glyph — one hand language at every scale
+    handGlyph(ctx, farHand.ex, farHand.ey, farAL, 15, farInk, scale, pose.lHand, grip, 1, false); // V4: the far hand draws bare — no contour ring at the wrist
     // AUDIT-2 / 0.1: the far shoe steps with its limb (farInk) — depth,
     // not a second colour system.
     shoeWedge(farFoot, farInk, pose.lToe ?? 0);
@@ -2240,30 +2273,9 @@ export function drawStickmanV2(
   // a capsule reads as a body. (prof/worker declared above the limbs —
   // see the A3 note.)
   // P1 scarf v3 (100-judge dossier): the tail escapes BACKWARD past the
-  // shoulder and draws BEFORE the torso — the body occludes the root, the
-  // cloth reads as worn AROUND the neck, and the gold bib read dies. The
-  // wave is damped 0.5x: a short tail flicks, it does not whip.
-  if (r.scarf !== false && !prof && scale >= 0.9) {
-    const talkEnv0 = r.talk ?? 0;
-    // A6 (market review, defect A6 — THE SIGNATURE ACCESSORY RETURNS): the
-    // tail's retirement left the brand's one cloth element as a neck knot —
-    // twice convicted as "a stain" at side scale, invisible at feed scale.
-    // The tail returns exactly as the P1 scarf v3 spec prescribes: a SHORT
-    // flick that leaves the knot at shoulder height and travels BACK (rest
-    // direction back-horizontal, bones 17/14, root 8.5 -> tip 3.2 units),
-    // drawn here BEFORE the torso so the body occludes the root — the B3
-    // strap-read is geometrically impossible (the ribbon never crosses the
-    // chest). The verlet chain gives it the follow-through the knot never
-    // had: the cloth lags the talk/walk clocks, overshoots and settles.
-    scarfTail(ctx, neckX - 3, neckY + 2, 0, SCARF_MAIN, SCARF_DEEP,
-      // A5 FIX (100-JUDGE PANEL REPORT §2.1 — THE SCARF FLICK): the tail's
-      // anchor register now carries the accent strikes — on every gesture
-      // smear the cloth flicks visibly (the follow-through the report
-      // prescribes), so the brand's one cloth element answers the body's
-      // emphasis beats instead of riding only the ambient clocks.
-      t, seed, r.walkPhase !== undefined ? 1.6 : 1,
-      1 + talkEnv0 * 1.2 + (r.smear ?? 0) * 2.5);
-  }
+  // shoulder. V4/U4d: the tail now draws AFTER the torso block (below) —
+  // the body occludes the root AND the ribbon can never layer over the
+  // far arm's hang zone again.
   {
     const tx0 = 0, ty0 = pelvisY + 4, tx1 = neckX, ty1 = neckY;
     const tdx = tx1 - tx0, tdy = ty1 - ty0;
@@ -2359,7 +2371,7 @@ export function drawStickmanV2(
       // A short gold chain drops from the vest's lower edge to the watch
       // disc: the steward of estates carries the family's time. Ink
       // outline — everything the figure wears comes off the same pencil.
-      if (String(r.subjectGroup ?? '').startsWith('te-') && scale >= 1.0) {
+      if (SHOW_FOB && String(r.subjectGroup ?? '').startsWith('te-') && scale >= 1.0) {
         const chainX0 = lX(0.86, wC * 0.58), chainY0 = lY(0.86, wC * 0.58);
         const watchX = lX(0.99, wC * 0.66), watchY = lY(0.99, wC * 0.66) + 2.5;
         ctx.strokeStyle = rgba(PALETTE.goldDisplay, 0.95);
@@ -2386,7 +2398,7 @@ export function drawStickmanV2(
       // one-glyph brand mark the report's identity prescription names.
       // Small, dark-on-gold, pure geometry; it reads as the channel's mark
       // at editorial scale and retires below it (no feed mush).
-      if (scale >= 2.2) {
+      if (SHOW_MONOGRAM && scale >= 2.2) {
         const kx = rX(0.74, 0), ky = rY(0.74, 0);
         const u = 4.2;
         ctx.strokeStyle = rgba(OUTFIT.tee, 0.85);
@@ -2449,7 +2461,7 @@ export function drawStickmanV2(
     // vest's chest line to a watch disc at the hip: nameable at working
     // rigs, a gold accent at feed scale. The prof/worker keep their own
     // gear (cast by silhouette, not by brand).
-    if (!prof && !worker && scale >= 1.0) {
+    if (SHOW_FOB && !prof && !worker && scale >= 1.0) {
       const chX0 = lX(0.62, wW * 0.62), chY0 = lY(0.62, wW * 0.62);
       const chX1 = lX(0.16, wW * 0.30), chY1 = lY(0.16, wW * 0.30);
       ctx.strokeStyle = PALETTE.gold;
@@ -2467,6 +2479,17 @@ export function drawStickmanV2(
       ctx.lineWidth = 2.2 / scale;
       ctx.stroke();
     }
+  }
+  // V4/U4d: the scarf tail draws AFTER the torso — the body occludes the
+  // root, and with the back-UP rest direction the flick can never reach
+  // the far hand's hang zone (the wrist-object composite is dead).
+  if (r.scarf !== false && !prof && scale >= 0.9) {
+    const talkEnv0 = r.talk ?? 0;
+    scarfTail(ctx, neckX - 3, neckY + 2, 0, SCARF_MAIN, SCARF_DEEP,
+      // A5: the tail's anchor register carries the accent strikes — the
+      // cloth answers the body's emphasis beats (the follow-through layer).
+      t, seed, r.walkPhase !== undefined ? 1.6 : 1,
+      1 + talkEnv0 * 1.2 + (r.smear ?? 0) * 2.5);
   }
   // (AUDIT-ROUND-3, Fix 1: the torso rim light is RETIRED — the close-up
   // panel read it as "the white neck/chest stripe is unexplained - the
@@ -2984,33 +3007,21 @@ export function drawStickmanV2(
     ctx.fillStyle = PALETTE.gold;
     roundRect(ctx, 4, -20, 36, 14, 4);
     ctx.fill();
-    // A3 (market review): the card carries the beat's OWN number — value
-    // first, label under the band. The grey placeholder lines retire: a
-    // card the host holds is a card the viewer can read.
+    // A3 (market review) as amended by V6 (market panel): the card carries
+    // the beat's OWN number — the GOLD value only, at a size that reads at
+    // the 320px twin (15 rig units ≈ 25px screen at the working rigs). The
+    // 6.5px label (unreadable at every scale) and the gray placeholder
+    // bars both retire: a held card is a number, not a decoration.
     if (r.holdCardData) {
-      // (direct ctx.font, not setFont — this is a MINIATURE card in rig
-      // units; the TYPE_FLOOR clamp would inflate the text past the plate)
-      ctx.font = '700 13px Inter, sans-serif';
-      let vSize = 13;
-      while (vSize > 8 && ctx.measureText(r.holdCardData.value).width > 40) {
+      ctx.font = '800 15px Inter, sans-serif';
+      let vSize = 15;
+      while (vSize > 9 && ctx.measureText(r.holdCardData.value).width > 42) {
         vSize -= 1;
-        ctx.font = `700 ${vSize}px Inter, sans-serif`;
+        ctx.font = `800 ${vSize}px Inter, sans-serif`;
       }
-      ctx.fillStyle = PALETTE.ink;
+      ctx.fillStyle = PALETTE.goldDisplay;
       ctx.textAlign = 'left';
-      ctx.fillText(r.holdCardData.value, 4, 9);
-      ctx.font = '600 6.5px Inter, sans-serif';
-      ctx.fillStyle = rgba(PALETTE.inkSoft, 0.9);
-      const lab = r.holdCardData.label.length > 20
-        ? r.holdCardData.label.slice(0, 19) + '...'
-        : r.holdCardData.label;
-      ctx.fillText(lab, 4, 22);
-    } else {
-      ctx.fillStyle = rgba(PALETTE.inkSoft, 0.75);
-      roundRect(ctx, 4, 2, 30, 5, 2.5);
-      ctx.fill();
-      roundRect(ctx, 4, 12, 24, 5, 2.5);
-      ctx.fill();
+      ctx.fillText(r.holdCardData.value, 5, 14);
     }
     ctx.restore();
     // the grip bar across the card edge — the fingers wrap the short side
@@ -3343,47 +3354,24 @@ export function drawStickmanV2(
   // The worker keeps his flat cap (a cap plus a tuft reads as a costume
   // error); every other variant carries the crest — one family silhouette.
   if (!worker) {
-    // PHASE 2 (Fix 5 — THE FOLLOW-THROUGH CHAIN): the crest tip is the END
-    // NODE of a 3-node verlet chain rooted at the crest base — hair
-    // follow-through: the tuft lags the head's speech/walk rhythm (the
-    // anchor bobs on the talk/walk clocks), overshoots and settles with
-    // real physics. P1 (Verdict report) triples the light-hair gravity so
-    // the tuft VISIBLY settles (0.0004 -> 0.0012).
-    const tuftAnchor = (ti: number): { x: number; y: number } => ({
-      x: -1 + Math.sin(ti / 460 + seed) * (r.talk ?? 0) * 1.2,
-      y: -26 + Math.sin(ti / 300 + seed * 1.7) * ((r.talk ?? 0) * 1.4 + (r.walkPhase !== undefined ? 0.9 : 0)),
-    });
-    // C1 POLISH (market review §2.1 — THE CREST MUST STAY ON THE CROWN):
-    // the chain shortens (15+15 → 10+8) and its gravity halves (0.0012 →
-    // 0.0006), and the drawn tip clamps above the brow band — the tuft
-    // flicks with the head's rhythm but never drapes into the face
-    // between the eyes (the mid-fix render's last offender).
-    const [tn1r, tn2r] = followChain(t, seed, tuftAnchor, { x: -0.1, y: -0.995 }, 10, 8, 0, 0.0006, 0.9);
-    const tn1 = { x: tn1r.x, y: Math.min(tn1r.y, -22) };
-    const tn2 = { x: Math.max(Math.min(tn2r.x, 6), -14), y: Math.min(tn2r.y, -17) };
-    // FP0 (Verdict P0 — THE COMMA CREST): the spiked triangle tuft read as
-    // a paint drip / bad wig — the accidental detail that un-designed the
-    // silhouette. One CURVED COMMA instead: a round crown pad fused with a
-    // single tapered sweep along the chain's settled tip — one stroke, one
-    // shape, a signature the feed can name.
-    // U4 (market review Table 5 — THE SIGNATURE AT WORKING RIGS): below
-    // rig 1.5 the crest kept its hero size in local units — at the
-    // side-host stagings the comma shrank to a whisper and the silhouette
-    // lost its one nameable detail. One size step UP below rig 1.5 keeps
-    // the crest the silhouette's constant; the hero register is unchanged.
-    // A5 FIX (100-JUDGE PANEL REPORT §2.1 — THE FEED IDENTITY FLOOR): the
-    // +18% step still left the comma 4-6px at the side stagings — under
-    // the feed's identity floor. The step rises to +32%: the crest is the
-    // one non-gold signature detail and must NAME the silhouette at 320px.
+    // U2 (market panel — THE CLEAN CURL): the crest leaves the verlet
+    // chain entirely. The chain's overshoot smeared the tuft across the
+    // crown on talk beats (the "black paint smudge" the panel caught at
+    // every close-up). One deterministic two-stroke curl rooted ON the
+    // crown line — it cannot smear, it reads at 320px, and it rides the
+    // head's own transform (yaw/nod) like before.
     const cr = scale < 1.5 ? 1.32 : 1;
-    ctx.fillStyle = inkDark;
+    ctx.strokeStyle = inkDark;
+    ctx.lineWidth = 3.4 * cr;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(-13 * cr, -26 * cr);
-    ctx.quadraticCurveTo(tn1.x * cr, tn1.y * cr, tn2.x * cr, tn2.y * cr);
-    ctx.quadraticCurveTo(tn2.x * 0.35 * cr, tn2.y * 0.55 * cr, -4 * cr, -30 * cr);
-    ctx.quadraticCurveTo(-10 * cr, -33 * cr, -13 * cr, -26 * cr);
-    ctx.closePath();
-    ctx.fill();
+    ctx.moveTo(-10 * cr, -27 * cr);
+    ctx.quadraticCurveTo(-2 * cr, -42 * cr, 9 * cr, -36 * cr);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(9 * cr, -36 * cr);
+    ctx.quadraticCurveTo(12 * cr, -30 * cr, 7 * cr, -27.5 * cr);
+    ctx.stroke();
   }
   // 100-JUDGE PANEL / Phase 1 item 4 — CAST BY SILHOUETTE (report §6
   // Phase 1): "the worker gets a cap." A flat cap on the crown: the dome
@@ -3788,12 +3776,10 @@ export function drawStickmanV2(
   // convicted — the host is now THE character with the glasses, everywhere.
   if (ivory) {
     ctx.strokeStyle = rgba(inkDark, 0.9);
-    // P1 U4 (THUMBNAIL-FACE PARITY — THE LARGER GLASSES WIRE): the FP0
-    // 2.6px wire vanished against the thumbnail's bold rims — the parity
-    // check reads the two faces as different characters. The wire floor
-    // returns to 3.4px (the brows still own the upper band; the rim is
-    // the brand's second voice).
-    ctx.lineWidth = Math.max(1.0, featureFloor(3.4));
+    // U2 (ONE NAMEABLE SILHOUETTE): the wire takes one more step — 3.4 →
+    // 4.2px screen floor. The glasses are identity element #1; they must
+    // name the character at the 320px twin on every scene type.
+    ctx.lineWidth = Math.max(1.0, featureFloor(4.2));
     ctx.lineCap = 'round';
     const gR = lensR;
     ctx.beginPath();

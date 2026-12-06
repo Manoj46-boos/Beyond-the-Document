@@ -1306,9 +1306,26 @@ export function drawFrame(
     ctx.fillStyle = rgba('#0E1420', veil);
     ctx.fillRect(0, 0, W, H);
     if (fadeIn > 0.02) {
+      // V9 (market panel — FRAME ZERO IS NOT A NUMERAL): the lone column
+      // emblem at 150px reads as a giant serif "1" — the feed's first
+      // frame misinforms. The emblem now sits LEFT of the wordmark with a
+      // gold rule tying them: frame zero reads as a channel lockup, not a
+      // countdown (the 0.5-second brand test the packaging depends on).
       ctx.save();
       ctx.globalAlpha = fadeIn * 0.92;
-      drawK3D(ctx, W / 2, H / 2 - 30, 150, 1, 0, false);
+      drawK3D(ctx, W / 2 - 240, H / 2 - 30, 150, 1, 0, false);
+      ctx.strokeStyle = rgba('#C9A25E', 0.8);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(W / 2 - 120, H / 2 - 58);
+      ctx.lineTo(W / 2 - 120, H / 2 + 68);
+      ctx.stroke();
+      ctx.fillStyle = '#EFE8D8';
+      ctx.font = '700 46px Inter, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('BEYOND', W / 2 - 84, H / 2 - 34);
+      ctx.fillStyle = '#C9A25E';
+      ctx.fillText('THE DOCUMENT', W / 2 - 84, H / 2 + 22);
       ctx.restore();
     }
   }
