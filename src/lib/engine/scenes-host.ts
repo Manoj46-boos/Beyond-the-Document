@@ -1,0 +1,973 @@
+/**
+ * AURUM host scenes: the Steward (the ivory-and-gold presenter), the
+ * twin-numbers set piece (the film's signature), takeaways, the comment
+ * prompt, and the end screen. Every scene sits in the private office —
+ * the AURUM field with gold dust, one warm key light, dark glass plates.
+ */
+
+import { clamp01, easeOutCubic, easeOutQuad, easeInOutSine, lerp, stagger } from './easing';
+import { fmtCountUp } from './easing';
+import {
+  PALETTE, rgba, roundRect, setFont, card,
+  FONT_DISPLAY, FONT_UI, LABEL_FLOOR,
+} from './theme';
+import { subjectHalo, impactRing, sparkles, microShake, slideUp, popIn, camState, drawEmblem3D, logEvent } from './effects';
+import { sourceTag, wrapText } from './charts';
+import { Stickman, walkIn, POSES, blendPose, type Pose } from './stickman';
+import { drawStickmanV2, talkAt } from './stickman-v2';
+import { registerText } from './collision';
+import { registerFigure } from './scale-law';
+import { fitTitleBlock } from './scenes-text';
+import { declareOnScreenHeadline, reactionAt, type SceneCtx } from './scene-context';
+import { paintBg, scenePlate, chapterFamily } from './theme';
+
+export { sourceTag, slideUp, lerp, easeOutQuad };
+
+// ── the shared room ───────────────────────────────────────────────────────────
+function bg(
+  g: SceneCtx,
+  opts: { furniture?: boolean } = {}
+): void {
+  const { ctx, W, H, t, chapterTone } = g;
+  const tone = chapterTone ?? 'neutral';
+  paintBg(ctx, W, H, t, tone);
+  scenePlate(ctx, W, H, tone, 0.8, chapterFamily(g.chapterIdx), { furniture: opts.furniture !== false });
+}
+
+// ── staging constants ─────────────────────────────────────────────────────────
+export const HOST_SCALE = 2.42; // FW8: head top = 0.66H - 2.42x260 = 84px, clears the 8..54 watermark band
+export const HOST_GROUND = (H: number): number => H * 0.66;
+const HOST_X = (W: number, side: 'left' | 'right'): number => (side === 'left' ? W * 0.215 : W * 0.775);
+
+/** The Steward — the film's presenter, staged with halo, entrance and talk. */
+function drawSteward(
+  g: SceneCtx,
+  side: 'left' | 'right',
+  opts: {
+    gesture?: string;
+    expression?: string;
+    entrance?: string;
+    walkMs?: number;
+    look?: number;
+    faceScale?: number;
+    seed?: number;
+    scale?: number;
+    /** D1 (commentPrompt): a per-call lateral offset — the steward must
+     *  never stand ON the scene's UI; scenes nudge him clear of it. */
+    xShift?: number;
+  } = {}
+): void {
+  const { ctx, W, H, t, beatT, speaking, wordTimes, wordTexts, s } = g;
+  const seed = opts.seed ?? 3;
+  const groundY = HOST_GROUND(H);
+  const scale = opts.scale ?? HOST_SCALE;
+  const faceBoost = opts.faceScale ?? (reactionAt(g.beat.scene.sceneKey, t, g.d) > 0.2 ? 1.35 : 1.2); // C5: the working-rig face lifts one register - the mouth READS
+
+  // entrance — a real walk (eased distance, feet planted) or a rise
+  let x = HOST_X(W, side) + (opts.xShift ?? 0);
+  let pose: Pose;
+  let walkPhase: number | undefined;
+  const enterMs = opts.entrance === 'walk' ? (opts.walkMs ?? 1100) : 0;
+  let arrivedPose = Stickman.poseAt(beatT, {
+    gesture: opts.gesture ?? 'present',
+    speaking,
+    seed,
+    sentenceId: g.sentenceId,
+    prevSentenceId: g.prevSentenceId,
+    sentenceT: g.sentenceT,
+    wordTimes,
+    words: wordTexts,
+  });
+  if (opts.expression === 'serious') arrivedPose = blendPose(arrivedPose, POSES.serious, 0.6);
+  if (opts.expression === 'warm') arrivedPose = blendPose(arrivedPose, POSES.warm, 0.6);
+  if (enterMs > 0 && beatT < enterMs + 260) {
+    const w = walkIn(beatT, side === 'left' ? -140 : W + 140, x, enterMs, arrivedPose, scale, seed);
+    x = w.x;
+    pose = w.pose;
+    walkPhase = w.phase;
+  } else {
+    pose = arrivedPose;
+  }
+  // C1 FIX (market review §2.1 — THE ARRIVAL IS A DEAD STOP): the walk
+  // handed off to a locked keyed pose — feet planted identically, torso
+  // frozen, only the arms flagging for the next 10-20 seconds. Premium
+  // arrivals SETTLE: over the 700ms after the step lands, the walk cycle
+  // blends INTO the keyed pose while the body runs one weight-absorption
+  // dip (rootY sinks ~6 local and recovers — the knees taking the arrival),
+  // then the two-state contrapposto idle owns the hold (C2). The figure
+  // arrives with mass, not with a cut.
+  // U11 (Frame Audit — SQUASH & STRETCH ON EVERY ARRIVAL): the weight dip
+  // now SCALES the mass (0.945Y / 1.045X at the dip's peak, recovering with
+  // the settle) — the classic landing squash, feet still ground-anchored.
+  // U12 (Frame Audit — OVERLAP): the arms lag the torso by 120ms in the
+  // same settle — the figure stops in two waves instead of one.
+  let settleSquash = 0;
+  {
+    const settleP = enterMs > 0 ? clamp01((beatT - enterMs) / 700) : 1;
+    if (settleP < 1) {
+      const e = easeInOutSine(settleP);
+      const walkP = Stickman.walkPose(((walkPhase ?? 0) + 0.02) % 1, 1);
+      pose = blendPose(walkP, arrivedPose, e);
+      pose = { ...pose, rootY: (pose.rootY ?? 0) - Math.sin(settleP * Math.PI) * 6 };
+      // U12: arms ride a 120ms-delayed blend of the same cycle
+      const armP = easeInOutSine(clamp01((settleP - 0.12) / 0.88));
+      const armPose = blendPose(walkP, arrivedPose, armP);
+      pose = { ...pose, lAU: armPose.lAU, lAL: armPose.lAL, rAU: armPose.rAU, rAL: armPose.rAL };
+      settleSquash = Math.sin(settleP * Math.PI);
+    }
+  }
+
+  // the character exit (the director's exit-style 3): the Steward walks out
+  const exitP = camState.exitCharP;
+  if (exitP > 0) {
+    x += exitP * (side === 'left' ? 460 : -460);
+    walkPhase = (walkPhase ?? 0) + exitP * 2.4;
+    pose = Stickman.walkPose((walkPhase ?? 0) % 1, 1);
+  }
+
+  // U15: the host on screen IS a pacing event (talk visemes, gesture
+  // springs, walk) — register a rolling window so the gate reads presence.
+  logEvent(g.t - 20, g.t + 1350, speaking ? 'host-talk' : 'host-hold');
+  // the lit halo — the figure reads as lit in a room, not pasted on the field
+  // B5 (THE STAGE IS A VOID): the key-light pool widens and warms with the
+  // raised room registers — the halo is the figure's light IN the office.
+  subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.38); // E1: the halo drops one register - the figure, not its glow, carries the contrast
+
+  // U11: the arrival squash wraps the whole figure (anchored at the ground
+  // point so the shoes stay planted while the mass compresses).
+  ctx.save();
+  if (settleSquash > 0) {
+    ctx.translate(x, groundY);
+    ctx.scale(1 + 0.045 * settleSquash, 1 - 0.055 * settleSquash);
+    ctx.translate(-x, -groundY);
+  }
+  drawStickmanV2(ctx, x, groundY, scale, t, {
+    pose,
+    walkPhase,
+    look: opts.look ?? (side === 'left' ? 0.72 : -0.72),
+    talk: speaking ? talkAt(beatT, wordTimes) : 0,
+    nod: g.speaking ? 1 : 0,
+    scarf: true,
+    faceScale: faceBoost,
+    wordTimes,
+    wordTexts,
+    beatT,
+    hostBody: true,
+    subject: true,
+    figureTag: 'steward',
+    subjectGroup: g.beat.scene.sceneKey,
+  }, seed);
+  ctx.restore();
+  registerFigure(g.beat.scene.sceneKey, 'steward', 'subject', scale, H, false);
+}
+
+/** The kicker — a gold hairline + champagne caps label, the AURUM eyebrow. */
+function kicker(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  t: number,
+  alpha = 1
+): number {
+  ctx.save();
+  ctx.globalAlpha = alpha * clamp01(t / 320);
+  setFont(ctx, LABEL_FLOOR, 700, FONT_UI);
+  ctx.fillStyle = PALETTE.goldInk;
+  const tx = x + 34;
+  ctx.textAlign = 'left';
+  ctx.fillText(text.toUpperCase(), tx, y);
+  // the gold hairline + tip
+  ctx.fillStyle = rgba(PALETTE.gold, 0.9);
+  roundRect(ctx, x, y - 18, 22, 5, 2.5);
+  ctx.fill();
+  ctx.restore();
+  return tx + ctx.measureText(text.toUpperCase()).width;
+}
+
+/** Serif headline with auto-wrap; second line rides champagne gold. */
+function serifHeadline(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  maxW: number,
+  size: number,
+  p: number
+): number {
+  const lines = wrapText(ctx, text, maxW, size, 700);
+  const lh = size * 1.14;
+  const shown = Math.max(1, Math.round(lines.length * clamp01(p * 1.6)));
+  let yy = y;
+  for (let i = 0; i < shown; i++) {
+    const lp = clamp01((p * 1.6 - i) * 2.2);
+    ctx.save();
+    ctx.globalAlpha = lp;
+    const slide = (1 - easeOutCubic(lp)) * 26;
+    setFont(ctx, size, 700, FONT_DISPLAY);
+    ctx.fillStyle = i === 1 ? PALETTE.goldDisplay : PALETTE.inkDeep;
+    ctx.textAlign = 'left';
+    ctx.fillText(lines[i], x, yy + slide);
+    registerText(`headline:${i}`, x, yy - size, Math.min(maxW, ctx.measureText(lines[i]).width), size * 1.2);
+    ctx.restore();
+    yy += lh;
+  }
+  declareOnScreenHeadline(lines.slice(0, shown).join(' '));
+  return yy;
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// THE EDITORIAL HOST — the Steward briefing the room
+// ══════════════════════════════════════════════════════════════════════════════
+export function hostScene(g: SceneCtx): void {
+  const { ctx, W, H, t, s } = g;
+  bg(g);
+  const side = 'left';
+  drawSteward(g, side, {
+    gesture: (s.gesture as string) ?? 'present',
+    expression: (s.expression as string) ?? undefined,
+    entrance: (s.entrance as string) ?? 'walk',
+    walkMs: (s.walkMs as number) ?? undefined,
+  });
+
+  // the right two-thirds — the reading column
+  const colX = W * 0.42;
+  const colW = W * 0.52;
+  const headY = H * 0.30;
+
+  if (s.kicker) {
+    kicker(ctx, String(s.kicker), colX, headY - 64, t, slideUp(t, 560, 24).a);
+  }
+  if (s.headline) {
+    const sup = slideUp(t, 620, 40);
+    ctx.save();
+    ctx.translate(0, sup.dy);
+    serifHeadline(ctx, String(s.headline), colX, headY + 34, colW, 84, clamp01(t / 900));
+    ctx.restore();
+    // the gold rule under the headline
+    const rw = Math.min(colW * 0.42, 420) * easeOutCubic(clamp01((t - 500) / 700));
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.85);
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(colX + 2, headY + 130);
+    ctx.lineTo(colX + 2 + rw, headY + 130);
+    ctx.stroke();
+  }
+  if (s.sub) {
+    const sa = clamp01((t - 700) / 500);
+    if (sa > 0) {
+      ctx.save();
+      ctx.globalAlpha = sa;
+      setFont(ctx, 42, 400, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      const lines = wrapText(ctx, String(s.sub), colW - 60, 42, 400);
+      lines.forEach((ln, i) => ctx.fillText(ln, colX, headY + 186 + i * 56));
+      registerText('hostSub', colX, headY + 150, colW, lines.length * 56 + 20);
+      ctx.restore();
+    }
+  }
+  // the stage furniture — the desk silhouette when staged at the desk
+  if (s.stage === 'desk') {
+    ctx.save();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.16);
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    const dy = H * 0.86, dx0 = W * 0.06, dw = W * 0.26;
+    ctx.beginPath();
+    ctx.moveTo(dx0, dy);
+    ctx.lineTo(dx0 + dw, dy);
+    ctx.moveTo(dx0 + dw * 0.1, dy);
+    ctx.lineTo(dx0 + dw * 0.1, dy + H * 0.05);
+    ctx.moveTo(dx0 + dw * 0.9, dy);
+    ctx.lineTo(dx0 + dw * 0.9, dy + H * 0.05);
+    ctx.stroke();
+    // the ledger on the desk
+    ctx.fillStyle = rgba('#3A4763', 0.5);
+    roundRect(ctx, dx0 + dw * 0.34, dy - 26, dw * 0.3, 26, 4);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.3);
+    ctx.lineWidth = 2;
+    roundRect(ctx, dx0 + dw * 0.34, dy - 26, dw * 0.3, 26, 4);
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (s.stage === 'shelf') {
+    ctx.save();
+    // the library shelf — two hairlines with book spines, behind the steward
+    const sx0 = W * 0.055, sx1 = W * 0.30, sy1 = H * 0.24, sy2 = H * 0.40;
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.18);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(sx0, sy1); ctx.lineTo(sx1, sy1);
+    ctx.moveTo(sx0, sy2); ctx.lineTo(sx1, sy2);
+    ctx.stroke();
+    const heights = [44, 32, 38, 28, 36, 30, 40];
+    heights.forEach((bh, i) => {
+      const bx = sx0 + 16 + i * ((sx1 - sx0 - 40) / 7);
+      ctx.fillStyle = rgba('#2E3A54', 0.55);
+      ctx.fillRect(bx, sy1 - bh, 13, bh);
+      ctx.fillStyle = rgba(PALETTE.gold, 0.30);
+      ctx.fillRect(bx + 2, sy1 - bh + 7, 9, 4);
+    });
+    ctx.restore();
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// THE TWIN NUMBERS — the film's signature set piece (67% vs 53%)
+// ══════════════════════════════════════════════════════════════════════════════
+export function twinNumbersScene(g: SceneCtx): void {
+  const { ctx, W, H, t, s, beatT, speaking, wordTimes, wordTexts } = g;
+  bg(g, { furniture: false });
+  const phase = String(s.phase ?? 'intro');
+  const cy = H * 0.40;
+  const noteA = { big: '67%', label: 'highly confident their plan', tone: 'gold' as const };
+  const noteB = { big: '53%', label: 'admit the plan is unfinished', tone: 'down' as const };
+
+  // the survey plate — the source carries the frame's authority
+  const corner = String(s.cornerNote ?? '');
+  if (corner && phase === 'intro') {
+    const ia = clamp01(t / 500);
+    ctx.save();
+    ctx.globalAlpha = ia;
+    setFont(ctx, 34, 600, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    ctx.textAlign = 'center';
+    ctx.fillText(corner, W * 0.575, H * 0.615);
+    // the hairline frame
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.35);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.575 - 330, H * 0.645);
+    ctx.lineTo(W * 0.575 + 330, H * 0.645);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const numeral = (
+    n: { big: string; label: string; tone: 'gold' | 'down' },
+    x: number,
+    showAt: number,
+    big = 218,
+    /** U3 (Frame Audit S3 — LABEL-SPACING LAW): the label may never cross
+     *  the midpoint toward its twin; it wraps into <=2 lines inside this
+     *  bound instead of overprinting (the 0:30 "pla[n]/[ad]mit" collision). */
+    maxLabelW = 460,
+    countStart = -1,
+    countTarget = 0
+  ): void => {
+    const a = clamp01((t - showAt) / 420);
+    if (a <= 0) return;
+    const pop = popIn(t - showAt, 560);
+    // U2/U3 (report): the number COUNTS UP when its beat reveals it and
+    // settles with a 1.12 overshoot easing back to 1.00 — the reveal is an
+    // event, not a state (one component at a time).
+    const clock = phase === 'intro' ? t : beatT;
+    const el = countStart >= 0 ? clock - countStart : -1;
+    const value = el >= 0 ? fmtCountUp(countTarget, clamp01(el / 900), { suffix: '%' }) : n.big;
+    const boost = el > 900 ? 1 + 0.12 * Math.exp(-(el - 900) / 260) : 1;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.translate(x, cy);
+    ctx.scale(pop.s * boost, pop.s * boost);
+    ctx.textAlign = 'center';
+    // the numeral — Playfair, champagne gold
+    setFont(ctx, big, 800, FONT_DISPLAY);
+    ctx.fillStyle = n.tone === 'gold' ? PALETTE.goldDisplay : PALETTE.downVivid;
+    ctx.fillText(value, 0, big * 0.34);
+    registerText(`twin:${n.big}`, x - big, cy - big * 0.2, big * 2, big * 0.9);
+    // the label beneath — wrapped inside the spacing bound, 36px floor kept
+    setFont(ctx, 36, 600, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    const labelLines = wrapText(ctx, n.label, maxLabelW, 36, 600).slice(0, 2);
+    labelLines.forEach((ln, li) => ctx.fillText(ln, 0, big * 0.34 + 66 + li * 44));
+    ctx.restore();
+    // the landing event
+    if (t - showAt < 900 && t - showAt > 0) {
+      impactRing(ctx, x, cy, t, showAt, 210, 1, n.tone === 'gold' ? PALETTE.gold : PALETTE.down);
+      sparkles(ctx, x, cy - 60, t, showAt, { count: 9, radius: 150 });
+    }
+  };
+
+  // positions by phase — B1: the whole composition shifts into the content
+  // column and the Steward presents the film's signature numbers (he was
+  // never in this scene; the numbers floated alone).
+  let ax = W * 0.435, bx = W * 0.715;
+  let aAt = -1, bAt = -1;
+  // U1 (Frame Audit S1 — A REAL 5-SECOND COLD OPEN): the intro no longer
+  // holds an empty room. The two numerals slam at 1.2s / 2.0s (the reveal
+  // events the film already owns), the survey source chip lands at 0.2s,
+  // and the Steward WALKS IN from 0.8s. Nothing new to draw — the phase
+  // machine is reordered.
+  if (phase === 'intro') { ax = W * 0.395; bx = W * 0.645; aAt = 1200; bAt = 2000; }
+  if (phase === 'beside') { aAt = 200; bAt = 700; }
+  if (phase === 'revealA') { aAt = 120; bAt = -1; }
+  if (phase === 'revealB') { aAt = -400; bAt = 120; }
+  if (phase === 'collide' || phase === 'verdict' || phase === 'reprise') { aAt = -600; bAt = -500; }
+
+  // the collide convergence — the numerals close in but never overlap
+  if (phase === 'collide') {
+    const cp = easeInOutSine(clamp01(t / 1100));
+    ax = lerp(W * 0.435, W * 0.47, cp);
+    bx = lerp(W * 0.715, W * 0.68, cp);
+    aAt = -800; bAt = -800;
+  }
+  // U2 (report): the gap made physical — a gold bar opens between the two
+  // numerals and carries the 14-point spread (the film's own numbers).
+  if (phase === 'collide' && t > 600) {
+    const ga = clamp01((t - 600) / 500);
+    const gw = (bx - ax - 120) * easeInOutSine(ga);
+    const gy2 = cy + 218 * 0.34 + 120;
+    ctx.save();
+    ctx.globalAlpha = ga;
+    ctx.fillStyle = rgba(PALETTE.gold, 0.9);
+    roundRect(ctx, (ax + bx) / 2 - gw / 2, gy2, Math.max(8, gw), 12, 6);
+    ctx.fill();
+    setFont(ctx, 30, 700, FONT_UI);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = PALETTE.goldInk;
+    ctx.fillText('the 14-point gap between confidence and completion', (ax + bx) / 2, gy2 + 42);
+    ctx.restore();
+  }
+  if (phase === 'verdict' || phase === 'reprise') {
+    ax = W * 0.445; bx = W * 0.705;
+    aAt = -800; bAt = -800;
+  }
+
+  if (aAt !== -1 || bAt !== -1) {
+    // U3: each label's bound = half the center distance minus a 44px seam
+    const labelBound = Math.max(180, Math.abs(bx - ax) / 2 - 44);
+    const aCnt = phase === 'intro' ? aAt : phase === 'revealA' ? 150 : -1;
+    const bCnt = phase === 'intro' ? bAt : phase === 'revealB' ? 150 : -1;
+    numeral(noteA, ax, aAt, 218, labelBound, aCnt, 67);
+    if (bAt !== -1) numeral(noteB, bx, bAt, 218, labelBound, bCnt, 53);
+  }
+
+  // U1: the Steward arrives DURING the intro (walk 0.8-2.5s), ground 0.70H
+  // so the shoes clear the caption band (D1 — the caption never covers feet).
+  if (phase === 'intro' && t > 800) {
+    const wx = lerp(-140, W * 0.26, easeOutCubic(clamp01((t - 800) / 1700)));
+    const w = walkIn(t - 800, -140, wx, 1700, Stickman.poseAt(t, { gesture: 'present', seed: 5 }), 1.4, 5);
+    subjectHalo(ctx, wx, H * 0.70 - 130 * 1.4 * 0.6, 300 * 1.4 * 0.62, 0.38);
+    logEvent(g.t - 20, g.t + 1350, 'steward-walk'); // U15 presence
+    drawStickmanV2(ctx, wx, H * 0.70, 1.4, t, {
+      pose: w.pose,
+      walkPhase: w.phase,
+      look: 0.72,
+      scarf: true,
+      faceScale: 1.2,
+      beatT: t,
+      hostBody: true,
+      subject: true,
+      figureTag: 'steward-twin',
+      subjectGroup: g.beat.scene.sceneKey,
+    }, 5);
+  }
+
+  // B1/B2 — the Steward IN the signature scene: fingertip ON the first
+  // numeral's plate in beside/verdict/reprise; arms CROSSED at the data
+  // during the collide (the sanctioned refusal — nothing to touch while
+  // two contradictory numbers collide).
+  if (phase !== 'intro') {
+    subjectHalo(ctx, W * 0.26, H * 0.72 - 130 * 1.5 * 0.6, 300 * 1.5 * 0.62, 0.38);
+    const twinPose = Stickman.poseAt(beatT, {
+      gesture: phase === 'collide' ? 'crossed' : 'present',
+      speaking,
+      seed: 5,
+      sentenceId: g.sentenceId,
+      prevSentenceId: g.prevSentenceId,
+      sentenceT: g.sentenceT,
+      wordTimes,
+      words: wordTexts,
+      pointBias: 'right',
+    });
+    logEvent(g.t - 20, g.t + 1350, speaking ? 'steward-talk' : 'steward-hold'); // U15 presence
+    drawStickmanV2(ctx, W * 0.26, H * 0.72, 1.5, t, {
+      pose: twinPose,
+      look: 0.72,
+      talk: speaking ? talkAt(beatT, wordTimes) : 0,
+      scarf: true,
+      faceScale: 1.2,
+      wordTimes,
+      wordTexts,
+      beatT,
+      hostBody: true,
+      subject: true,
+      figureTag: 'steward-twin',
+      subjectGroup: g.beat.scene.sceneKey,
+      ...(phase !== 'collide' && aAt !== -1
+        ? {
+            pointAt: phase === 'verdict'
+              ? { x: W * 0.575 - 450, y: H * 0.086, w: 900, h: 96, touch: true, hand: 'point' as const }
+              : { x: ax - 190, y: cy - 110, w: 380, h: 220, touch: true, hand: 'point' as const },
+          }
+        : {}),
+    }, 5);
+  }
+
+  // the collide payoff — "CONFIDENT. AND UNFINISHED."
+  if (phase === 'collide' && t > 900) {
+    const a = clamp01((t - 900) / 400);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.textAlign = 'center';
+    setFont(ctx, 66, 800, FONT_DISPLAY);
+    ctx.fillStyle = PALETTE.inkDeep;
+    ctx.fillText('Confident.', W * 0.575, H * 0.672); // U2: clears the 2-row caption pill
+    ctx.fillStyle = PALETTE.goldDisplay;
+    ctx.fillText('And unfinished.', W * 0.575, H * 0.672 + 74);
+    ctx.restore();
+    if (t < 1500) microShake(t, 900);
+  }
+  // the verdict statement
+  if (phase === 'verdict') {
+    // U2 (report): the source card rises into the free top band — the survey
+    // plate the film's authority rests on, presented by the figure below.
+    if (t > 200) {
+      const ca2 = clamp01((t - 200) / 450);
+      const cx2 = W * 0.575, cy2 = H * 0.086;
+      ctx.save();
+      ctx.globalAlpha = ca2;
+      ctx.translate(0, (1 - easeOutCubic(ca2)) * 24);
+      ctx.fillStyle = 'rgba(19,26,40,0.88)';
+      roundRect(ctx, cx2 - 450, cy2, 900, 96, 18);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
+      ctx.lineWidth = 2;
+      roundRect(ctx, cx2 - 450, cy2, 900, 96, 18);
+      ctx.stroke();
+      setFont(ctx, 28, 600, FONT_UI);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = PALETTE.inkSoft;
+      ctx.fillText(corner || 'BNY Wealth · Wealth in Motion 2026 · n = 501 · $10M+ investable assets', cx2, cy2 + 56);
+      ctx.restore();
+    }
+    const a = clamp01((t - 300) / 500);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.textAlign = 'center';
+    setFont(ctx, 54, 700, FONT_DISPLAY);
+    ctx.fillStyle = PALETTE.inkDeep;
+    ctx.fillText('Not a documentation problem.', W * 0.575, H * 0.70);
+    ctx.fillStyle = PALETTE.goldDisplay;
+    ctx.fillText('A perception problem.', W * 0.575, H * 0.70 + 64);
+    // the rule
+    const rw = 360 * easeOutCubic(clamp01((t - 600) / 600));
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.575 - rw / 2, H * 0.70 + 106);
+    ctx.lineTo(W * 0.575 + rw / 2, H * 0.70 + 106);
+    ctx.stroke();
+    ctx.restore();
+    declareOnScreenHeadline('not a documentation problem — a perception problem');
+  }
+  // the reprise — the two numbers + the bridge labels
+  if (phase === 'reprise') {
+    const a = clamp01((t - 400) / 500);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.textAlign = 'center';
+    setFont(ctx, 34, 600, FONT_UI);
+    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.fillText('where we started', W * 0.575, H * 0.175);
+    ctx.restore();
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// TAKEAWAYS — the numbered 1·2·3 with the medallion card
+// ══════════════════════════════════════════════════════════════════════════════
+const TAKE_TITLES = [
+  'Run the scorecard with your attorney',
+  'Tell me your weakest layer',
+  'Send it to the family with the binder',
+];
+
+export function takeawaysScene(g: SceneCtx): void {
+  const { ctx, W, H, t, s } = g;
+  bg(g);
+  const focus = typeof s.focus === 'number' ? (s.focus as number) : -1;
+
+  // the rail — three gold numerals, the completed ones filled
+  const railY = H * 0.185;
+  const railX0 = W * 0.10;
+  ctx.save();
+  setFont(ctx, 46, 800, FONT_DISPLAY);
+  for (let i = 0; i < 3; i++) {
+    const x = railX0 + i * 92;
+    const done = focus >= 0 ? i < focus : false;
+    const active = i === focus;
+    ctx.fillStyle = active ? PALETTE.goldDisplay : done ? rgba(PALETTE.gold, 0.75) : rgba(PALETTE.inkFaint, 0.55);
+    ctx.fillText(String(i + 1), x, railY);
+    if (i < 2) {
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.3);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x + 34, railY - 14);
+      ctx.lineTo(x + 74, railY - 14);
+      ctx.stroke();
+    }
+  }
+  ctx.fillStyle = PALETTE.goldInk;
+  setFont(ctx, LABEL_FLOOR, 700, FONT_UI);
+  ctx.fillText('THREE THINGS BEFORE YOU GO', railX0 + 300, railY);
+  ctx.restore();
+
+  if (focus < 0) {
+    // the preview — three floating cards
+    TAKE_TITLES.forEach((title, i) => {
+      const st = stagger(t, i, 160, 620);
+      if (st <= 0) return;
+      const sup = slideUp(t - i * 160, 620, 36);
+      const cw = W * 0.24, chh = 250;
+      const cx = W * (0.14 + i * 0.29), cy = H * 0.36;
+      ctx.save();
+      ctx.globalAlpha = sup.a;
+      ctx.translate(0, sup.dy);
+      card(ctx, cx, cy, cw, chh, { r: 22 });
+      // the medallion numeral
+      ctx.beginPath();
+      ctx.arc(cx + 74, cy + 74, 40, 0, Math.PI * 2);
+      ctx.fillStyle = rgba(PALETTE.gold, 0.16);
+      ctx.fill();
+      ctx.strokeStyle = PALETTE.gold;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      setFont(ctx, 40, 800, FONT_DISPLAY);
+      ctx.fillStyle = PALETTE.goldDisplay;
+      ctx.textAlign = 'center';
+      ctx.fillText(String(i + 1), cx + 74, cy + 88);
+      // the title — D2: measured against the card's remaining height
+      // (the wrapped block can no longer run under the card's bottom edge)
+      const fit = fitTitleBlock(ctx, title, cw - 64, chh - 172, 34, 600, FONT_UI);
+      setFont(ctx, fit.size, 600, FONT_UI);
+      ctx.fillStyle = PALETTE.ink;
+      ctx.textAlign = 'left';
+      fit.lines.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, cx + 34, cy + 150 + li * fit.lh));
+      ctx.restore();
+    });
+    return;
+  }
+
+  // the focused card — one big medallion card
+  const i = focus;
+  const sup = slideUp(t, 620, 40);
+  const cw = W * 0.60, chh = 440;
+  const cx = W * 0.155, cy = H * 0.30;
+  ctx.save();
+  ctx.globalAlpha = sup.a;
+  ctx.translate(0, sup.dy);
+  card(ctx, cx, cy, cw, chh, { r: 28, glow: rgba(PALETTE.gold, 0.10) });
+  // the medallion
+  ctx.beginPath();
+  ctx.arc(cx + 120, cy + 130, 66, 0, Math.PI * 2);
+  ctx.fillStyle = rgba(PALETTE.gold, 0.14);
+  ctx.fill();
+  ctx.strokeStyle = PALETTE.gold;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  setFont(ctx, 64, 800, FONT_DISPLAY);
+  ctx.fillStyle = PALETTE.goldDisplay;
+  ctx.textAlign = 'center';
+  ctx.fillText(String(i + 1), cx + 120, cy + 152);
+  // the title — D2: measured against the focused card's title zone
+  // (bullets own the card below y+250; the title can never wrap into them)
+  const title = (s.title as string) ?? TAKE_TITLES[i] ?? '';
+  const fit = fitTitleBlock(ctx, title, cw - 260, 170, 52, 700, FONT_DISPLAY, 40);
+  setFont(ctx, fit.size, 700, FONT_DISPLAY);
+  ctx.fillStyle = PALETTE.inkDeep;
+  ctx.textAlign = 'left';
+  fit.lines.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, cx + 220, cy + 96 + li * fit.lh));
+  registerText('takeTitle', cx + 220, cy + 40, cw - 260, fit.lines.length * fit.lh + 20);
+  // the bullets build per sentence
+  const points = (s.points as string[]) ?? [];
+  points.forEach((pt, pi) => {
+    const pa = clamp01((t - 700 - pi * 900) / 420);
+    if (pa <= 0) return;
+    const py = cy + 250 + pi * 58;
+    ctx.save();
+    ctx.globalAlpha = pa;
+    // the gold tick
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx + 60, py - 10);
+    ctx.lineTo(cx + 72, py + 2);
+    ctx.lineTo(cx + 94, py - 22);
+    ctx.stroke();
+    setFont(ctx, 34, 400, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    ctx.fillText(pt, cx + 118, py);
+    ctx.restore();
+  });
+  ctx.restore();
+
+  // U13 (§P2 — THE RHYTHM LAW, THE FIGURE EVERY BEAT): takeaways was the
+  // last figure-less scene type in the film. The focused takeaway gains
+  // the steward on the right margin, presenting the card — he walks in,
+  // settles, and the close's save-frames have a person delivering them.
+  drawSteward(g, 'right', {
+    gesture: 'present',
+    entrance: 'walk',
+    scale: 1.7,
+    look: -0.72,
+    xShift: W * 0.05,
+  });
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// COMMENT PROMPT — the question + the floating reply bubbles
+// ══════════════════════════════════════════════════════════════════════════════
+const BUBBLES = [
+  { text: 'documents — titling is our gap', dot: PALETTE.up },
+  { text: 'governance. we have no council', dot: PALETTE.gold },
+  { text: 'rhythm — nothing on the calendar', dot: PALETTE.down },
+  { text: 'people — the heirs are not ready', dot: PALETTE.up },
+];
+
+export function commentPromptScene(g: SceneCtx): void {
+  const { ctx, W, H, t, s } = g;
+  bg(g);
+  const q = String(s.question ?? '');
+  const sub = String(s.sub ?? '');
+
+  // the YOUR TURN chip
+  kicker(ctx, 'YOUR TURN', W * 0.115, H * 0.185, t);
+
+  // the question — the biggest serif on screen
+  // D1 FIX: the reply wall owns the right column, so the question wraps at
+  // 0.40W (it used to run 0.62W wide — INTO the bubble column's airspace).
+  ctx.save();
+  const sup = slideUp(t, 620, 34);
+  ctx.translate(0, sup.dy);
+  ctx.globalAlpha = sup.a;
+  ctx.textAlign = 'left';
+  const size = 80;
+  setFont(ctx, size, 800, FONT_DISPLAY);
+  ctx.fillStyle = PALETTE.inkDeep;
+  const lines = wrapText(ctx, q, W * 0.44, size, 800);
+  lines.slice(0, 2).forEach((ln, i) => ctx.fillText(ln, W * 0.115, H * 0.27 + i * 92));
+  ctx.restore();
+  declareOnScreenHeadline(q);
+  registerText('commentQ', W * 0.115, H * 0.20, W * 0.44, lines.length * 92 + 30);
+
+  // the sub — the five layers (wrapped inside the left column too)
+  if (sub) {
+    const a = clamp01((t - 500) / 450);
+    ctx.save();
+    ctx.globalAlpha = a;
+    setFont(ctx, 34, 600, FONT_UI);
+    ctx.fillStyle = PALETTE.goldInk;
+    const subLines = wrapText(ctx, sub, W * 0.40, 34, 600);
+    subLines.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, W * 0.115, H * 0.27 + lines.length * 86 + 30 + li * 42));
+    ctx.restore();
+  }
+
+  // the floating reply bubbles — the right column
+  // D1 FIX (CHARACTER OVER UI): the column now ENDS at y ≈ 794 — the old
+  // 4th bubble reached 868, past the engine's own caption zone — and the
+  // Steward moves clear RIGHT of the wall (he stood ON bubble 1 at scale
+  // 2.0, the "presenter overlapping UI = instant bug" frame).
+  // D8 FIX: bubble text rides the 34px LABEL_FLOOR (was 30), wrapped to
+  // the pill — no more under-floor UI text.
+  // D16 (Frame Audit — BALANCED COMMENT PROMPT): the question column
+  // widens to 0.44W at an 80px floor, the reply wall shifts right and
+  // tightens (no crowding at the frame edge), and the Steward stages at
+  // the 1.7 working tier BETWEEN the columns — presenting the wall,
+  // looking at the question.
+  const bx = W * 0.575, bw = 440, bh = 108;
+  BUBBLES.forEach((b, i) => {
+    const bt2 = t - 700 - i * 380;
+    if (bt2 <= 0) return;
+    const sup2 = slideUp(bt2, 560, 30);
+    const by = H * 0.296 + i * 122;
+    ctx.save();
+    ctx.globalAlpha = sup2.a;
+    ctx.translate(0, sup2.dy);
+    card(ctx, bx, by, bw, bh, { r: 18 });
+    // the avatar dot + tail
+    ctx.beginPath();
+    ctx.arc(bx + 44, by + bh / 2, 16, 0, Math.PI * 2);
+    ctx.fillStyle = rgba(b.dot, 0.8);
+    ctx.fill();
+    setFont(ctx, 34, 500, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    ctx.textAlign = 'left';
+    const bls = wrapText(ctx, b.text, bw - 96, 34, 500);
+    bls.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, bx + 78, by + (bls.length > 1 ? 44 : bh / 2 + 12) + li * 40));
+    // the bubble tail pointing at the question
+    ctx.fillStyle = PALETTE.card;
+    ctx.beginPath();
+    ctx.moveTo(bx, by + 30);
+    ctx.lineTo(bx - 18, by + 40);
+    ctx.lineTo(bx, by + 52);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  });
+
+  drawSteward(g, 'right', { gesture: 'pointL', entrance: 'none', scale: 1.7, look: -0.6, xShift: W * 0.075 });
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// END SCREEN — the farewell with the WATCH NEXT click target
+// ══════════════════════════════════════════════════════════════════════════════
+// U16 (§P2 — THE END-SCREEN CHAPTER STAMP): the film's eight chapters as a
+// numbered ledger in the right column — the closing save-frame names the
+// whole architecture (the chapters are the film's own, verbatim).
+const FILM_CHAPTERS = [
+  'The confidence paradox',
+  'What the data actually says',
+  'Gap one — the people problem',
+  'Gap two — no operating system',
+  'Gap three — the technical architecture',
+  'The review rhythm',
+  'The five-layer scorecard',
+  'Kept by removing ambiguity',
+];
+
+export function endScreenScene(g: SceneCtx): void {
+  const { ctx, W, H, t, s } = g;
+  bg(g, { furniture: false });
+
+  // the channel lockup band
+  const name = g.channelName || 'BEYOND THE DOCUMENT';
+  kicker(ctx, name, W * 0.075, H * 0.135, t, 0.9);
+
+  // the teaser card — all art in the left 55%
+  const cx = W * 0.065, cy = H * 0.20, cw = W * 0.46, chh = H * 0.42; // SC19: card bottom clears the 2-row caption pill + 40px law
+  const sup = slideUp(t, 680, 44);
+  ctx.save();
+  ctx.globalAlpha = sup.a;
+  ctx.translate(0, sup.dy);
+  card(ctx, cx, cy, cw, chh, { r: 26, glow: rgba(PALETTE.gold, 0.12) });
+  // the emblem — the column rising inside the card
+  ctx.save();
+  ctx.translate(cx + cw * 0.5, cy + chh * 0.34);
+  drawEmblem3D(ctx, 0, 0, 92, clamp01(t / 900), t, false);
+  ctx.restore();
+  // WATCH NEXT chip + the next title
+  const wt = clamp01((t - 500) / 400);
+  if (wt > 0) {
+    ctx.save();
+    ctx.globalAlpha = wt;
+    setFont(ctx, LABEL_FLOOR, 800, FONT_UI);
+    ctx.fillStyle = PALETTE.goldInk;
+    ctx.textAlign = 'left';
+    ctx.fillText('WATCH NEXT', cx + 48, cy + chh * 0.62);
+    setFont(ctx, 44, 700, FONT_DISPLAY);
+    ctx.fillStyle = PALETTE.inkDeep;
+    const nx = String(s.nextTitle ?? g.nextVideoTitle ?? '');
+    const nls = wrapText(ctx, nx, cw - 96, 44, 700);
+    nls.slice(0, 2).forEach((ln, i) => ctx.fillText(ln, cx + 48, cy + chh * 0.62 + 56 + i * 52));
+    // the bouncing chevron
+    const bounce = Math.sin(t / 320) * 6;
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx + cw - 88, cy + chh * 0.56 + bounce);
+    ctx.lineTo(cx + cw - 64, cy + chh * 0.56 + 18 + bounce);
+    ctx.lineTo(cx + cw - 88, cy + chh * 0.56 + 36 + bounce);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // the subscribe strip — the channel + the sourcing promise
+  const sa = clamp01((t - 700) / 450);
+
+  // U16 — THE CHAPTER STAMP: the eight chapters as a gold-numbered ledger
+  // in the free right column, staggered in after the teaser card lands.
+  // U18 (Frame Audit D17/S4 — THE END SCREEN SELLS THE NEXT CLICK): the
+  // Steward has walked the previous scene out (character-exit), so the list
+  // re-centers into the freed column and lifts to a 32px floor (the widest
+  // entry still clears the frame bound); nothing occludes the ledger.
+  {
+    const stX = W * 0.545, stY = H * 0.215;
+    const stampA = clamp01((t - 800) / 500);
+    if (stampA > 0) {
+      ctx.save();
+      ctx.globalAlpha = stampA;
+      setFont(ctx, LABEL_FLOOR, 800, FONT_UI);
+      ctx.fillStyle = PALETTE.goldInk;
+      ctx.textAlign = 'left';
+      ctx.fillText('IN THIS FILM · EIGHT CHAPTERS', stX, stY);
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.55);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(stX, stY + 18);
+      ctx.lineTo(stX + W * 0.385, stY + 18);
+      ctx.stroke();
+      FILM_CHAPTERS.forEach((cptName, ci) => {
+        const la = clamp01((t - 950 - ci * 130) / 380);
+        if (la <= 0) return;
+        ctx.save();
+        ctx.globalAlpha = la;
+        const ry = stY + 64 + ci * 52;
+        setFont(ctx, 34, 800, FONT_DISPLAY);
+        ctx.fillStyle = rgba(PALETTE.gold, 0.85);
+        ctx.fillText(String(ci + 1), stX, ry);
+        setFont(ctx, 32, 500, FONT_UI);
+        ctx.fillStyle = PALETTE.ink;
+        ctx.fillText(cptName.toUpperCase(), stX + 48, ry);
+        ctx.restore();
+      });
+      ctx.restore();
+    }
+  }
+
+  if (sa > 0) {
+    ctx.save();
+    ctx.globalAlpha = sa;
+    const sx = W * 0.065, sy = H * 0.635, sw = W * 0.46, sh = 92; // SC19: strip bottom 778 <= pill top 818 - 40 clearance
+    card(ctx, sx, sy, sw, sh, { r: 18 });
+    // the avatar mark
+    ctx.fillStyle = rgba(PALETTE.gold, 0.2);
+    ctx.beginPath();
+    ctx.arc(sx + 52, sy + sh / 2, 28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.gold;
+    ctx.fillRect(sx + 49, sy + sh / 2 - 14, 6, 28);
+    ctx.fillRect(sx + 42, sy + sh / 2 - 17, 20, 5);
+    ctx.fillRect(sx + 41, sy + sh / 2 + 12, 22, 5);
+    setFont(ctx, 34, 700, FONT_UI);
+    ctx.fillStyle = PALETTE.ink;
+    ctx.textAlign = 'left';
+    ctx.fillText('SUBSCRIBE — sourced, both sides, no hype', sx + 96, sy + sh / 2 + 12);
+    ctx.restore();
+  }
+
+  // U18: the 6s progress ring on the teaser card — the film's last frame
+  // shows the autoplay countdown (the retention benchmark: the ending owns
+  // the next click; a visible timer keeps the farewell moving).
+  {
+    const ringA = clamp01((t - 900) / 400);
+    if (ringA > 0) {
+      const rgx = cx + cw - 46, rgy = cy + 46;
+      ctx.save();
+      ctx.globalAlpha = ringA;
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.25);
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(rgx, rgy, 24, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = PALETTE.goldDisplay;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(rgx, rgy, 24, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp01(t / 6000));
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // U18: the Steward has walked out with the previous scene (character-exit
+  // grammar) — the end screen belongs to the two click targets and the
+  // chapter ledger. No figure, no occlusion.
+}
