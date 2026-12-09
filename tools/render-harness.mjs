@@ -238,6 +238,10 @@ if (argv.includes('--clip')) {
   ffArgs.push(
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
     ...(mixWav ? ['-c:a', 'aac', '-b:a', '192k', '-shortest'] : []),
+    // H1 (Frame Audit): +faststart on EVERY encode path — moov moves to the
+    // head so seek previews work on HF/YouTube (the chunked path in
+    // render-full.sh already had it; the single-pass path now matches).
+    '-movflags', '+faststart',
     outFile,
   );
   // write frames to disk, then let ffmpeg read the directory (a stdin pipe
@@ -256,6 +260,8 @@ if (argv.includes('--clip')) {
   ffArgs2.push(
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
     ...(mixWav ? ['-c:a', 'aac', '-b:a', '192k', '-shortest'] : []),
+    // H1: the frame-directory encode path carries +faststart too
+    '-movflags', '+faststart',
     outFile,
   );
   const ff = spawnSync('ffmpeg', ffArgs2, { stdio: ['ignore', 'inherit', 'inherit'] });

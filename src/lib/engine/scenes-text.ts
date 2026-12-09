@@ -63,7 +63,7 @@ function stewardText(
     words: wordTexts,
     pointBias: look >= 0 ? 'right' : 'left',
   });
-  const arrived = opts.seat ? blendPose(POSES.sitBack, pose, 0.6) : pose;
+  const arrived = opts.seat ? blendPose(POSES.sitBack, pose, 0.45) : pose; // A4: 0.6 → 0.45 — the perch sits, it no longer crouches
   const effWalkFrom = opts.walkFrom ?? (opts.entrance === 'hurry' ? x - 320 : undefined);
   const effWalkMs = opts.walkMs ?? (opts.entrance === 'hurry' ? 700 : undefined);
   let ex = x;
@@ -194,7 +194,11 @@ export function bigTextScene(g: SceneCtx): void {
     let fs = base;
     setFont(ctx, fs, 800, FONT_DISPLAY);
     const maxW = W * 0.72;
-    while (ctx.measureText(ln).width > maxW && fs > 44) {
+    while (ctx.measureText(ln).width > maxW && fs > 52) {
+      // C2 (Frame Audit): the 3-line fit floor lifts 44 → 52 — long statements
+      // no longer fall from hero (84-100px) to body register mid-film.
+      // Benchmark: the report's R6 ladder (body 36 is for LABELS, not hero
+      // statements; 52 keeps 3-line beats above the label band).
       fs -= 2;
       setFont(ctx, fs, 800, FONT_DISPLAY);
     }
@@ -352,16 +356,26 @@ export function stampCardScene(g: SceneCtx): void {
   // left edge (one stride, after the slam settles) and the fingertip lands
   // ON the plate's lower-left corner — the plate zone he can physically
   // reach at the 1.45 working rig.
-  stewardText(g, cx - pw / 2 - 130, {
+  // C3 (Frame Audit — THE WALK CORRIDOR): the approach clamps to the sub
+  // line's left edge minus a 190px body allowance, so the figure's column
+  // never crosses the reading line at any stamp width. Pure function of
+  // the measured sub — no manual tuning. Benchmark: "text never under the
+  // body" (the film's own U4 rule).
+  const SUB_LEFT = W * 0.58 - (sub ? ((): number => {
+    setFont(ctx, 44, 500, FONT_UI);
+    return ctx.measureText(String(sub)).width / 2;
+  })() : 0);
+  const stewardMark = Math.min(cx - pw / 2 - 130, SUB_LEFT - 190);
+  stewardText(g, stewardMark, {
     scale: 1.45,
     groundY: H * 0.72,
     look: 0.72,
     // U3: the beat's gesture rides through (pe-myth2 = facepalm — the
     // dismay body, not a presenting smile, on the myth-debunk beat).
     gesture: (s.gesture as string) ?? undefined,
-    walkFrom: W * 0.10,
+    walkFrom: Math.max(W * 0.06, stewardMark - W * 0.16),
     walkMs: 950,
-    pointAt: { x: cx - pw / 2 + 6, y: cy + ph / 2 - 40, w: pw - 12, h: ph * 0.6, touch: true, hand: 'point' },
+    pointAt: { x: Math.min(cx - pw / 2 + 6, stewardMark + 320), y: cy + ph / 2 - 40, w: pw - 12, h: ph * 0.6, touch: true, hand: 'point' },
   });
 }
 
@@ -554,7 +568,11 @@ export function scorecardScene(g: SceneCtx): void {
   // The ledger compacts (pitch 124 → 108, active internals tightened) so
   // all five rows + desc end ~70px ABOVE the caption zone; nothing in the
   // film's designed save frame ever fights the captions again.
-  const rowH = focus >= 0 ? 100 : 96;
+  // C1 (Frame Audit): ledger pitch 108 → 116 (row 108/104 + gap 8) — the
+  // save-frame's rows breathe; all five rows + desc still end above the
+  // caption band (178 + 5×116 + 76 = 834 < 906 pill top). Benchmark: the
+  // report's R6 law and the film's own D3 caption-guard bound.
+  const rowH = focus >= 0 ? 108 : 104;
   const rowGap = 8;
   const topY = H * 0.165;
   const lw = W * 0.62;

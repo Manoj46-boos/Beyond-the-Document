@@ -882,7 +882,14 @@ export const SCRIPT: ChapterSpec[] = [
       {
         vo: 'Layer one — Documents. Will, powers of attorney, healthcare directives, and the right trusts — current, signed, and funded. Remember: forty-four percent titling completion in the BNY data. An unfunded trust is an empty container.',
         pauseAfter: 550,
-        scene: P('scorecard', 'sc-five', { focus: 0 }),
+        scene: P('scorecard', 'sc-five', {
+          // A4 (Frame Audit): the sitBack perch ships on two focus beats (the
+          // sit+touch blend lowered to the 0.45 register — it stopped reading
+          // as a crouch), restoring the staging variety the keyed pose was
+          // built for. Benchmark: the report's staging-variety note.
+          seat: true,
+          focus: 0,
+        }),
       },
       {
         vo: 'Layer two — People. Every heir who will receive significant assets has had real, staged exposure to financial decisions before the transfer. Not a surprise. An apprenticeship.',
@@ -902,7 +909,7 @@ export const SCRIPT: ChapterSpec[] = [
       {
         vo: 'Layer five — Rhythm. A review happened in the last twelve months, and the next one is already on the calendar.',
         pauseAfter: 550,
-        scene: P('scorecard', 'sc-five', { focus: 4 }),
+        scene: P('scorecard', 'sc-five', { seat: true, focus: 4 }), // A4: the Rhythm focus beat takes the perch too
       },
       {
         vo: 'If you scored five for five, you are statistically rare — and you should verify that with counsel rather than take a YouTube video\u2019s word for it, including this one.',

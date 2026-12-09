@@ -1119,7 +1119,12 @@ export function pieChart(
     a0 = a1;
   });
   if (opts.donut) {
-    ctx.fillStyle = PALETTE.bgTop;
+    // B10 (Frame Audit): the hole filled with bgTop — DARKER than the plate
+    // behind it — and read as a void punched in the chart. It now fills with
+    // the card-plate tone at 0.9 alpha: an inset disc in the film's own
+    // plate-in-plate language, not a hole. Benchmark: the report's card()
+    // relationship law (an inset surface is LIGHTER-or-equal than its host).
+    ctx.fillStyle = rgba(PALETTE.card, 0.9);
     ctx.beginPath();
     ctx.arc(cx, cy, r * 0.62, 0, Math.PI * 2);
     ctx.fill();

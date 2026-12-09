@@ -70,7 +70,11 @@ export type SceneDrawer = (g: SceneCtx) => void;
 // down for any karaoke window whose words already sit on screen in the
 // serif. The director resets the registry per frame, so a headline only
 // ever suppresses captions on ITS OWN frame — scrub-safe, deterministic.
-const DEDUP_THRESHOLD = 0.6; // ≥60% of the window's words on screen = duplicate
+// E3 (Frame Audit): 0.6 → 0.85 — partial matches no longer stand the
+// captions down mid-sentence; muted-feed viewers keep the spoken words
+// unless the headline genuinely IS the caption. Benchmark: the report's
+// P0-6 continuation law.
+const DEDUP_THRESHOLD = 0.85;
 
 let headlineWords: string[] = [];
 

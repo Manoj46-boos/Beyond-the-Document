@@ -248,10 +248,14 @@ export const INK = {
  *  register above keeps INK unchanged. One taper per camera distance —
  *  the limbs never read as two different characters. */
 export const INK_WORKING = {
-  armNear: [21, 16, 12] as [number, number, number],
-  armFar: [14, 10.5, 8] as [number, number, number],
-  legNear: [26, 20, 15] as [number, number, number],
-  legFar: [17, 13, 10] as [number, number, number],
+  // A2 (Frame Audit): limb mass lifts ~12% at the working register — the
+  // arms stopped reading as wire against the vest mass at side rigs
+  // (1.4–1.7). Benchmark: Becker-grade limb mass as a constant share of
+  // head mass at every camera distance (the report's B5/U2 law).
+  armNear: [23.5, 18, 13] as [number, number, number],
+  armFar: [15.5, 12, 9] as [number, number, number],
+  legNear: [29, 22.5, 17] as [number, number, number],
+  legFar: [19, 14.5, 11] as [number, number, number],
 };
 
 /** Phase 3: the K's 3D language (report §11 Phase 3).

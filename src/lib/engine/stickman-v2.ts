@@ -304,7 +304,7 @@ function drawMouthV2(
   // working) and the open width rides the talk envelope harder; the
   // mouth stays THIRD mass behind the eyes and brows, but it now EXISTS
   // at every rig the film stages speech at.
-  const wFloor = bigFace ? 16 : 13;
+  const wFloor = bigFace ? 19 : 15; // A3 (Frame Audit): the mouth is the face's third mass — floors lift one register so speech reads at working rigs; still behind eyes and brows.
   const mouthCavity = (cx: number, cy: number, rw: number, rh: number): void => {
     // C1 FIX: cavity alpha 0.50 → 0.32 and the tongue hint 0.38 → 0.26 —
     // the open mouth reads as a soft articulated shape, never as the black
@@ -320,6 +320,7 @@ function drawMouthV2(
     ctx.fill();
   };
   const mx = eyeDX * 0.6;
+  const MY = 17; // A3: the mouth anchor drops 2 units — the chin zone stops reading as empty
   ctx.lineCap = 'round';
   ctx.strokeStyle = col;
 
@@ -339,8 +340,8 @@ function drawMouthV2(
       case 'A': // closed (MBP) — flat line, slightly compressed
         ctx.lineWidth = 5;
         ctx.beginPath();
-        ctx.moveTo(mx - w * 0.7, 15);
-        ctx.lineTo(mx + w * 0.7, 15);
+        ctx.moveTo(mx - w * 0.7, MY);
+        ctx.lineTo(mx + w * 0.7, MY);
         ctx.stroke();
         return;
       case 'C': // wide-open register (EH)
@@ -350,12 +351,12 @@ function drawMouthV2(
           const rh = h * (viseme === 'H' ? 1.05 : 0.8) * jawX;
           ctx.fillStyle = col;
           ctx.beginPath();
-          ctx.ellipse(mx, 15, rw, rh, 0, 0, Math.PI * 2);
+          ctx.ellipse(mx, MY, rw, rh, 0, 0, Math.PI * 2);
           ctx.fill();
-          mouthCavity(mx, 15, rw, rh);
+          mouthCavity(mx, MY, rw, rh);
           ctx.fillStyle = '#FDFCF8';
           ctx.beginPath();
-          ctx.ellipse(mx, 15 - rh * 0.32, rw * 0.55, rh * 0.22, 0, 0, Math.PI * 2);
+          ctx.ellipse(mx, MY - rh * 0.32, rw * 0.55, rh * 0.22, 0, 0, Math.PI * 2);
           ctx.fill();
           return;
         }
@@ -366,13 +367,13 @@ function drawMouthV2(
           const rh = h * (viseme === 'E' ? 1.06 : 0.5) * jawX;
           ctx.fillStyle = col;
           ctx.beginPath();
-          ctx.ellipse(mx, 15, rw, rh, 0, 0, Math.PI * 2);
+          ctx.ellipse(mx, MY, rw, rh, 0, 0, Math.PI * 2);
           ctx.fill();
           if (viseme === 'E') {
-            mouthCavity(mx, 15, rw, rh);
+            mouthCavity(mx, MY, rw, rh);
             ctx.fillStyle = '#FDFCF8';
             ctx.beginPath();
-            ctx.ellipse(mx, 15 - rh * 0.35, rw * 0.55, rh * 0.2, 0, 0, Math.PI * 2);
+            ctx.ellipse(mx, MY - rh * 0.35, rw * 0.55, rh * 0.2, 0, 0, Math.PI * 2);
             ctx.fill();
           }
           return;
@@ -388,11 +389,11 @@ function drawMouthV2(
         {
           ctx.fillStyle = col;
           ctx.beginPath();
-          ctx.ellipse(mx, 15, w * 0.75, h * 0.4 * jawX, 0, 0, Math.PI * 2);
+          ctx.ellipse(mx, MY, w * 0.75, h * 0.4 * jawX, 0, 0, Math.PI * 2);
           ctx.fill();
           if (viseme === 'G' && bigFace) {
             ctx.fillStyle = '#FDFCF8';
-            ctx.fillRect(mx - w * 0.55, 13.8, w * 1.1, 2.5);
+            ctx.fillRect(mx - w * 0.55, 15.8, w * 1.1, 2.5);
           }
           return;
         }
@@ -410,12 +411,12 @@ function drawMouthV2(
     const w = Math.min(wFloor + 1, 7 + (talk - 0.85) * 6);
     ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.ellipse(mx, 15, w, w * 0.85 * jawX, 0, 0, Math.PI * 2);
+    ctx.ellipse(mx, MY, w, w * 0.85 * jawX, 0, 0, Math.PI * 2);
     ctx.fill();
-    mouthCavity(mx, 15, w, w * 0.85 * jawX);
+    mouthCavity(mx, MY, w, w * 0.85 * jawX);
     ctx.fillStyle = '#FDFCF8';
     ctx.beginPath();
-    ctx.ellipse(mx, 15 - w * 0.38 * jawX, w * 0.5, w * 0.18 * jawX, 0, 0, Math.PI * 2);
+    ctx.ellipse(mx, MY - w * 0.38 * jawX, w * 0.5, w * 0.18 * jawX, 0, 0, Math.PI * 2);
     ctx.fill();
   } else if (talk > 0.55) {
     // wide-open articulate jaw — C1: height formula 5+20Δ → 4.5+9Δ (the
@@ -424,9 +425,9 @@ function drawMouthV2(
     const h = (4.5 + (talk - 0.55) * 9) * jawX;
     ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.ellipse(mx, 15, w, h, 0, 0, Math.PI * 2);
+    ctx.ellipse(mx, MY, w, h, 0, 0, Math.PI * 2);
     ctx.fill();
-    mouthCavity(mx, 15, w, h);
+    mouthCavity(mx, MY, w, h);
     ctx.fillStyle = '#FDFCF8';
     ctx.beginPath();
     ctx.ellipse(mx, 15 - h * 0.42, w * 0.55, h * 0.26, 0, 0, Math.PI * 2);
@@ -437,9 +438,9 @@ function drawMouthV2(
     const h = (3 + talk * 5.5) * jawX;
     ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.ellipse(mx, 15, w, h, 0, 0, Math.PI * 2);
+    ctx.ellipse(mx, MY, w, h, 0, 0, Math.PI * 2);
     ctx.fill();
-    mouthCavity(mx, 15, w, h);
+    mouthCavity(mx, MY, w, h);
     ctx.fillStyle = '#FDFCF8';
     ctx.beginPath();
     ctx.ellipse(mx, 15 - h * 0.45, w * 0.55, h * 0.26, 0, 0, Math.PI * 2);
@@ -450,9 +451,9 @@ function drawMouthV2(
     // and a thin line was the first thing the feed dissolved.
     ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.moveTo(-9 + mx, 13);
-    ctx.quadraticCurveTo(mx, 14 + smile * 11, 9 + mx, 13);
-    ctx.quadraticCurveTo(mx, 16.5 + smile * 3, -9 + mx, 13);
+    ctx.moveTo(-9 + mx, 15);
+    ctx.quadraticCurveTo(mx, 16 + smile * 11, 9 + mx, 15);
+    ctx.quadraticCurveTo(mx, 18.5 + smile * 3, -9 + mx, 15);
     ctx.closePath();
     ctx.fill();
   } else {
@@ -462,9 +463,9 @@ function drawMouthV2(
     // between sentences.
     ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.moveTo(-8.5 + mx, 13.6);
-    ctx.quadraticCurveTo(mx, 16.2, 8.5 + mx, 13.6);
-    ctx.quadraticCurveTo(mx, 17.6, -8.5 + mx, 13.6);
+    ctx.moveTo(-8.5 + mx, 15.6);
+    ctx.quadraticCurveTo(mx, 18.2, 8.5 + mx, 15.6);
+    ctx.quadraticCurveTo(mx, 19.6, -8.5 + mx, 15.6);
     ctx.closePath();
     ctx.fill();
   }
@@ -2541,32 +2542,61 @@ export function drawStickmanV2(
   // whips on the push-off — a secondary action that says "there is mass
   // and air here", the classic follow-through tell).
   if (r.scarf !== false) {
-    // B3 RE-SPEC (Visual Quality Audit §3.1): the knot compacts — the old
-    // 13×8 ellipse + 26×11 collar band read as a chest plate at hero rigs.
-    // A knot is a knot: 10×6.5 with a 20×9 collar wrap keeps the tied-scarf
-    // read and lets the head/neck anatomy show.
-    ctx.fillStyle = SCARF_MAIN;
+    // A1 / R4 (Frame Audit — SIGNATURE KIT V2): the shipped 10×6.5 knot was
+    // a ~3px red dot at working rigs and the tail hid behind the torso — the
+    // film's ONE crimson signature failed the feed twin. V2: knot ×1.5
+    // (15×9.5), collar ×1.3 (26×12, deep edge so it reads as TIED), and a
+    // VISIBLE forward tail that escapes past the vest hem — drawn here,
+    // after the torso, so it can never be occluded again. Same exclusive
+    // crimson pair; deterministic sway; benchmark: Alan-Becker one-accessory
+    // silhouette identity (the figure must be nameable in 3 s at 320px).
+    const swy = Math.sin(t / 760 + seed * 1.3) * 0.14 + (r.walkPhase !== undefined ? Math.sin(t / 150) * 0.2 : 0);
+    const kx = neckX + Math.sin(0.5 + swy * 0.5) * 20;
+    const ky = neckY + 22;
+    const tx = kx + Math.sin(0.8 + swy) * 19;
+    const ty = ky + 19;
+    const tailSeg = (x0: number, y0: number, x1: number, y1: number, w0: number, w1: number, col: string): void => {
+      ctx.strokeStyle = col;
+      ctx.lineCap = 'round';
+      ctx.lineWidth = w0;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      const mx2 = (x0 + x1) / 2 + w0 * 0.2, my2 = (y0 + y1) / 2;
+      ctx.quadraticCurveTo(mx2, my2, x1, y1);
+      ctx.stroke();
+      ctx.lineWidth = w1;
+      ctx.beginPath();
+      ctx.moveTo(mx2, my2);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+    };
+    tailSeg(neckX, neckY + 6, kx, ky, 9, 6, rgba(SCARF_DEEP, 0.95));
+    tailSeg(kx, ky, tx, ty, 6, 3.2, rgba(SCARF_DEEP, 0.95));
+    tailSeg(neckX, neckY + 4, kx, ky - 1.5, 8, 5.5, SCARF_MAIN);
+    tailSeg(kx, ky - 1.5, tx, ty - 1.5, 5.5, 3, SCARF_MAIN);
+    ctx.strokeStyle = rgba(SCARF_DEEP, 0.85);
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.ellipse(neckX, neckY + 10, 10, 6.5, leanR * 0.6, 0, Math.PI * 2);
+    ctx.moveTo(kx - 3, ky - 2);
+    ctx.lineTo(kx + 3, ky + 1);
+    ctx.stroke();
+    // the collar wrap — wider, with the deep edge so it reads as TIED
+    ctx.fillStyle = SCARF_MAIN;
+    roundRect(ctx, neckX - 13, neckY + 1, 26, 12, 6);
     ctx.fill();
-    // v10 (panel CHAR-3): a deep outline on the knot — at side-host
-    // scale the solid knot read as "a stain"; the two-tone knot reads as
-    // a tied scarf at any size. (U8: crimson pair.)
     ctx.strokeStyle = SCARF_DEEP;
     ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.ellipse(neckX, neckY + 10, 10, 6.5, leanR * 0.6, 0, Math.PI * 2);
+    roundRect(ctx, neckX - 13, neckY + 1, 26, 12, 6);
     ctx.stroke();
-    // P1 scarf v3 (100-judge dossier): the neck-wrap collar — a gold band
-    // around the neck base, drawn after the torso so it sits ON the body.
-    // This is what makes the scarf read as WORN (the tail lives behind the
-    // shoulder, drawn pre-torso); the knot becomes the band's tie knot.
+    // the knot — the tie's mass (V2 15×9.5, deep two-tone outline)
     ctx.fillStyle = SCARF_MAIN;
-    roundRect(ctx, neckX - 10, neckY + 1, 20, 9, 4.5);
+    ctx.beginPath();
+    ctx.ellipse(neckX, neckY + 12, 15, 9.5, leanR * 0.6, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = SCARF_DEEP;
-    ctx.lineWidth = 2;
-    roundRect(ctx, neckX - 10, neckY + 1, 20, 9, 4.5);
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.ellipse(neckX, neckY + 12, 15, 9.5, leanR * 0.6, 0, Math.PI * 2);
     ctx.stroke();
   }
 
@@ -2997,15 +3027,19 @@ export function drawStickmanV2(
     ctx.save();
     ctx.translate(hand.ex + 10, hand.ey - 26);
     ctx.rotate(-0.12 + Math.sin(t / 900 + seed) * 0.02);
+    // B5 (Frame Audit): the card grows 52×64 → 64×82 and the value floor
+    // lifts 15 → 24 rig units (≈ 41px screen at the 1.7 working rig — above
+    // the film's own 34px label floor). The held prop now carries a NUMBER
+    // a viewer can read, not a gesture prop. Benchmark: LABEL_FLOOR 34.
     ctx.fillStyle = PALETTE.card;
-    roundRect(ctx, -4, -30, 52, 64, 7);
+    roundRect(ctx, -4, -34, 64, 82, 8);
     ctx.fill();
     ctx.strokeStyle = ink;
     ctx.lineWidth = 3;
-    roundRect(ctx, -4, -30, 52, 64, 7);
+    roundRect(ctx, -4, -34, 64, 82, 8);
     ctx.stroke();
     ctx.fillStyle = PALETTE.gold;
-    roundRect(ctx, 4, -20, 36, 14, 4);
+    roundRect(ctx, 4, -24, 46, 16, 4);
     ctx.fill();
     // A3 (market review) as amended by V6 (market panel): the card carries
     // the beat's OWN number — the GOLD value only, at a size that reads at
@@ -3013,20 +3047,20 @@ export function drawStickmanV2(
     // 6.5px label (unreadable at every scale) and the gray placeholder
     // bars both retire: a held card is a number, not a decoration.
     if (r.holdCardData) {
-      ctx.font = '800 15px Inter, sans-serif';
-      let vSize = 15;
-      while (vSize > 9 && ctx.measureText(r.holdCardData.value).width > 42) {
+      ctx.font = '800 24px Inter, sans-serif';
+      let vSize = 24;
+      while (vSize > 14 && ctx.measureText(r.holdCardData.value).width > 52) {
         vSize -= 1;
         ctx.font = `800 ${vSize}px Inter, sans-serif`;
       }
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.textAlign = 'left';
-      ctx.fillText(r.holdCardData.value, 5, 14);
+      ctx.fillText(r.holdCardData.value, 6, 20);
     }
     ctx.restore();
     // the grip bar across the card edge — the fingers wrap the short side
     ctx.fillStyle = ink;
-    roundRect(ctx, hand.ex + 2, hand.ey - 34, 12, 30, 5);
+    roundRect(ctx, hand.ex + 2, hand.ey - 38, 12, 34, 5);
     ctx.fill();
   }
   if (r.prop === 'coinStack') {

@@ -80,6 +80,11 @@ interface Group {
   startMs: number;
   endMs: number;
   beatIdx: number; // index into timeline.beats
+  /** E1 (Frame Audit — SEAM DAMPENER): true when this group starts at a
+   *  12s-cap seam MID-BEAT (not at the beat's own start). Entrances and
+   *  exits keyed to the group clock re-fire mid-sentence on such seams;
+   *  the camera damps them to 30% and skips the exit grammar there. */
+  resplit?: boolean;
 }
 
 function computeGroups(tl: Timeline): Group[] {
@@ -172,7 +177,7 @@ function computeGroups(tl: Timeline): Group[] {
         // terminates the loop when the tail fits
         gTo = runEnd;
       }
-      groups.push({ startMs: gFrom, endMs: gTo, beatIdx: i });
+      groups.push({ startMs: gFrom, endMs: gTo, beatIdx: i, resplit: gFrom > runStart + 250 });
       gFrom = gTo;
     }
     i = end + 1;
@@ -289,7 +294,11 @@ function cameraV2(
    *  the film ENDS on its host; an exit animation on the outro both crops
    *  the full-figure close-up (the lift pushed the apex band past the top
    *  edge, sweep-verified) and animates a cut to nothing. */
-  isFinalGroup = false
+  isFinalGroup = false,
+  /** E1 (Frame Audit — SEAM DAMPENER): mid-beat re-split groups run their
+   *  entry amplitudes at 30% — a 300ms camera re-settle mid-sentence was
+   *  motion with no narrative event attached. */
+  resplit = false
 ): void {
   const p = clamp01(gt / Math.max(1, groupDur));
   // scenes that present a single subject push in; comparison scenes pull out
@@ -393,8 +402,9 @@ function cameraV2(
     // BLUEPRINT Phase 5 (report §11): the whip-truck doubles 40 -> 90px
     // (AMP.whipPx) — scene entries land as an operator's settle, paired
     // with the Phase-4 smear on the slam cuts.
-    camX += dir * AMP.whipPx * whip;
-    camY += 4 * whip;
+    const wMul = resplit ? 0.3 : 1;
+    camX += dir * AMP.whipPx * whip * wMul;
+    camY += 4 * whip * wMul;
   }
   // P2 U10 (SIMPLIFY THE CAMERA — RETIRED): the micro-event scheduler
   // (a 700ms push + 14px truck every ~4s in chapters 1-3) fought the
@@ -434,6 +444,11 @@ function cameraV2(
 
   if (hero && hero.scene === sceneType) {
     const e = easeInOutSine(p);
+    // E1 revision (reviewer finding): damping the hero move damped the HELD
+    // framing for the whole resplit group — the cold-open pullback rendered
+    // ~11% larger for 12s. Only the 300ms whip is the mid-sentence transient;
+    // the hero move IS the designed mid-scene reframe. Hero amplitude
+    // restored to full; the whip stays damped to 30%.
     if (hero.move === 'pullback') camScale -= hero.amt * e;
     else if (hero.move === 'push') camScale += hero.amt * e;
     else if (hero.move === 'truck') {
@@ -547,7 +562,7 @@ function cameraV2(
   let charExit = 0;
   if (groupDur > 1400 && !isFinalGroup) {
     const exitP = clamp01((gt - (groupDur - 420)) / 420);
-    const exitStyle = ((groupIdx % 4) + 4) % 4;
+    const exitStyle = resplit ? 2 : ((groupIdx % 4) + 4) % 4; // E1: resplit seams exit via the quiet K-hold, never a walk-out mid-sentence
     if (exitP > 0) {
       const e = Math.pow(exitP, 1.5);
       if (exitStyle === 0) {
@@ -857,7 +872,7 @@ export function drawFrame(
   const allGroups = groupsFor(tl);
   const groupIdx = allGroups.indexOf(group);
   cameraV2(ctx, gt, groupDur, beat.beat.scene.type, beat.chapter, groupIdx, beat.beat.scene.sceneKey,
-    groupIdx === allGroups.length - 1);
+    groupIdx === allGroups.length - 1, group.resplit === true);
   // 1-2% scale punch that decays over 160ms right after each hard cut
   // PANEL-12 / P2-3 (report §14.3): bigText and stampCard land the film's
   // loudest words — their punch amplifies 0.035 → 0.05 so the cut itself

@@ -19,6 +19,8 @@ import { registerRect as registerRectSafe, registerText } from './collision';
 import { registerFigure } from './scale-law';
 import { declareOnScreenHeadline, type SceneCtx } from './scene-context';
 import { paintBg, scenePlate, chapterFamily, setRoomLook } from './theme';
+import { semanticTone, noveltyBeats } from './upgrades';
+import { SCRIPT } from './script-data';
 
 export { sourceTag };
 
@@ -130,7 +132,7 @@ function steward(
   const scale = opts.scale ?? 1.7; // U6: the 1.7 SIDE tier (was 1.3) — same character, one size law
   const groundY = opts.groundY ?? H * 0.68;
   const look = opts.look ?? 0.72;
-  const pose = Stickman.poseAt(beatT, {
+  let pose = Stickman.poseAt(beatT, {
     gesture: opts.gesture ?? 'present',
     speaking,
     seed,
@@ -143,6 +145,22 @@ function steward(
     // pointing slots aim at the hero object, never into dead space.
     pointBias: look >= 0 ? 'right' : 'left',
   });
+  // R5 (Frame Audit U4 — AIM AT): the head yaw and lean COMMIT to the
+  // scene's target — "the figure points at the data" must read as LOOKING
+  // at the data (bearing-solved yaw, capped at the rig's 14°, half carried
+  // into the lean). Benchmark: the report's C5 eyeline law.
+  {
+    const tgt5 = opts.contact ?? (opts.pointAt ? { x: opts.pointAt.x + (opts.pointAt.w ?? 0) / 2, y: opts.pointAt.y + (opts.pointAt.h ?? 0) / 2 } : undefined);
+    if (tgt5) {
+      const shX5 = x + 4 * scale;
+      const shY5 = groundY - 180 * scale;
+      const dx5 = (tgt5.x - shX5) * (look >= 0 ? 1 : -1);
+      const dy5 = tgt5.y - shY5;
+      const bearing5 = Math.atan2(dx5, Math.max(40, Math.abs(dy5) + 120)) / (Math.PI / 180);
+      const yaw5 = Math.max(-14, Math.min(14, bearing5 * 0.5));
+      pose = { ...pose, headYaw: (pose.headYaw ?? 0) + yaw5, lean: (pose.lean ?? 0) + yaw5 * 0.35 };
+    }
+  }
   const exitP = camState.exitCharP;
   let ex = x;
   let walkPhase: number | undefined;
@@ -240,8 +258,41 @@ export function statCardsScene(g: SceneCtx): void {
   // hash % 4 so seven uses no longer collapse onto three compositions.
   const vSeed = Math.abs([...String(g.beat.scene.sceneKey ?? 'st')].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
   const HOLD_KEYS = new Set(['da-card', 'pe-methods', 'te-1014']);
-  let variant = n === 2 ? (['diag', 'ledger', 'bridge', 'hero'] as const)[vSeed % 4] : 'hero';
+  // B9 (Frame Audit — NO 25 S OF THE SAME GRAMMAR): consecutive beats that
+  // share a sceneKey must not repeat the variant. The seed now mixes the
+  // BEAT's own VO (a pure per-beat identity — scrub-safe), and if the
+  // previous beat on the same sceneKey picked the same grammar, this one
+  // rotates one slot. Benchmark: the report's four-grammar rotation law.
+  const beatSeed = Math.abs([...(String(g.beat.scene.sceneKey ?? 'st') + '|' + String(g.beat.vo ?? '').slice(0, 32))].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
+  const VARIANT_ORDER = ['diag', 'ledger', 'bridge', 'hero'] as const;
+  let variant = n === 2 ? VARIANT_ORDER[beatSeed % 4] : 'hero';
   if (HOLD_KEYS.has(String(g.beat.scene.sceneKey ?? '')) && variant === 'ledger') variant = 'hero';
+  {
+    let prevSame = false;
+    let prevVariantPicked: string | null = null;
+    outer: for (const ch of SCRIPT) {
+      for (let bi = 0; bi < ch.beats.length; bi++) {
+        const b = ch.beats[bi];
+        if (b === g.beat) {
+          for (let pj = bi - 1; pj >= 0; pj--) {
+            if (String(ch.beats[pj].scene?.sceneKey) === String(g.beat.scene.sceneKey)) {
+              prevSame = true;
+              const pvSeed = Math.abs([...(String(g.beat.scene.sceneKey) + '|' + String(ch.beats[pj].vo ?? '').slice(0, 32))].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
+              const pn = (ch.beats[pj].scene as { cards?: unknown[] }).cards?.length ?? 0;
+              prevVariantPicked = pn === 2 ? VARIANT_ORDER[pvSeed % 4] : 'hero';
+              break outer;
+            }
+            break; // different sceneKey between — stop
+          }
+          break outer;
+        }
+      }
+    }
+    if (prevSame && prevVariantPicked === variant) {
+      variant = VARIANT_ORDER[(VARIANT_ORDER.indexOf(variant as 'diag') + 1) % 4];
+      if (HOLD_KEYS.has(String(g.beat.scene.sceneKey ?? '')) && variant === 'ledger') variant = 'hero';
+    }
+  }
   const heroCy = variant === 'hero' ? H * 0.32 : cy;
   const heroCh = variant === 'hero' ? 420 : ch;
   const cardX = (i: number) => x0 + i * (heroW + gap) - (variant === 'diag' ? i * 26 : 0);
@@ -503,7 +554,10 @@ export function barsCompareScene(g: SceneCtx): void {
     // the fill
     const growE = easeOutQuad(p);
     const bw = Math.max(8, (b.value / yMax) * chartW * growE);
-    const col = b.tone === 'down' ? PALETTE.downVivid : b.tone === 'gold' ? PALETTE.gold : PALETTE.upVivid;
+    // R1 (Frame Audit U1 — SEMANTIC TONE LAW): 'neutral' is slate, NEVER the
+    // green 'up' family — green is the positive register in every finance
+    // chart grammar, so 'low-confidence' rendered green contradicted the VO.
+    const col = semanticTone(b.tone).vivid;
     const grad = ctx.createLinearGradient(x0, 0, x0 + bw, 0);
     grad.addColorStop(0, hexLerp(col, PALETTE.bgTop, 0.35));
     grad.addColorStop(1, col);
@@ -608,7 +662,7 @@ export function splitNumbersScene(g: SceneCtx): void {
       if (sup.a <= 0) return;
       const x = i === 0 ? px1 : px2;
       ctx.save();
-      ctx.globalAlpha = sup.a * (isPunch ? 0.35 : 1);
+      ctx.globalAlpha = sup.a * (isPunch ? 0.22 : 1);
       ctx.translate(0, sup.dy);
       card(ctx, x, py, panelW, panelH, { r: 30, glow: st.tone === 'gold' ? rgba(PALETTE.gold, 0.12) : undefined });
       setFont(ctx, 128, 800, FONT_DISPLAY);
@@ -616,10 +670,17 @@ export function splitNumbersScene(g: SceneCtx): void {
       ctx.fillStyle = st.tone === 'down' ? PALETTE.downVivid : st.tone === 'gold' ? PALETTE.goldDisplay : PALETTE.inkDeep;
       ctx.fillText(st.big, x + panelW / 2, py + 190);
       registerText(`split:${i}`, x + 40, py + 60, panelW - 80, 150);
-      setFont(ctx, 34, 500, FONT_UI);
-      ctx.fillStyle = PALETTE.inkSoft;
-      const ls = wrapText(ctx, st.label, panelW - 100, 34, 500);
-      ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, x + panelW / 2, py + 248 + li * 44));
+      // B4/R3 (Frame Audit — CLEAN PLATE FOR THE THESIS LINE): through the
+      // punch the panels demote to NUMERAL-ONLY — their label text drops
+      // (it bled through behind the punch line's gold sub, printing
+      // text-on-text on the film's most quotable frame). Benchmark: the
+      // report's "punch line never shares pixels with panel text".
+      if (!isPunch) {
+        setFont(ctx, 34, 500, FONT_UI);
+        ctx.fillStyle = PALETTE.inkSoft;
+        const ls = wrapText(ctx, st.label, panelW - 100, 34, 500);
+        ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, x + panelW / 2, py + 248 + li * 44));
+      }
       ctx.restore();
       const landT = 340 + i * 180;
       if (t - landT > 0 && t - landT < 600) {
@@ -687,7 +748,7 @@ export function splitNumbersScene(g: SceneCtx): void {
     if (a > 0) {
       // a quiet plate behind the thesis so it reads over the dimmed panels
       ctx.save();
-      ctx.globalAlpha = a * 0.55;
+      ctx.globalAlpha = a * 0.30; // R3: panels are numeral-only now — the quiet plate drops one register
       ctx.fillStyle = 'rgba(10,14,22,0.72)';
       roundRect(ctx, W * 0.315, H * 0.40, W * 0.37, 170, 22);
       ctx.fill();
@@ -824,7 +885,10 @@ export function dotGridScene(g: SceneCtx): void {
     const cols = 14;
     const rows = Math.ceil(total / cols);
     const cw = fw / cols, chh = fh / rows;
-    const dotR = Math.min(cw, chh) * 0.30;
+    // B8 (Frame Audit): the 45 un-counted dots are the argument's other
+    // half — dot area rises (fill 0.30→0.34) and the committed ink lifts
+    // 0.75→0.92 so the remainder reads at the feed twin.
+    const dotR = Math.min(cw, chh) * 0.34;
     for (let i = 0; i < total; i++) {
       const col = i % cols, row = Math.floor(i / cols);
       const idx = row * cols + col;
@@ -835,7 +899,7 @@ export function dotGridScene(g: SceneCtx): void {
       const isHi = idx < highlight;
       const pulse = isHi ? 1 + 0.14 * Math.sin(t / 300 + idx * 1.7) : 1;
       const r = dotR * (isHi ? 1.9 : 1) * pulse * appear;
-      ctx.fillStyle = isHi ? PALETTE.gold : rgba(PALETTE.inkSoft, 0.75);
+      ctx.fillStyle = isHi ? PALETTE.gold : rgba(PALETTE.inkSoft, 0.92);
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.fill();
@@ -1129,12 +1193,14 @@ export function balanceScaleScene(g: SceneCtx): void {
     ctx.lineWidth = 2;
     roundRect(ctx, p.x - iw / 2 + 18, 64 - 74, iw - 36, 26, 6);
     ctx.stroke();
-    setFont(ctx, 25, 800, FONT_UI);
+    // B7 (Frame Audit): ingot text 25 → 30 — the trade-off's own words
+    // were the smallest type on any set piece. Benchmark: LABEL_FLOOR 30.
+    setFont(ctx, 30, 800, FONT_UI);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#20262F';
     ctx.fillText(ingot, p.x, 64 - 18);
-    // the pan label
-    setFont(ctx, 30, 800, FONT_UI);
+    // the pan label — B7: 30 → 34 (the label carries the argument)
+    setFont(ctx, 34, 800, FONT_UI);
     ctx.textAlign = 'center';
     ctx.fillStyle = active ? PALETTE.goldDisplay : PALETTE.inkSoft;
     ctx.fillText(p.label, p.x, 148);
@@ -1148,10 +1214,11 @@ export function balanceScaleScene(g: SceneCtx): void {
       const na = clamp01((t - 500) / 450);
       ctx.save();
       ctx.globalAlpha = na;
-      setFont(ctx, 30, 400, FONT_UI);
+      // B7: notes 30 → 34 with the wrap width re-fit
+      setFont(ctx, 34, 400, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
-      const ls = wrapText(ctx, p.notes, 480, 30, 400);
-      ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, p.x - pout * 170, 192 + li * 42));
+      const ls = wrapText(ctx, p.notes, 500, 34, 400);
+      ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, p.x - pout * 170, 196 + li * 44));
       ctx.restore();
       // the active glow
       impactRing(ctx, p.x, 64, t, 100, 120, 1, PALETTE.gold);
@@ -1267,9 +1334,58 @@ export function stateMapScene(g: SceneCtx): void {
       ctx.closePath();
       ctx.fillStyle = 'rgba(26,35,52,0.55)';
       ctx.fill();
-      ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
-      ctx.lineWidth = 3;
+      // B6/R8 (Frame Audit): the outline lifts to 5px @ 0.8 alpha — at the
+      // feed twin the previous 3px@0.5 dropped sub-pixel and the four
+      // plates floated with no geography. The plate pins + dashed leaders
+      // (below) tie each card to its position on the map.
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
+      ctx.lineWidth = 5;
       ctx.stroke();
+      ctx.restore();
+    }
+  }
+  // R8: leader lines + state pins — each regime plate connects to its
+  // position on the mainland outline (dashed gold, dot at the pin).
+  {
+    const a = clamp01((t - 900) / 450);
+    if (a > 0 && states.length) {
+      const mx0 = W * 0.285, mx1 = W * 0.925, my0 = H * 0.245, my1 = H * 0.755;
+      // normalized pin positions (OR/MA/NY/WA on the hand-drawn mainland)
+      const PINS: Record<string, [number, number]> = {
+        OR: [0.09, 0.40], MA: [0.86, 0.28], NY: [0.83, 0.31], WA: [0.11, 0.26],
+      };
+      const pw = W * 0.152, gap = W * 0.020;
+      const x0 = W * 0.295;
+      const py = H * 0.30, ph = H * 0.42;
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.setLineDash([6, 7]);
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.55);
+      ctx.lineWidth = 2.2;
+      states.slice(0, 4).forEach((st, i) => {
+        const pin = PINS[String(st.code)];
+        if (!pin) return;
+        const pxp = x0 + i * (pw + gap) + pw / 2;
+        const pyp = py + ph;
+        const gxp = mx0 + pin[0] * (mx1 - mx0);
+        const gyp = my0 + pin[1] * (my1 - my0);
+        ctx.beginPath();
+        ctx.moveTo(pxp, pyp);
+        ctx.lineTo(gxp, gyp);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = rgba(PALETTE.goldDisplay, 0.9);
+        ctx.beginPath();
+        ctx.arc(gxp, gyp, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = rgba(PALETTE.goldDeep, 0.9);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(gxp, gyp, 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([6, 7]);
+      });
+      ctx.setLineDash([]);
       ctx.restore();
     }
   }
@@ -1382,9 +1498,18 @@ export function trioColumnsScene(g: SceneCtx): void {
   const isSummary = s.summary === true;
   const chipProp = s.chip as { big: string; label: string } | undefined;
 
-  const cw = W * 0.222, gap = W * 0.022;
-  // B1: the three-structure board shifts into the content column; the
-  // Steward walks WITH the active column and grips its edge.
+  // B2/R2 (Frame Audit — BUILD-AWARE BOARD): the built columns always FILL
+  // the content column, so no build state leaves half the frame as empty
+  // field (the shipped col-0 beat ran 21 s with 49% dead air). The
+  // inter-column gap widens to 150px — the steward's body envelope at rig
+  // 1.7 is exactly 150px, so he settles BETWEEN cards and never plates one
+  // (benchmark: the film's own host-vs-content guard envelope; the report's
+  // build-up-board law). col-0 draws ONE full-column card; col-1 two
+  // 510px cards; col-2/summary three cards across 0.66W.
+  const built = col < 0 ? 3 : col + 1;
+  const gap = 150;
+  const boardW = built === 3 ? W * 0.66 : W * 0.62;
+  const cw = (boardW - (built - 1) * gap) / built;
   const x0 = W * 0.29;
   const topY = H * 0.20;
   const chh = H * 0.58;
@@ -1524,17 +1649,28 @@ export function trioColumnsScene(g: SceneCtx): void {
   // at all three structures.
   if (col >= 0) {
     const colX = x0 + col * (cw + gap);
-    // U1/U3 — ONE WALK PER CARD: the steward strides from the previous
-    // column's stance (from deeper left on the first) and settles into
-    // the grip on the column's edge — a presenter moving to the next
-    // exhibit, not a teleport.
-    const walkFrom = col === 0 ? colX - 420 : x0 + (col - 1) * (cw + gap) - 110;
-    steward(g, colX - 110, {
+    // B3/R5 (Frame Audit — THE WALK NEVER PLATES A CARD): the settle mark
+    // sits IN the 150px gap left of the active card (envelope 150px — fits),
+    // and the walk starts from the previous gap mark, so the presenter
+    // moves gap-to-gap and his body never crosses a card's text while
+    // standing. Benchmark: the host-vs-content guard envelope; the report's
+    // "walk the board's outside, never between cards" rule.
+    const mark = colX - 110;
+    const walkFrom = col === 0 ? Math.max(120, x0 - 260) : x0 + (col - 1) * (cw + gap) - 110;
+    // R7 (Frame Audit U6 — NOVELTY BEATS): verb-swap at 30% of the group
+    // swaps the presenter's gesture (present → thumbUp → shrug) — a visible
+    // change on long single-column holds (benchmark: the retention cadence
+    // law — something visibly changes every few seconds).
+    const nbs = noveltyBeats(g.d, String(g.beat.scene.sceneKey));
+    const verbSwaps = nbs.filter((nb) => nb.kind === 'verb-swap' && g.t >= nb.at).length;
+    const gestures = ['present', 'thumbUp', 'shrug'];
+    steward(g, mark, {
       scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,
       walkFrom,
       walkMs: col === 0 ? 1000 : 820,
+      gesture: gestures[Math.min(verbSwaps, 2)],
       // V5: the grip moves to the column's upper-left edge, between the
       // header plate and the name text — anatomically reachable, and clear
       // of the WHAT-chips band (the old mid-height grip plated the chip
@@ -1569,6 +1705,17 @@ export function trioColumnsScene(g: SceneCtx): void {
       const afrW = ctx.measureText(afrText).width + 48;
       chip(ctx, afrText, W - afrW - 30, topY - 52, { size: afrSize, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.5) });
       ctx.restore();
+    }
+  }
+  // R7 (Frame Audit U6 — novelty accent): at the scheduled accent-swap /
+  // take moments the ACTIVE card pulses (ring + border lift) — a visible
+  // change on the long holds the 12s cap only partially covers.
+  for (const nb of noveltyBeats(g.d, String(g.beat.scene.sceneKey))) {
+    if (nb.kind !== 'accent-swap' && nb.kind !== 'take') continue;
+    const dt = g.t - nb.at;
+    if (dt > 0 && dt < 420) {
+      const ax = col >= 0 ? x0 + col * (cw + gap) + cw / 2 : x0 + boardW / 2;
+      impactRing(ctx, ax, topY + 60, g.t, g.t - dt, 150, 1, PALETTE.gold);
     }
   }
   // the summary kicker

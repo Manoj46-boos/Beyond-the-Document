@@ -166,6 +166,28 @@ function drawSteward(
     exitFade = exitP > 0.82 ? clamp01(1 - (exitP - 0.82) / 0.18) : 1;
   }
 
+  // R5 (Frame Audit U3 — THE GESTURE CLOCK): windup → strike →
+  // follow-through keyed to the sentence clock, applied only on PLANTED
+  // poses (walks and exits keep their stride). Anticipation (coil away,
+  // root dips), a 22% overshoot strike, then the damped settle — the
+  // classical pair the report's Part 3 prescribes for every presenting
+  // beat. Benchmark: the report's animation-principles law.
+  if (walkPhase === undefined && exitP === 0 && g.sentenceT !== undefined) {
+    const st5 = g.sentenceT;
+    if (st5 < 160) {
+      const e5 = easeInOutSine(clamp01(st5 / 160));
+      pose = { ...pose, lean: (pose.lean ?? 0) - 6 * e5, rAU: (pose.rAU ?? 0) - 10 * e5, rootY: (pose.rootY ?? 0) + 3 * e5, headTilt: (pose.headTilt ?? 0) + 2.5 * e5 };
+    } else if (st5 < 500) {
+      const k5 = (st5 - 160) / 340;
+      const over5 = k5 < 0.55 ? easeOutCubic(k5 / 0.55) * 1.22 : 1.22 - 0.22 * easeInOutSine(clamp01((k5 - 0.55) / 0.45));
+      pose = { ...pose, lean: (pose.lean ?? 0) + 5 * over5, rAU: (pose.rAU ?? 0) + 16 * over5, rAL: (pose.rAL ?? 0) + 12 * over5, rootY: (pose.rootY ?? 0) - 2.5 * over5, headTilt: (pose.headTilt ?? 0) - 3.5 * over5 };
+    } else if (st5 < 920) {
+      const dt5 = st5 - 500;
+      const s5 = Math.sin((dt5 / 420) * Math.PI) * Math.exp(-dt5 / 210);
+      pose = { ...pose, lean: (pose.lean ?? 0) - 3.5 * s5, headTilt: (pose.headTilt ?? 0) + 2.2 * s5, rootY: (pose.rootY ?? 0) + 1.6 * s5 };
+    }
+  }
+
   // U15: the host on screen IS a pacing event (talk visemes, gesture
   // springs, walk) — register a rolling window so the gate reads presence.
   logEvent(g.t - 20, g.t + 1350, speaking ? 'host-talk' : 'host-hold');
@@ -317,14 +339,18 @@ export function hostScene(g: SceneCtx): void {
     ctx.strokeStyle = rgba(PALETTE.gold, 0.16);
     ctx.lineWidth = 3;
     ctx.lineCap = 'round';
-    const dy = H * 0.86, dx0 = W * 0.06, dw = W * 0.26;
+    // D1 (Frame Audit): the desk sat at 0.86H — INSIDE the caption pill
+    // band (pill ≈ 906-998) — furniture cluttering the film's most
+    // persistent element. The whole desk group drops below it (rail 0.955H,
+    // legs to 0.985H) — benchmark: the caption zone is furniture-free.
+    const dy = H * 0.955, dx0 = W * 0.06, dw = W * 0.26;
     ctx.beginPath();
     ctx.moveTo(dx0, dy);
     ctx.lineTo(dx0 + dw, dy);
     ctx.moveTo(dx0 + dw * 0.1, dy);
-    ctx.lineTo(dx0 + dw * 0.1, dy + H * 0.05);
+    ctx.lineTo(dx0 + dw * 0.1, dy + H * 0.03);
     ctx.moveTo(dx0 + dw * 0.9, dy);
-    ctx.lineTo(dx0 + dw * 0.9, dy + H * 0.05);
+    ctx.lineTo(dx0 + dw * 0.9, dy + H * 0.03);
     ctx.stroke();
     // the ledger on the desk
     ctx.fillStyle = rgba('#3A4763', 0.5);
@@ -569,9 +595,17 @@ export function twinNumbersScene(g: SceneCtx): void {
     ctx.textAlign = 'center';
     setFont(ctx, 66, 800, FONT_DISPLAY);
     ctx.fillStyle = PALETTE.inkDeep;
-    ctx.fillText('Confident.', W * 0.575, H * 0.655);
+    // D3 (Frame Audit): the collide payoff lifts 0.655H → 0.62H — the gap
+    // to the numeral labels grows 60-74px → ~100px on the film's signature
+    // frame (two text systems nearly touching read as crowding).
+    // D3 (Frame Audit, final): the payoff drops to 0.675H with the line
+    // pair tightened 74 → 56 — the gap under the converged numeral labels
+    // grows ~35px → ~57px (+63%), and line two lands at 785px, 11px above
+    // the two-row caption band (796). Phase-locked pair measured after the
+    // E1 hero-damping revert (the reviewer's confound).
+    ctx.fillText('Confident.', W * 0.575, H * 0.675);
     ctx.fillStyle = PALETTE.goldDisplay;
-    ctx.fillText('And unfinished.', W * 0.575, H * 0.655 + 74);
+    ctx.fillText('And unfinished.', W * 0.575, H * 0.675 + 56);
     ctx.restore();
     if (t < 1200) microShake(t, 600);
   }
@@ -812,7 +846,11 @@ export function commentPromptScene(g: SceneCtx): void {
   // tightens (no crowding at the frame edge), and the Steward stages at
   // the 1.7 working tier BETWEEN the columns — presenting the wall,
   // looking at the question.
-  const bx = W * 0.575, bw = 440, bh = 108;
+  // D2 (Frame Audit): the steward's envelope (150px at the 1.7 tier)
+  // overlapped the wall's right edge by ~100px. The wall narrows to 400
+  // and shifts to 0.545W; the steward shifts to 0.86W — a 56px clearance
+  // (benchmark: the collision guard's ≥40px camera envelope).
+  const bx = W * 0.545, bw = 400, bh = 108;
   BUBBLES.forEach((b, i) => {
     const bt2 = t - 700 - i * 380;
     if (bt2 <= 0) return;
@@ -843,7 +881,7 @@ export function commentPromptScene(g: SceneCtx): void {
     ctx.restore();
   });
 
-  drawSteward(g, 'right', { gesture: 'pointL', entrance: 'none', scale: 1.7, look: -0.6, xShift: W * 0.055 });
+  drawSteward(g, 'right', { gesture: 'pointL', entrance: 'none', scale: 1.7, look: -0.6, xShift: W * 0.085 });
 }
 
 // ══════════════════════════════════════════════════════════════════════════════

@@ -6,8 +6,6 @@ import { chapterAccent, drawEmblem3D } from './effects';
 
 import { clamp01, easeInOutSine, easeOutCubic, easeOutQuad, springTo } from './easing';
 import { PALETTE, FONT_UI, FONT_DISPLAY, rgba, roundRect, setFont, TYPE_FLOOR, glowBlob } from './theme';
-import { Stickman, walkIn } from './stickman';
-import { drawStickmanV2 } from './stickman-v2';
 import { registerPill, registerFixed } from './collision';
 import { captionDuplicatesHeadline } from './scene-context';
 // PHASE 4 (FEED THUMB-STOP): the chapter divider joins the stage system.
@@ -636,11 +634,11 @@ export function drawChapterCard(
     ctx.lineTo(bw - 50, -9);
     ctx.stroke();
     ctx.restore();
-    // the host — walks in, settles into the point at the sign/title
-    // P3 (Verdict report): a real walking entrance at 0.55 rig.
-    const arrivePose = Stickman.poseAt(t, { gesture: 'pointR', speaking: false, seed: 3 });
-    const w = walkIn(t, -90, 150, 1250, arrivePose, 0.55, 3);
-    drawStickmanV2(ctx, w.x, sy + 58, 0.55, t, { pose: w.pose, alpha: a, look: 0.9, scarf: true }, 3);
+    // E2 (Frame Audit — CHAPTER-CARD DIET): the 0.55-rig signpost host
+    // (~142px tall → ~24px at the feed twin) retires. A 1.8s flash frame
+    // keeps five nameable layers — numeral, emblem, rule, kicker, title,
+    // rail, map — every one above feed scale. Benchmark: the report's
+    // "sub-gate decoration is deleted, not faded" furniture law.
     ctx.restore();
   }
   ctx.restore();
