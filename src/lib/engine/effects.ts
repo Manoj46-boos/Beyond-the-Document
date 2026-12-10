@@ -898,6 +898,32 @@ export function drawEmblem3D(
   ctx.clip();
   drawK(ctx, x, y, s, W_SHAFT, '#F3DC9E', grow);
   ctx.restore();
+  // F3: capital + two-step plinth — the emblem reads as ARCHITECTURE (a
+  // fluted column with base and abacus), not as a giant serif '1'. The
+  // audit's frame-0 ambiguity fix; the film's own audit moved the mark
+  // left of the wordmark but the numeral read survived.
+  if (grow > 0.1) {
+    const ga = clamp01((grow - 0.1) / 0.5);
+    const capW = W_SHAFT * 1.75, plW1 = W_SHAFT * 2.0, plW2 = W_SHAFT * 2.4;
+    const capH = s * 0.11, plH = s * 0.10;
+    ctx.save();
+    ctx.globalAlpha *= ga;
+    for (const [pw, ph, pyy, fill] of [
+      [capW, capH, -s * 1.02, PALETTE.goldDisplay],
+      [plW1, plH, s * 0.94, '#B08D46'],
+      [plW2, plH, s * 1.06, PALETTE.goldDeep],
+    ] as const) {
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 3;
+      const rx = x - pw / 2, ry = y + pyy;
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(rx, ry, pw, ph, 4) : ctx.rect(rx, ry, pw, ph);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   // the glint — one specular bead on the shaft
   if (grow > 0.8) {
     ctx.globalAlpha *= clamp01((grow - 0.8) / 0.2);

@@ -74,7 +74,7 @@ export type SceneDrawer = (g: SceneCtx) => void;
 // captions down mid-sentence; muted-feed viewers keep the spoken words
 // unless the headline genuinely IS the caption. Benchmark: the report's
 // P0-6 continuation law.
-const DEDUP_THRESHOLD = 0.85;
+const DEDUP_THRESHOLD = 0.7; // R5 (S8): 'where these plans break' vs 'Where the plans break' must dedup — 0.85 partial-match missed it
 
 let headlineWords: string[] = [];
 

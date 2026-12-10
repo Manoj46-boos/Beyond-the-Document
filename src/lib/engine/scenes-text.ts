@@ -6,7 +6,7 @@
 
 import { clamp01, easeOutCubic, easeOutBack, easeInOutSine, hash01, springTo } from './easing';
 import {
-  PALETTE, rgba, roundRect, setFont, card, chip, mixHex,
+  PALETTE, rgba, roundRect, setFont, card, chip, chipWidth, mixHex,
   FONT_DISPLAY, FONT_UI, LABEL_FLOOR,
 } from './theme';
 import { impactRing, microShake, slideUp, popIn, subjectHalo, heroImpact, logEvent } from './effects';
@@ -253,8 +253,8 @@ export function bigTextScene(g: SceneCtx): void {
     ctx.lineWidth = 5;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(centerX - uw / 2, yOf(n - 1) + 64);
-    ctx.lineTo(centerX + uw / 2, yOf(n - 1) + 64);
+    ctx.moveTo(centerX - uw / 2, yOf(n - 1) + 52); // F10: 64 -> 52 — clears the steward's halo on 3-line statements
+    ctx.lineTo(centerX + uw / 2, yOf(n - 1) + 52);
     ctx.stroke();
   }
 
@@ -345,7 +345,10 @@ export function stampCardScene(g: SceneCtx): void {
       ctx.save();
       ctx.globalAlpha = a;
       const label = `${dataChip.big} — ${dataChip.label}`;
-      chip(ctx, label, W * 0.58 - 380, H * 0.66, { size: 32, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.5) });
+      // F25: the chip centers under the sub line (was a fixed -380 offset
+      // that landed inside the steward's walk corridor on narrow stamps).
+      const cw2 = chipWidth(ctx, label, { size: 32, padX: 22 });
+      chip(ctx, label, W * 0.58 - cw2 / 2, H * 0.66, { size: 32, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.5) });
       ctx.restore();
     }
   }
@@ -391,8 +394,11 @@ export function quoteCardScene(g: SceneCtx): void {
 
   // the full-bleed paper band — one deep panel the quote lives on
   // B1: the panel shifts into the content column; the Steward presents it.
-  const by = H * 0.235, bh = H * 0.52;
-  const sup = slideUp(t, 640, 40);
+  const by = H * 0.235, bh = H * 0.46; // F8: panel bottom 0.755H -> 0.695H — a clean gutter above the caption band
+  // F11: the quote no longer opens on dead air — the panel arrives with the
+  // sentence (360ms from t=40, was a 640ms slide the audit measured as ~1.5s
+  // of near-empty frame). Benchmark: content arrives WITH the voice.
+  const sup = slideUp(t - 40, 360, 34);
   ctx.save();
   ctx.globalAlpha = sup.a;
   ctx.translate(0, sup.dy);
@@ -454,7 +460,10 @@ export function quoteCardScene(g: SceneCtx): void {
     return fs;
   };
   lines.forEach((ln, i) => {
-    const la = clamp01((t - 380 - i * 260) / 380);
+    // F11 round-2: the TEXT enters with the panel now (160ms + 160ms stagger,
+    // 300ms fade — was 380ms + 260ms stagger, which kept the panel empty for
+    // ~0.8s after it landed: the dead air the panel-entrance fix alone missed).
+    const la = clamp01((t - 160 - i * 160) / 300);
     if (la <= 0) return;
     const qFs = fitQuote(ln);
     ctx.save();
@@ -576,7 +585,13 @@ export function scorecardScene(g: SceneCtx): void {
   const rowGap = 8;
   const topY = H * 0.165;
   const lw = W * 0.62;
-  const lx = W * 0.285;
+  // F26 alternation: the ledger anchor shifts with focus parity — the
+  // composition itself changes every ~12s on the film's 75-second hold.
+  // (Design choice: the report's 2x3 grid variant could not carry the full
+  // descriptions at cell width without dropping below the film's 34px feed
+  // floor or truncating — the S5 'fit, don't slice' law wins; the
+  // anchor-shift + the per-row meter deliver the same visible-change goal.)
+  const lx = W * 0.285 + (focus % 2 === 1 ? W * 0.035 : 0);
 
   LAYERS.forEach((layer, i) => {
     const ra = clamp01((t - 200 - i * 200) / 380);
@@ -618,6 +633,21 @@ export function scorecardScene(g: SceneCtx): void {
     ctx.textAlign = 'left';
     ctx.fillText(layer.name, lx + 128, y + (active ? 46 : 48));
     registerText(`layer:${i}`, lx, y, lw, rowH);
+    // R5 (F26): the 75-second hold gets a content event per row — a gold
+    // meter fills as the row passes/activates (0 -> 100%), giving the
+    // film's longest single-layout stretch a visible state change every
+    // ~12s. Benchmark: "every sentence gets an image event" (Kurzgesagt
+    // rule) + the report's scorecard monotony flaw.
+    {
+      const meter = active ? clamp01((t - 300) / 900) : passed ? 1 : 0;
+      if (meter > 0) {
+        ctx.save();
+        ctx.fillStyle = rgba(PALETTE.gold, active ? 0.5 : 0.3);
+        roundRect(ctx, lx + 108, y + rowH - 16, (lw - 150) * meter, 7, 4);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
     // D15 (Frame Audit): desc rides 34px (U8: feed type ladder — the
     // smallest reading text in the film was this row desc) and the steward
     // stages at the 1.7 side tier so the person running the test is not
@@ -675,7 +705,7 @@ export function scorecardScene(g: SceneCtx): void {
   // row — the engine's documented grammar); before the layers build, a
   // cleared point at the ledger.
   if (focus >= 0) {
-    stewardText(g, lx - 155, {
+    stewardText(g, lx - 155 - (focus % 2 === 1 ? W * 0.035 : 0), { // F26: the steward holds the left third as the ledger shifts
       scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,
@@ -683,7 +713,9 @@ export function scorecardScene(g: SceneCtx): void {
       // with the focused row's touch-solve it read as a crouch, so the
       // focused rows keep the standing touch grammar.
       seat: false,
-      pointAt: { x: lx, y: topY + focus * (rowH + rowGap), w: lw, h: rowH, touch: true, hand: 'point' },
+      // F27: touch target = the row's numeral medallion (lx+64) — the arm
+      // no longer sweeps across the row's desc text on accent frames.
+      pointAt: { x: lx + 40, y: topY + focus * (rowH + rowGap) + 20, w: 120, h: rowH - 40, touch: true, hand: 'point' },
     });
   } else {
     stewardText(g, lx - 155, {

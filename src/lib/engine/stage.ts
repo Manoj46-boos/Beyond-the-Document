@@ -38,9 +38,9 @@ const STAGE_TABLE: Record<FrameFamily, {
   floorAlpha: number;    // the floor plane's lightening
   floorLines: number;    // perspective lines on the floor
 }> = {
-  host:      { horizonY: 0.70, panels: 4, panelAlpha: 0.22, floorAlpha: 0.16, floorLines: 4 },
-  data:      { horizonY: 0.72, panels: 3, panelAlpha: 0.15, floorAlpha: 0.12, floorLines: 3 },
-  statement: { horizonY: 0.74, panels: 2, panelAlpha: 0.13, floorAlpha: 0.13, floorLines: 2 },
+  host:      { horizonY: 0.70, panels: 4, panelAlpha: 0.34, floorAlpha: 0.24, floorLines: 4 }, // R2 (S6)
+  data:      { horizonY: 0.72, panels: 3, panelAlpha: 0.24, floorAlpha: 0.18, floorLines: 3 }, // R2 (S6)
+  statement: { horizonY: 0.74, panels: 2, panelAlpha: 0.22, floorAlpha: 0.19, floorLines: 2 }, // R2 (S6)
 };
 
 /** scenes that own their own ground keep the atmosphere, yield the lines

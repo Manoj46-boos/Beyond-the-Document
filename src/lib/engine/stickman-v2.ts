@@ -3070,9 +3070,16 @@ export function drawStickmanV2(
     // card leans off the forearm (a held object, never a floating decal).
     // White card, gold number band, ink outline: a miniature of the film's
     // stat-card language, drawn at the near hand so the hold is exact.
+    // UPGRADE KIT U1 (frame-audit P0): the card drew at hand + (+10, −26) —
+    // extending RIGHT of the hand — which at the 1.7 side tier landed the
+    // plate directly ON the scene's hero card, covering the very numeral
+    // being narrated (verified 100s: "501" reads "01", "UHNW" reads "W").
+    // The card now extends LEFT of the hand (toward the figure's own body,
+    // away from the exhibit), and the grip bar tracks the card's right edge.
     notePropDraw('holdCard');
+    const cardW = 64;
     ctx.save();
-    ctx.translate(hand.ex + 10, hand.ey - 26);
+    ctx.translate(hand.ex - cardW + 14, hand.ey - 26);
     ctx.rotate(-0.12 + Math.sin(t / 900 + seed) * 0.02);
     // B5 (Frame Audit): the card grows 52×64 → 64×82 and the value floor
     // lifts 15 → 24 rig units (≈ 41px screen at the 1.7 working rig — above
@@ -3701,16 +3708,16 @@ export function drawStickmanV2(
   if (becker) {
     ctx.fillStyle = faceInk;
     ctx.beginPath();
-    ctx.ellipse(-14 + eyeDX, -6, beckerEyeR * eyeSL, beckerEyeR * eyeOpen * eyeSL, 0, 0, Math.PI * 2);
-    ctx.ellipse(14 + eyeDX, -6, beckerEyeR * eyeSR, beckerEyeR * eyeOpen * eyeSR, 0, 0, Math.PI * 2);
+    ctx.ellipse(-12 + eyeDX, -6, beckerEyeR * eyeSL, beckerEyeR * eyeOpen * eyeSL, 0, 0, Math.PI * 2); // R4 (S10)
+    ctx.ellipse(12 + eyeDX, -6, beckerEyeR * eyeSR, beckerEyeR * eyeOpen * eyeSR, 0, 0, Math.PI * 2); // R4 (S10)
     ctx.fill();
     // D-8: inkDark pupils inside the sclera — the missing focus point was the
     // googly read's root cause
     ctx.fillStyle = inkDark;
     const pupR = Math.max(3.8 * (1 + surprise * 0.28), featureFloor(5.0)); // A4: pupil floor — the focus point survives the feed
     ctx.beginPath();
-    ctx.ellipse(-14 + eyeDX, -6, pupR * eyeSL, pupR * eyeOpen * eyeSL, 0, 0, Math.PI * 2);
-    ctx.ellipse(14 + eyeDX, -6, pupR * eyeSR, pupR * eyeOpen * eyeSR, 0, 0, Math.PI * 2);
+    ctx.ellipse(-12 + eyeDX, -6, pupR * eyeSL, pupR * eyeOpen * eyeSL, 0, 0, Math.PI * 2); // R4 (S10)
+    ctx.ellipse(12 + eyeDX, -6, pupR * eyeSR, pupR * eyeOpen * eyeSR, 0, 0, Math.PI * 2); // R4 (S10)
     ctx.fill();
   } else if (ivory) {
     // PHASE-0: the ivory host ALWAYS wears its eyes — white sclera ovals
@@ -3823,7 +3830,7 @@ export function drawStickmanV2(
     // line lifts 2 head-units ABOVE the glasses rim at every rig — the brow
     // band and the lens wire read as two separate features at side-host
     // scale instead of one fused goggle-mask.
-    const lift = (ivory ? 3.2 : 0) + 2.0;
+    const lift = (ivory ? 3.2 : 0) - 0.6; // R4 (S10): composed brow rest (was +2.0 'startled')
     const y0 = -15.5 - lift - bRaise - dir * Math.tan(bAng) * 4.5;
     const y1 = -13.5 - lift - bRaise + dir * Math.tan(bAng) * 4.5;
     ctx.strokeStyle = becker ? faceInk : inkDark;

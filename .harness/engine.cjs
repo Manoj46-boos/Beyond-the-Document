@@ -499,9 +499,12 @@ function registerFigureArea(sceneKey, label, x, y, wPx, hPx, frameW, frameH, gro
 
 // src/lib/engine/stage.ts
 var STAGE_TABLE = {
-  host: { horizonY: 0.7, panels: 4, panelAlpha: 0.22, floorAlpha: 0.16, floorLines: 4 },
-  data: { horizonY: 0.72, panels: 3, panelAlpha: 0.15, floorAlpha: 0.12, floorLines: 3 },
-  statement: { horizonY: 0.74, panels: 2, panelAlpha: 0.13, floorAlpha: 0.13, floorLines: 2 }
+  host: { horizonY: 0.7, panels: 4, panelAlpha: 0.34, floorAlpha: 0.24, floorLines: 4 },
+  // R2 (S6)
+  data: { horizonY: 0.72, panels: 3, panelAlpha: 0.24, floorAlpha: 0.18, floorLines: 3 },
+  // R2 (S6)
+  statement: { horizonY: 0.74, panels: 2, panelAlpha: 0.22, floorAlpha: 0.19, floorLines: 2 }
+  // R2 (S6)
 };
 var STAGE_SCENE_OVERRIDES = {
   balanceScale: { floorLines: 2, floorAlpha: 0.11 },
@@ -768,6 +771,11 @@ function chip(ctx, text, x, y, opts = {}) {
   ctx.restore();
   return w;
 }
+function chipWidth(ctx, text, opts = {}) {
+  const { size = 28, padX = 22, iconDot } = opts;
+  setFont(ctx, size, 600);
+  return ctx.measureText(text).width + padX * 2 + (iconDot ? size * 0.9 + 10 : 0);
+}
 function glowBlob(ctx, x, y, r, color, alpha) {
   const g = ctx.createRadialGradient(x, y, 0, x, y, r);
   g.addColorStop(0, rgba(color, alpha));
@@ -798,7 +806,7 @@ function scenePlate(ctx, W, H, tone = "neutral", strength = 0.8, family = null, 
   ctx.fillStyle = rgba("#3A4258", lift);
   ctx.fillRect(-96, -96, W + 192, H + 192);
   const toneMain = tone === "up" ? PALETTE.up : tone === "down" ? PALETTE.down : tone === "gold" ? PALETTE.gold : "#5A6C8C";
-  const veilA = (tone === "neutral" ? 0.1 : 0.13) * (strength / 0.8);
+  const veilA = (tone === "neutral" ? 0.13 : 0.17) * (strength / 0.8);
   glowBlob(ctx, W * 0.84, H * 0.14, W * 0.42, toneMain, veilA);
   glowBlob(ctx, W * 0.1, H * 0.88, W * 0.34, toneMain, veilA * 0.55);
   ctx.globalCompositeOperation = "source-over";
@@ -820,11 +828,11 @@ function scenePlate(ctx, W, H, tone = "neutral", strength = 0.8, family = null, 
       const u = hashPanel(i);
       const pw2 = W * (0.075 + hashPanel(i + 40) * 0.045);
       const px = W * (0.08 + u * 0.84) - pw2 / 2;
-      ctx.fillStyle = rgba("#2A3550", 0.24);
+      ctx.fillStyle = rgba("#2A3550", 0.42);
       roundRect(ctx, px, panelTop, pw2, panelBottom - panelTop, 8);
       ctx.fill();
-      ctx.strokeStyle = rgba(PALETTE.gold, 0.42);
-      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
+      ctx.lineWidth = 2.2;
       roundRect(ctx, px, panelTop, pw2, panelBottom - panelTop, 8);
       ctx.stroke();
     }
@@ -1001,7 +1009,10 @@ function paintBg(ctx, W, H, t = 0, chapterTone = "neutral") {
   ctx.fillRect(-96, -96, W + 192, H + 192);
   const pulse = 0.5 + 0.5 * Math.sin(t / 7500);
   const wash = chapterTone === "up" ? PALETTE.up : chapterTone === "down" ? PALETTE.down : chapterTone === "gold" ? PALETTE.gold : "#6B7B99";
-  const strength = chapterTone === "neutral" ? 0.13 : chapterTone === "gold" ? 0.155 : chapterTone === "down" ? 0.12 : 0.14;
+  const strength = (
+    // R10 (S12): washes lifted to the perceptible register (was 0.12-0.155)
+    chapterTone === "neutral" ? 0.16 : chapterTone === "gold" ? 0.2 : chapterTone === "down" ? 0.17 : 0.18
+  );
   ctx.save();
   ctx.globalCompositeOperation = "screen";
   glowBlob(ctx, W * 0.82, H * 0.16 + driftY(t), W * 0.52, wash, strength + 0.012 * pulse);
@@ -1651,6 +1662,28 @@ function drawEmblem3D(ctx, x, y, s, grow, t, face = true, turn = 0) {
   ctx.clip();
   drawK(ctx, x, y, s, W_SHAFT, "#F3DC9E", grow);
   ctx.restore();
+  if (grow > 0.1) {
+    const ga = clamp01((grow - 0.1) / 0.5);
+    const capW = W_SHAFT * 1.75, plW1 = W_SHAFT * 2, plW2 = W_SHAFT * 2.4;
+    const capH = s * 0.11, plH = s * 0.1;
+    ctx.save();
+    ctx.globalAlpha *= ga;
+    for (const [pw, ph, pyy, fill] of [
+      [capW, capH, -s * 1.02, PALETTE.goldDisplay],
+      [plW1, plH, s * 0.94, "#B08D46"],
+      [plW2, plH, s * 1.06, PALETTE.goldDeep]
+    ]) {
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 3;
+      const rx = x - pw / 2, ry = y + pyy;
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(rx, ry, pw, ph, 4) : ctx.rect(rx, ry, pw, ph);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   if (grow > 0.8) {
     ctx.globalAlpha *= clamp01((grow - 0.8) / 0.2);
     const gl = ctx.createRadialGradient(x - s * 0.08, y - s * 0.45, 0.5, x - s * 0.08, y - s * 0.45, s * 0.14);
@@ -1894,7 +1927,7 @@ function drawParticles(ctx, W, H, t, kind, seed) {
 }
 
 // src/lib/engine/scene-context.ts
-var DEDUP_THRESHOLD = 0.85;
+var DEDUP_THRESHOLD = 0.7;
 var headlineWords = [];
 var normWord = (w) => w.toLowerCase().replace(/[^a-z0-9%]/g, "");
 function resetHeadlineDedup() {
@@ -6092,8 +6125,9 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
   }
   if (r.prop === "holdCard") {
     notePropDraw("holdCard");
+    const cardW = 64;
     ctx.save();
-    ctx.translate(hand.ex + 10, hand.ey - 26);
+    ctx.translate(hand.ex - cardW + 14, hand.ey - 26);
     ctx.rotate(-0.12 + Math.sin(t / 900 + seed) * 0.02);
     ctx.fillStyle = PALETTE.card;
     roundRect(ctx, -4, -34, 64, 82, 8);
@@ -6377,14 +6411,14 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
   if (becker) {
     ctx.fillStyle = faceInk;
     ctx.beginPath();
-    ctx.ellipse(-14 + eyeDX, -6, beckerEyeR * eyeSL, beckerEyeR * eyeOpen * eyeSL, 0, 0, Math.PI * 2);
-    ctx.ellipse(14 + eyeDX, -6, beckerEyeR * eyeSR, beckerEyeR * eyeOpen * eyeSR, 0, 0, Math.PI * 2);
+    ctx.ellipse(-12 + eyeDX, -6, beckerEyeR * eyeSL, beckerEyeR * eyeOpen * eyeSL, 0, 0, Math.PI * 2);
+    ctx.ellipse(12 + eyeDX, -6, beckerEyeR * eyeSR, beckerEyeR * eyeOpen * eyeSR, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = inkDark;
     const pupR = Math.max(3.8 * (1 + surprise * 0.28), featureFloor(5));
     ctx.beginPath();
-    ctx.ellipse(-14 + eyeDX, -6, pupR * eyeSL, pupR * eyeOpen * eyeSL, 0, 0, Math.PI * 2);
-    ctx.ellipse(14 + eyeDX, -6, pupR * eyeSR, pupR * eyeOpen * eyeSR, 0, 0, Math.PI * 2);
+    ctx.ellipse(-12 + eyeDX, -6, pupR * eyeSL, pupR * eyeOpen * eyeSL, 0, 0, Math.PI * 2);
+    ctx.ellipse(12 + eyeDX, -6, pupR * eyeSR, pupR * eyeOpen * eyeSR, 0, 0, Math.PI * 2);
     ctx.fill();
   } else if (ivory) {
     const surSclera = scleraR * (1 + surprise * 0.12);
@@ -6451,7 +6485,7 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     const bRaise = pose.browRaise * AMP.browTravelPx;
     const bAng = pose.browAngle * D2R2;
     const x0 = dir * (8 + eyeDX), x1 = dir * (24 + eyeDX);
-    const lift = (ivory ? 3.2 : 0) + 2;
+    const lift = (ivory ? 3.2 : 0) - 0.6;
     const y0 = -15.5 - lift - bRaise - dir * Math.tan(bAng) * 4.5;
     const y1 = -13.5 - lift - bRaise + dir * Math.tan(bAng) * 4.5;
     ctx.strokeStyle = becker ? faceInk : inkDark;
@@ -6833,8 +6867,8 @@ function bigTextScene(g) {
     ctx.lineWidth = 5;
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(centerX - uw / 2, yOf(n - 1) + 64);
-    ctx.lineTo(centerX + uw / 2, yOf(n - 1) + 64);
+    ctx.moveTo(centerX - uw / 2, yOf(n - 1) + 52);
+    ctx.lineTo(centerX + uw / 2, yOf(n - 1) + 52);
     ctx.stroke();
   }
   stewardText(g, W * 0.165, {
@@ -6905,7 +6939,8 @@ function stampCardScene(g) {
       ctx.save();
       ctx.globalAlpha = a;
       const label = `${dataChip.big} \u2014 ${dataChip.label}`;
-      chip(ctx, label, W * 0.58 - 380, H * 0.66, { size: 32, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.5) });
+      const cw2 = chipWidth(ctx, label, { size: 32, padX: 22 });
+      chip(ctx, label, W * 0.58 - cw2 / 2, H * 0.66, { size: 32, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.5) });
       ctx.restore();
     }
   }
@@ -6933,8 +6968,8 @@ function quoteCardScene(g) {
   const lines = s.lines ?? [];
   const kicker2 = String(s.kicker ?? "");
   const icon = String(s.icon ?? "quote");
-  const by = H * 0.235, bh = H * 0.52;
-  const sup = slideUp(t, 640, 40);
+  const by = H * 0.235, bh = H * 0.46;
+  const sup = slideUp(t - 40, 360, 34);
   ctx.save();
   ctx.globalAlpha = sup.a;
   ctx.translate(0, sup.dy);
@@ -6986,7 +7021,7 @@ function quoteCardScene(g) {
     return fs;
   };
   lines.forEach((ln, i) => {
-    const la = clamp01((t - 380 - i * 260) / 380);
+    const la = clamp01((t - 160 - i * 160) / 300);
     if (la <= 0) return;
     const qFs = fitQuote(ln);
     ctx.save();
@@ -7077,7 +7112,7 @@ function scorecardScene(g) {
   const rowGap = 8;
   const topY = H * 0.165;
   const lw = W * 0.62;
-  const lx = W * 0.285;
+  const lx = W * 0.285 + (focus % 2 === 1 ? W * 0.035 : 0);
   LAYERS.forEach((layer, i) => {
     const ra = clamp01((t - 200 - i * 200) / 380);
     if (ra <= 0) return;
@@ -7111,6 +7146,16 @@ function scorecardScene(g) {
     ctx.textAlign = "left";
     ctx.fillText(layer.name, lx + 128, y + (active ? 46 : 48));
     registerText(`layer:${i}`, lx, y, lw, rowH);
+    {
+      const meter = active ? clamp01((t - 300) / 900) : passed ? 1 : 0;
+      if (meter > 0) {
+        ctx.save();
+        ctx.fillStyle = rgba(PALETTE.gold, active ? 0.5 : 0.3);
+        roundRect(ctx, lx + 108, y + rowH - 16, (lw - 150) * meter, 7, 4);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
     setFont(ctx, 34, 400, FONT_UI);
     ctx.fillStyle = PALETTE.inkSoft;
     const ds = wrapText(ctx, layer.desc, lw - 420, 34, 400);
@@ -7156,7 +7201,8 @@ function scorecardScene(g) {
     }
   }
   if (focus >= 0) {
-    stewardText(g, lx - 155, {
+    stewardText(g, lx - 155 - (focus % 2 === 1 ? W * 0.035 : 0), {
+      // F26: the steward holds the left third as the ledger shifts
       scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,
@@ -7164,7 +7210,9 @@ function scorecardScene(g) {
       // with the focused row's touch-solve it read as a crouch, so the
       // focused rows keep the standing touch grammar.
       seat: false,
-      pointAt: { x: lx, y: topY + focus * (rowH + rowGap), w: lw, h: rowH, touch: true, hand: "point" }
+      // F27: touch target = the row's numeral medallion (lx+64) — the arm
+      // no longer sweeps across the row's desc text on accent frames.
+      pointAt: { x: lx + 40, y: topY + focus * (rowH + rowGap) + 20, w: 120, h: rowH - 40, touch: true, hand: "point" }
     });
   } else {
     stewardText(g, lx - 155, {
@@ -7192,8 +7240,8 @@ function drawSteward(g, side, opts = {}) {
   const { ctx, W, H, t, beatT, speaking, wordTimes, wordTexts, s } = g;
   const seed = opts.seed ?? 3;
   const groundY = HOST_GROUND(H);
-  const scale = opts.scale ?? HOST_SCALE;
-  const faceBoost = opts.faceScale ?? (reactionAt(g.beat.scene.sceneKey, t, g.d) > 0.2 ? 1.35 : 1.2);
+  const scale = Math.min(opts.scale ?? HOST_SCALE, (groundY - 130) / 241);
+  const faceBoost = opts.faceScale ?? (reactionAt(g.beat.scene.sceneKey, t, g.d) > 0.2 ? 1.28 : 1.1);
   let x = HOST_X(W, side) + (opts.xShift ?? 0);
   const blkIdx = opts.blockWalk ? stageStartIdx(g.sentenceId) : -1;
   const mv = opts.blockWalk ? stageMoves(g.sentenceId).find((m) => (g.sentenceT ?? 0) >= m.at) : void 0;
@@ -7299,6 +7347,7 @@ function drawSteward(g, side, opts = {}) {
     subject: true,
     figureTag: "steward",
     subjectGroup: g.beat.scene.sceneKey,
+    satchel: opts.satchel ?? false,
     ...opts.pointAt ? { pointAt: opts.pointAt } : {}
   }, seed);
   ctx.restore();
@@ -7368,14 +7417,49 @@ function hostScene(g) {
   const colX = W * 0.42;
   const colW = W * 0.52;
   const headY = H * 0.3;
+  const HOST_STAGINGS = ["standard", "desk", "twoShot", "standard", "desk", "twoShot", "standard", "standard"];
+  const mode = HOST_STAGINGS[g.chapterIdx % HOST_STAGINGS.length];
+  const deskMode = mode === "desk" || s.stage === "desk";
+  const twoShot = mode === "twoShot" && s.stage !== "desk";
   drawSteward(g, side, {
     gesture: s.gesture ?? "present",
     expression: s.expression ?? void 0,
     entrance: s.entrance ?? "walk",
     walkMs: s.walkMs ?? void 0,
+    // desk mode: the steward stands AT the desk edge (a clear shift, not a
+    // new silhouette) and carries his material — the satchel ships here too.
+    xShift: deskMode ? W * 0.045 : 0,
+    satchel: deskMode,
     pointAt: { x: colX, y: headY - 60, w: colW, h: 280, hand: "point", enforce: true },
     blockWalk: true
   });
+  if (twoShot) {
+    const p2x = W * 0.325;
+    const ground2 = H * 0.665;
+    const react = reactionAt(g.beat.scene.sceneKey, t, g.d);
+    const nodClock = Math.sin(t / 2400 + 1.3) * 0.5 + 0.5;
+    const listenPose = blendPose(
+      Stickman.poseAt(t, { gesture: "crossed", seed: 11 }),
+      // R3 round-2: crossed arms hold the mug LOW — the raised-mug band plated the sub line
+      POSES.wry,
+      0.35 + 0.45 * nodClock + react * 0.2
+    );
+    logEvent(g.t - 20, g.t + 1350, "companion-listen");
+    subjectHalo(ctx, p2x, ground2 - 130 * 1.35 * 0.6, 300 * 1.35 * 0.62, 0.3);
+    drawStickmanV2(ctx, p2x, ground2, 1.35, t, {
+      pose: listenPose,
+      look: -0.55,
+      scarf: true,
+      faceScale: 1.1,
+      variant: "prof",
+      prop: "coffee",
+      beatT: t,
+      hostBody: false,
+      subject: true,
+      figureTag: "steward-prof",
+      subjectGroup: g.beat.scene.sceneKey
+    }, 11);
+  }
   if (s.kicker) {
     kicker(ctx, String(s.kicker), colX, headY - 64, t, slideUp(t, 560, 24).a);
   }
@@ -7407,12 +7491,12 @@ function hostScene(g) {
       ctx.restore();
     }
   }
-  if (s.stage === "desk") {
+  if (deskMode) {
     ctx.save();
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.16);
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.32);
+    ctx.lineWidth = 4;
     ctx.lineCap = "round";
-    const dy = H * 0.955, dx0 = W * 0.06, dw = W * 0.26;
+    const dy = H * 0.955, dx0 = W * 0.085, dw = W * 0.26;
     ctx.beginPath();
     ctx.moveTo(dx0, dy);
     ctx.lineTo(dx0 + dw, dy);
@@ -7421,7 +7505,7 @@ function hostScene(g) {
     ctx.moveTo(dx0 + dw * 0.9, dy);
     ctx.lineTo(dx0 + dw * 0.9, dy + H * 0.03);
     ctx.stroke();
-    ctx.fillStyle = rgba("#3A4763", 0.5);
+    ctx.fillStyle = rgba("#3A4763", 0.62);
     roundRect(ctx, dx0 + dw * 0.34, dy - 26, dw * 0.3, 26, 4);
     ctx.fill();
     ctx.strokeStyle = rgba(PALETTE.gold, 0.3);
@@ -7551,10 +7635,22 @@ function twinNumbersScene(g) {
   }
   if (phase === "collide") {
     const cp = easeInOutSine(clamp01(t / 1100));
-    ax = lerp(W * 0.435, W * 0.47, cp);
-    bx = lerp(W * 0.715, W * 0.68, cp);
+    ax = lerp(W * 0.435, W * 0.492, cp);
+    bx = lerp(W * 0.715, W * 0.648, cp);
     aAt = -800;
     bAt = -800;
+    const contactAt = 900;
+    if (t > contactAt && t < contactAt + 360) {
+      const cp2 = easeInOutSine(clamp01((t - contactAt) / 360));
+      const push = Math.sin(cp2 * Math.PI) * 26;
+      ax += push;
+      bx -= push;
+      if (t - contactAt < 640) {
+        impactRing(ctx, (ax + bx) / 2, cy, t, contactAt, 320, 1, PALETTE.gold);
+        sparkles(ctx, (ax + bx) / 2, cy - 40, t, contactAt, { count: 14, radius: 190 });
+        microShake(ctx, t, contactAt, 3.2, 260);
+      }
+    }
   }
   if (phase === "verdict" || phase === "reprise") {
     ax = W * 0.445;
@@ -7569,10 +7665,10 @@ function twinNumbersScene(g) {
   }
   if (phase === "intro" && t > 1200) {
     const wx = lerp(-140, W * 0.235, easeOutCubic(clamp01((t - 1200) / 1700)));
-    const w = walkIn(t - 1200, -140, wx, 1700, Stickman.poseAt(t, { gesture: "present", seed: 5 }), 1.4, 5);
-    subjectHalo(ctx, wx, H * 0.7 - 130 * 1.4 * 0.6, 300 * 1.4 * 0.62, 0.38);
+    const w = walkIn(t - 1200, -140, wx, 1700, Stickman.poseAt(t, { gesture: "present", seed: 5 }), 1.55, 5);
+    subjectHalo(ctx, wx, H * 0.7 - 130 * 1.55 * 0.6, 300 * 1.55 * 0.62, 0.38);
     logEvent(g.t - 20, g.t + 1350, "steward-walk");
-    drawStickmanV2(ctx, wx, H * 0.7, 1.4, t, {
+    drawStickmanV2(ctx, wx, H * 0.7, 1.55, t, {
       pose: w.pose,
       walkPhase: w.phase,
       look: 0.72,
@@ -7612,7 +7708,7 @@ function twinNumbersScene(g) {
       subject: true,
       figureTag: "steward-twin",
       subjectGroup: g.beat.scene.sceneKey,
-      ...phase !== "collide" && aAt !== -1 ? { pointAt: { x: ax - 190, y: cy - 110, w: 380, h: 220, touch: true, hand: "point" } } : {}
+      ...phase !== "collide" && aAt !== -1 ? { pointAt: { x: ax - 214, y: cy - 96, w: 300, h: 180, touch: true, hand: "point" } } : {}
     }, 5);
   }
   if (phase === "collide" && t > 600) {
@@ -7840,7 +7936,7 @@ function commentPromptScene(g) {
     ctx.fill();
     ctx.restore();
   });
-  drawSteward(g, "right", { gesture: "pointL", entrance: "none", scale: 1.7, look: -0.6, xShift: W * 0.085 });
+  drawSteward(g, "right", { gesture: "present", entrance: "none", scale: 1.7, look: -0.6, xShift: W * 0.075 });
 }
 var FILM_CHAPTERS = [
   "The confidence paradox",
@@ -8150,7 +8246,8 @@ function steward(g, x, opts = {}) {
     contact: contactDeferred ? void 0 : opts.contact,
     pointAt: opts.pointAt,
     prop: opts.prop,
-    holdCardData: opts.holdCardData
+    holdCardData: opts.holdCardData,
+    satchel: opts.satchel ?? true
   }, seed);
   if (exitFade < 1) ctx.restore();
   registerFigure(g.beat.scene.sceneKey, "steward-side", "subject", scale, H, false);
@@ -8167,6 +8264,7 @@ function statCardsScene(g) {
   const cy = H * 0.36;
   const ch = 380;
   const vSeed = Math.abs([...String(g.beat.scene.sceneKey ?? "st")].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
+  const ct = Math.min(g.sceneT, g.t);
   const HOLD_KEYS = /* @__PURE__ */ new Set(["da-card", "pe-methods", "te-1014"]);
   const beatSeed = Math.abs([...String(g.beat.scene.sceneKey ?? "st") + "|" + String(g.beat.vo ?? "").slice(0, 32)].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
   const VARIANT_ORDER = ["diag", "ledger", "bridge", "hero"];
@@ -8223,10 +8321,10 @@ function statCardsScene(g) {
   if (variant === "ledger" && n === 2) {
     const rowW = W * 0.62, rowH = 210, rowX = x0 - 60, rowY0 = H * 0.3;
     cards.forEach((c, i) => {
-      const st = stagger(t, i, 260, 680);
+      const st = stagger(ct, i, 260, 680);
       if (st <= 0) return;
       const ry = rowY0 + i * (rowH + 46);
-      const sup = slideUp(t - i * 260, 680, 42);
+      const sup = slideUp(ct - i * 260, 680, 42);
       ctx.save();
       ctx.globalAlpha = sup.a;
       ctx.translate(0, sup.dy);
@@ -8237,8 +8335,8 @@ function statCardsScene(g) {
       ctx.moveTo(rowX + 300, ry + 30);
       ctx.lineTo(rowX + 300, ry + rowH - 30);
       ctx.stroke();
-      const numA = clamp01((t - 300 - i * 260) / 520);
-      const num = /^\d+$/.test(c.big) ? fmtCountUp(parseInt(c.big, 10), numA, {}) : c.big;
+      const numA = clamp01((ct - 300 - i * 260) / 520);
+      const num = /^\d+$/.test(c.big) ? fmtCountUp(parseInt(c.big, 10), 0.4 + 0.6 * numA, {}) : c.big;
       setFont(ctx, 118, 800, FONT_DISPLAY);
       let numSz = 118;
       while (numSz > 64 && ctx.measureText(num).width > 216) {
@@ -8272,9 +8370,9 @@ function statCardsScene(g) {
     return;
   }
   cards.forEach((c, i) => {
-    const st = stagger(t, i, 220, 680);
+    const st = stagger(ct, i, 220, 680);
     if (st <= 0) return;
-    const sup = slideUp(t - i * 220, 680, 42);
+    const sup = slideUp(ct - i * 220, 680, 42);
     const x = cardX(i);
     const y = cardY(i);
     const isHeroPlate = variant === "hero" && i === 0;
@@ -8285,14 +8383,14 @@ function statCardsScene(g) {
     ctx.translate(x, y);
     if (variant === "diag" && i === 1) ctx.rotate(-0.022);
     if (!isAnno) card(ctx, 0, 0, heroW, heroCh, { r: 30, glow: c.tone === "gold" ? rgba(PALETTE.gold, 0.14) : void 0 });
-    const barW = 120 * easeOutCubic(clamp01((t - 400 - i * 220) / 500));
+    const barW = 120 * easeOutCubic(clamp01((ct - 400 - i * 220) / 500));
     if (!isAnno) {
       ctx.fillStyle = c.tone === "down" ? PALETTE.down : c.tone === "gold" ? PALETTE.gold : PALETTE.up;
       roundRect(ctx, 44, 44, barW, 8, 4);
       ctx.fill();
     }
-    const numA = clamp01((t - 260 - i * 220) / 520);
-    const num = /^\d+$/.test(c.big) ? fmtCountUp(parseInt(c.big, 10), numA, {}) : c.big;
+    const numA = clamp01((ct - 260 - i * 220) / 520);
+    const num = /^\d+$/.test(c.big) ? fmtCountUp(parseInt(c.big, 10), 0.4 + 0.6 * numA, {}) : c.big;
     const bigSize = isHeroPlate ? c.big.length > 5 ? 170 : 218 : c.big.length > 5 ? 110 : 150;
     let heroLabelRows = 0;
     if (!isAnno) {
@@ -8311,7 +8409,7 @@ function statCardsScene(g) {
       heroLabelRows = ls.slice(0, 3).length;
       ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, 44, 44 + bigSize + 72 + li * 48));
     } else {
-      const noteA = clamp01((t - 500 - i * 220) / 520);
+      const noteA = clamp01((ct - 500 - i * 220) / 520);
       ctx.save();
       ctx.globalAlpha = noteA;
       card(ctx, -34, 0, 470, 292, { r: 24 });
@@ -8339,15 +8437,18 @@ function statCardsScene(g) {
       ctx.restore();
     }
     if (c.tag && !isAnno) {
-      const ta = clamp01((t - 800 - i * 220) / 420);
-      const tagY = Math.min(heroCh - 64, 44 + bigSize + 72 + heroLabelRows * 48 + 18);
-      if (ta > 0) chip(ctx, c.tag.toUpperCase(), 44, tagY, { size: 28, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45), alpha: ta });
+      const ta = clamp01((ct - 800 - i * 220) / 420);
+      const labelBottom = 44 + bigSize + 72 + Math.max(0, heroLabelRows - 1) * 48 + 14;
+      const fitsBelow = labelBottom + 44 <= heroCh - 12;
+      const tagY = fitsBelow ? labelBottom : 30;
+      const tagX = fitsBelow ? 44 : heroW - 44 - chipWidth(ctx, c.tag.toUpperCase(), { size: 28, padX: 22 });
+      if (ta > 0) chip(ctx, c.tag.toUpperCase(), tagX, tagY, { size: 28, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45), alpha: ta });
     }
     ctx.restore();
     const landT = 420 + i * 220;
-    if (!isAnno && t - landT > 0 && t - landT < 700) {
-      impactRing(ctx, x + heroW / 2, y + heroCh / 2, t, landT, 260, 1, PALETTE.gold);
-      sparkles(ctx, x + heroW - 90, y + 120, t, landT, { count: 8, radius: 130 });
+    if (!isAnno && ct - landT > 0 && ct - landT < 700) {
+      impactRing(ctx, x + heroW / 2, y + heroCh / 2, ct, ct - landT, 260, 1, PALETTE.gold);
+      sparkles(ctx, x + heroW - 90, y + 120, ct, ct - landT, { count: 8, radius: 130 });
     }
   });
   if (variant === "diag" && n === 2) {
@@ -8408,14 +8509,15 @@ function barsCompareScene(g) {
   bg3(g);
   const bars = s.bars ?? [];
   const yMax = s.yMax ?? 100;
+  const ct = Math.min(g.sceneT, g.t);
   const x0 = W * 0.295;
-  const chartW = W * 0.585;
+  const chartW = bars.length <= 3 ? W * 0.66 : W * 0.585;
   const topY = H * 0.26;
   const rowH = Math.min(108, H * 0.44 / Math.max(1, bars.length));
   if (s.title) title(g, String(s.title), x0, H * 0.165);
   bars.forEach((b, i) => {
-    const bt = t - 500 - i * 320;
-    if (t - 260 - i * 320 <= 0) return;
+    const bt = ct - 500 - i * 320;
+    if (ct - 260 - i * 320 <= 0) return;
     const p = clamp01(bt / 900);
     const y = topY + i * rowH;
     ctx.fillStyle = rgba(PALETTE.track, 0.36);
@@ -8471,11 +8573,12 @@ function barsCompareScene(g) {
   ctx.stroke();
   if (bars.length > 0) {
     const lastY = topY + (bars.length - 1) * rowH;
-    steward(g, x0 - 88, {
+    steward(g, x0 - 124, {
+      // F9: 88 -> 124 — the accent swing's apex stays left of the bar labels
       scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,
-      walkFrom: W * 0.06,
+      walkFrom: g.sceneT < 1400 ? W * 0.06 : void 0,
       walkMs: 900,
       contact: { x: x0 + 14, y: lastY + 17, hand: "point" }
     });
@@ -8490,7 +8593,7 @@ function splitNumbersScene(g) {
   const panelW = W * 0.3, panelH = H * 0.42;
   const py = H * 0.3;
   const isPunch = mode === "vs-punch";
-  const px1 = W * 0.315 - (isPunch ? 30 : 0), px2 = W * 0.655 + (isPunch ? 30 : 0);
+  const px1 = W * 0.315 - (isPunch ? 46 : 0), px2 = W * 0.655 + (isPunch ? 46 : 0);
   const midX = (px1 + panelW + px2) / 2;
   if (stats.length > 0) {
     stats.slice(0, 2).forEach((st, i) => {
@@ -8498,7 +8601,7 @@ function splitNumbersScene(g) {
       if (sup.a <= 0) return;
       const x = i === 0 ? px1 : px2;
       ctx.save();
-      ctx.globalAlpha = sup.a * (isPunch ? 0.22 : 1);
+      ctx.globalAlpha = sup.a * (isPunch ? 0.12 : 1);
       ctx.translate(0, sup.dy);
       card(ctx, x, py, panelW, panelH, { r: 30, glow: st.tone === "gold" ? rgba(PALETTE.gold, 0.12) : void 0 });
       if (!isPunch) {
@@ -8622,14 +8725,14 @@ function pieChartScene(g) {
     ctx.strokeStyle = rgba(PALETTE.ink, 0.6);
     ctx.lineWidth = 2;
     ctx.stroke();
-    setFont(ctx, 60, 800, FONT_DISPLAY);
+    setFont(ctx, 56, 800, FONT_DISPLAY);
     ctx.fillStyle = PALETTE.inkDeep;
     ctx.textAlign = "left";
     ctx.fillText(`${sl.value}%`, lx + 52, ly + 10);
     setFont(ctx, 36, 500, FONT_UI);
     ctx.fillStyle = PALETTE.inkSoft;
-    const ls = wrapText(ctx, sl.label, W - 40 - (lx + 240), 36, 500);
-    ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, lx + 230, ly - 8 + li * 42));
+    const ls = wrapText(ctx, sl.label, W - 40 - (lx + 262), 36, 500);
+    ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, lx + 252, ly - 8 + li * 42));
     ctx.restore();
   });
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
@@ -8679,6 +8782,11 @@ function dotGridScene(g) {
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.fill();
+      if (!isHi && appear > 0.9 && r > 6) {
+        ctx.fillStyle = rgba("#0E1420", 0.72);
+        roundRect(ctx, cx - r * 0.22, cy - r * 0.34, r * 0.44, r * 0.68, r * 0.2);
+        ctx.fill();
+      }
       if (isHi && appear > 0.9) {
         ctx.strokeStyle = rgba(PALETTE.ink, 0.4);
         ctx.lineWidth = 1.6;
@@ -8788,14 +8896,33 @@ function stackDiagramScene(g) {
     if (a > 0) {
       ctx.save();
       ctx.globalAlpha = a;
-      setFont(ctx, 40, 700, FONT_DISPLAY);
+      const apx = W * 0.855 - 190, apy = H * 0.255, apw = 380, aph = H * 0.185;
+      ctx.fillStyle = rgba(PALETTE.card, 0.62);
+      roundRect(ctx, apx, apy, apw, aph, 14);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.3);
+      ctx.lineWidth = 2;
+      roundRect(ctx, apx, apy, apw, aph, 14);
+      ctx.stroke();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.45);
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(apx, apy + aph * 0.55);
+      ctx.lineTo(W * 0.82, H * 0.42);
+      ctx.stroke();
+      let qFs = 40;
+      setFont(ctx, qFs, 700, FONT_DISPLAY);
+      while (qFs > 30 && ctx.measureText("\u201CWhat is this money for?\u201D").width > apw - 30) {
+        qFs -= 2;
+        setFont(ctx, qFs, 700, FONT_DISPLAY);
+      }
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.textAlign = "center";
-      ctx.fillText("\u201CWhat is this money for?\u201D", W * 0.905, H * 0.3);
+      ctx.fillText("\u201CWhat is this money for?\u201D", W * 0.855, H * 0.3);
       setFont(ctx, 30, 400, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
       const ls = wrapText(ctx, "the question every heir eventually asks \u2014\nanswered once, in writing, above the legal layer", 300, 30, 400);
-      ls.forEach((ln, li) => ctx.fillText(ln, W * 0.905, H * 0.355 + li * 42));
+      ls.forEach((ln, li) => ctx.fillText(ln, W * 0.855, H * 0.355 + li * 42));
       ctx.restore();
       declareOnScreenHeadline("what is this money for");
     }
@@ -8832,7 +8959,7 @@ function balanceScaleScene(g) {
   const baseY = H * 0.78;
   const inkLine = "#20262F";
   ctx.save();
-  ctx.fillStyle = "#2E3B58";
+  ctx.fillStyle = mixHex(PALETTE.goldWash, PALETTE.goldDeep, 0.55);
   ctx.strokeStyle = inkLine;
   ctx.lineWidth = 6;
   roundRect(ctx, pivot.x - 16, pivot.y, 32, baseY - pivot.y, 8);
@@ -8850,7 +8977,7 @@ function balanceScaleScene(g) {
   ctx.translate(pivot.x, pivot.y);
   ctx.rotate(tilt);
   roundRect(ctx, -armW, -9, armW * 2, 18, 9);
-  ctx.fillStyle = "#384768";
+  ctx.fillStyle = mixHex(PALETTE.gold, PALETTE.goldDeep, 0.35);
   ctx.fill();
   ctx.strokeStyle = inkLine;
   ctx.lineWidth = 8;
@@ -8910,19 +9037,26 @@ function balanceScaleScene(g) {
     ctx.textAlign = "center";
     ctx.fillStyle = "#20262F";
     ctx.fillText(ingot, p.x, 64 - 18);
-    setFont(ctx, 34, 800, FONT_UI);
-    ctx.textAlign = "center";
-    ctx.fillStyle = active ? PALETTE.goldDisplay : PALETTE.inkSoft;
-    ctx.fillText(p.label, p.x - (i === 0 ? -1 : 1) * 170, 148);
     if (active) {
       const pout = i === 0 ? -1 : 1;
       const na = clamp01((t - 500) / 450);
       ctx.save();
       ctx.globalAlpha = na;
-      setFont(ctx, 34, 400, FONT_UI);
+      const slabX = p.x - pout * 240 - 165, slabY = 128, slabW = 330, slabH = 158;
+      ctx.fillStyle = rgba(PALETTE.card, 0.72);
+      roundRect(ctx, slabX, slabY, slabW, slabH, 12);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.4);
+      ctx.lineWidth = 2;
+      roundRect(ctx, slabX, slabY, slabW, slabH, 12);
+      ctx.stroke();
+      setFont(ctx, 32, 700, FONT_UI);
+      ctx.fillStyle = PALETTE.goldInk;
+      ctx.fillText(p.label, slabX + 20, slabY + 44);
+      setFont(ctx, 29, 400, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
-      const ls = wrapText(ctx, p.notes, 500, 34, 400);
-      ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, p.x - pout * 170, 196 + li * 44));
+      const ls = wrapText(ctx, p.notes, 290, 29, 400);
+      ls.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, slabX + 20, slabY + 86 + li * 38));
       ctx.restore();
       impactRing(ctx, p.x, 64, t, 100, 120, 1, PALETTE.gold);
     }
@@ -8967,56 +9101,55 @@ function balanceScaleScene(g) {
   }
 }
 var US_OUTLINE = [
-  [0.04, 0.24],
-  [0.055, 0.36],
-  [0.04, 0.5],
-  [0.075, 0.66],
-  [0.11, 0.74],
-  [0.155, 0.82],
-  [0.2, 0.8],
-  [0.245, 0.74],
-  [0.3, 0.76],
-  [0.345, 0.84],
-  [0.395, 0.86],
-  [0.44, 0.8],
-  [0.48, 0.72],
-  [0.52, 0.7],
-  [0.545, 0.62],
-  [0.585, 0.6],
-  [0.615, 0.52],
-  [0.66, 0.48],
-  [0.71, 0.46],
-  [0.755, 0.4],
-  [0.795, 0.34],
-  [0.845, 0.28],
-  [0.875, 0.22],
-  [0.9, 0.16],
-  [0.935, 0.13],
-  [0.955, 0.19],
-  [0.945, 0.27],
-  [0.96, 0.33],
-  [0.94, 0.4],
-  [0.905, 0.44],
-  [0.875, 0.5],
-  [0.83, 0.52],
-  [0.78, 0.56],
-  [0.73, 0.62],
-  [0.68, 0.66],
-  [0.63, 0.7],
-  [0.585, 0.74],
-  [0.545, 0.78],
-  [0.5, 0.82],
-  [0.45, 0.84],
-  [0.4, 0.86],
-  [0.35, 0.88],
-  [0.3, 0.92],
-  [0.245, 0.94],
-  [0.19, 0.9],
-  [0.14, 0.86],
+  // R8 (F20): a recognizable continental silhouette — west coast, Baja
+  // notch, Gulf, Florida peninsula, Hatteras, New England, Great Lakes.
+  // Benchmark: the report's "a wrong-shape America costs credibility with
+  // US planners" — the map must be a map to the exact audience it names.
+  [0.06, 0.1],
+  [0.02, 0.22],
+  [0.03, 0.34],
+  [0.05, 0.46],
+  [0.03, 0.56],
+  [0.05, 0.68],
   [0.1, 0.8],
-  [0.07, 0.72],
-  [0.045, 0.6],
-  [0.03, 0.44]
+  [0.14, 0.87],
+  [0.17, 0.84],
+  [0.21, 0.9],
+  [0.27, 0.95],
+  [0.32, 1],
+  [0.37, 0.94],
+  [0.41, 0.98],
+  [0.46, 0.92],
+  [0.51, 0.96],
+  [0.55, 0.9],
+  [0.6, 0.94],
+  [0.63, 1],
+  [0.655, 0.93],
+  [0.67, 0.87],
+  [0.7, 0.83],
+  [0.735, 0.79],
+  [0.765, 0.74],
+  [0.79, 0.68],
+  [0.825, 0.62],
+  [0.845, 0.56],
+  [0.86, 0.5],
+  [0.875, 0.46],
+  [0.9, 0.43],
+  [0.925, 0.4],
+  [0.945, 0.36],
+  [0.935, 0.29],
+  [0.9, 0.3],
+  [0.87, 0.27],
+  [0.835, 0.23],
+  [0.795, 0.26],
+  [0.755, 0.19],
+  [0.71, 0.23],
+  [0.665, 0.15],
+  [0.6, 0.11],
+  [0.52, 0.07],
+  [0.4, 0.04],
+  [0.24, 0.02],
+  [0.12, 0.05]
 ];
 function stateMapScene(g) {
   const { ctx, W, H, t, s } = g;
@@ -9060,10 +9193,11 @@ function stateMapScene(g) {
     if (a > 0 && states.length) {
       const mx0 = W * 0.285, mx1 = W * 0.925, my0 = H * 0.245, my1 = H * 0.755;
       const PINS = {
-        OR: [0.09, 0.4],
-        MA: [0.86, 0.28],
-        NY: [0.83, 0.31],
-        WA: [0.11, 0.26]
+        // R8: pins ride the new coastline
+        OR: [0.055, 0.4],
+        MA: [0.885, 0.445],
+        NY: [0.855, 0.49],
+        WA: [0.075, 0.13]
       };
       const pw2 = W * 0.152, gap2 = W * 0.02;
       const x02 = W * 0.295;
@@ -9205,8 +9339,8 @@ function trioColumnsScene(g) {
   const drawTrioSteward = () => {
     if (col >= 0) {
       const colX = x0 + col * (cw + gap);
-      const mark = colX - 158;
-      const walkFrom = col === 0 ? Math.max(120, x0 - 260) : x0 + (col - 1) * (cw + gap) - 158;
+      const mark = colX - 192;
+      const walkFrom = col === 0 ? Math.max(120, x0 - 260) : x0 + (col - 1) * (cw + gap) - 192;
       const nbs = noveltyBeats(g.d, String(g.beat.scene.sceneKey));
       const verbSwaps = nbs.filter((nb) => nb.kind === "verb-swap" && g.t >= nb.at).length;
       const gestures = ["present", "thumbUp", "shrug"];
@@ -9261,14 +9395,19 @@ function trioColumnsScene(g) {
     ctx.fillStyle = PALETTE.inkFaint;
     const nls = wrapText(ctx, tr.name, cw - 44, 34, 600);
     nls.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, x + cw / 2, topY + lift + 136 + li * 38));
+    const nameRows = Math.min(2, nls.length);
+    const whatY = topY + lift + 174 + nameRows * 38;
+    const chipPitch = 62;
+    const chipBottom = whatY + 58 + 3 * chipPitch;
     const whatA = clamp01((t - delay - 300) / 420);
-    if (whatA > 0 && (active || isSummary)) {
+    const chipAlpha = whatA * (active || isSummary ? 1 : 0.55);
+    if (chipAlpha > 0) {
       ctx.save();
-      ctx.globalAlpha = whatA;
+      ctx.globalAlpha = chipAlpha;
       ctx.textAlign = "left";
       setFont(ctx, 34, 700, FONT_UI);
       ctx.fillStyle = PALETTE.goldInk;
-      ctx.fillText("WHAT IT DOES", x + 28, topY + lift + 208);
+      ctx.fillText("WHAT IT DOES", x + 28, whatY);
       tr.chips.forEach((cpt, ci) => {
         const ca = clamp01((t - delay - 380 - ci * 300) / 360);
         if (ca <= 0) return;
@@ -9283,7 +9422,7 @@ function trioColumnsScene(g) {
           setFont(ctx, chipFs, 500, FONT_UI);
           tw = ctx.measureText(cpt).width;
         }
-        const pwid = Math.min(tw + 40, cw - 40), pxp = x + 24, pyp = topY + lift + 232 + ci * 66;
+        const pwid = Math.min(tw + 40, cw - 40), pxp = x + 24, pyp = whatY + 58 + ci * chipPitch;
         ctx.fillStyle = "rgba(34,44,63,0.88)";
         roundRect(ctx, pxp, pyp, pwid, 54, 12);
         ctx.fill();
@@ -9303,9 +9442,10 @@ function trioColumnsScene(g) {
         ctx.save();
         ctx.globalAlpha = prA;
         ctx.textAlign = "left";
+        const costY = Math.max(chipBottom + 14, topY + lift + 452);
         setFont(ctx, 34, 700, FONT_UI);
         ctx.fillStyle = PALETTE.downVivid;
-        ctx.fillText("WHAT IT COSTS", x + 28, topY + lift + 452);
+        ctx.fillText("WHAT IT COSTS", x + 28, costY);
         const vt = tr.verdict ?? tr.prices[0];
         let vFs = 34;
         setFont(ctx, vFs, 700, FONT_UI);
@@ -9315,7 +9455,7 @@ function trioColumnsScene(g) {
           setFont(ctx, vFs, 700, FONT_UI);
           vtw = ctx.measureText(vt).width;
         }
-        const vpw = Math.min(vtw + 104, cw - 40), vpx = x + 24, vpy = topY + lift + 476;
+        const vpw = Math.min(vtw + 104, cw - 40), vpx = x + 24, vpy = costY + 24;
         ctx.fillStyle = "rgba(64,34,42,0.85)";
         roundRect(ctx, vpx, vpy, vpw, 56, 12);
         ctx.fill();
@@ -9654,7 +9794,7 @@ function chapterEntry(ctx, W, H, gt, chapterIdx) {
   const style = chapterIdx % 4;
   ctx.save();
   if (style === 0) {
-    ctx.globalAlpha = 0.2 * fade;
+    ctx.globalAlpha = 0.1 * fade;
     ctx.fillStyle = "#0E1420";
     ctx.fillRect(0, 0, W, H);
   } else if (style === 1) {
@@ -9667,12 +9807,12 @@ function chapterEntry(ctx, W, H, gt, chapterIdx) {
     ctx.fillRect(0, 0, W, H);
   } else if (style === 2) {
     const x = easeOutCubic(p) * W;
-    ctx.globalAlpha = 0.42 * fade + 0.12;
+    ctx.globalAlpha = 0.26 * fade + 0.06;
     ctx.fillStyle = "#0E1420";
     ctx.fillRect(x, 0, W - x, H);
   } else {
     kWipe(ctx, W, H, gt * 1.6, DUR * 1.6);
-    ctx.globalAlpha = 0.18 * fade;
+    ctx.globalAlpha = 0.1 * fade;
     ctx.fillStyle = "#0E1420";
     ctx.fillRect(0, 0, W, H);
   }
@@ -9899,7 +10039,7 @@ function drawFrame(ctx, tl, tMs, opts) {
     if (groupDur > 1400) {
       const exitP = clamp01((gt - (groupDur - 420)) / 420);
       const reactive = reactionNow > 0.04;
-      const veilCap = familyOf(beat.beat.scene.type) === "data" ? 0.22 : 0.5;
+      const veilCap = familyOf(beat.beat.scene.type) === "data" ? 0.12 : 0.5;
       const cap = reactive ? 0 : isChapterBoundary ? exitStyle === 0 ? veilCap : 0.22 : exitStyle === 2 ? 0.22 : 0;
       white = Math.max(white, cap * Math.pow(exitP, 1.6));
       if (exitStyle === 2 && exitP > 0 && !reactive) {
@@ -9907,7 +10047,7 @@ function drawFrame(ctx, tl, tMs, opts) {
       }
     }
     const enterP = clamp01(gt / 140);
-    white = Math.max(white, 0.1 * (1 - enterP));
+    white = Math.max(white, 0.045 * (1 - enterP));
     if (white > 4e-3) {
       ctx.save();
       ctx.globalAlpha = white;

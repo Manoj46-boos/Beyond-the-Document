@@ -665,7 +665,7 @@ function chapterEntry(ctx: CanvasRenderingContext2D, W: number, H: number, gt: n
   ctx.save();
   if (style === 0) {
     // settle — a soft ivory veil thins out while the content settles down
-    ctx.globalAlpha = 0.20 * fade;
+    ctx.globalAlpha = 0.10 * fade; // R8 (S9): settle veil halved
     ctx.fillStyle = '#0E1420';
     ctx.fillRect(0, 0, W, H);
   } else if (style === 1) {
@@ -680,14 +680,14 @@ function chapterEntry(ctx: CanvasRenderingContext2D, W: number, H: number, gt: n
   } else if (style === 2) {
     // wipe — a warm slab slides off right, revealing the scene behind it
     const x = easeOutCubic(p) * W;
-    ctx.globalAlpha = 0.42 * fade + 0.12;
+    ctx.globalAlpha = 0.26 * fade + 0.06; // R8 (S9): wipe veil halved
     ctx.fillStyle = '#0E1420';
     ctx.fillRect(x, 0, W - x, H);
   } else {
     // K-wipe — the brand's own sweep opens the chapter (a lighter, faster
     // pass of the chapter-card transition)
     kWipe(ctx, W, H, gt * 1.6, DUR * 1.6);
-    ctx.globalAlpha = 0.18 * fade;
+    ctx.globalAlpha = 0.10 * fade; // R8 (S9): K-wipe cap halved
     ctx.fillStyle = '#0E1420';
     ctx.fillRect(0, 0, W, H);
   }
@@ -1120,7 +1120,7 @@ export function drawFrame(
       // scenes cap the veil at 0.22 — the exit motion (the truck) still
       // reads; the frame keeps committed ink. Statement/host scenes keep
       // their caps (the slam owns those frames).
-      const veilCap = familyOf(beat.beat.scene.type) === 'data' ? 0.22 : 0.5;
+      const veilCap = familyOf(beat.beat.scene.type) === 'data' ? 0.12 : 0.5; // R8 (S9): data veil halved — cuts keep full value
       const cap = reactive ? 0
         : isChapterBoundary ? (exitStyle === 0 ? veilCap : 0.22) : exitStyle === 2 ? 0.22 : 0;
       white = Math.max(white, cap * Math.pow(exitP, 1.6));
@@ -1129,12 +1129,18 @@ export function drawFrame(
         kWipe(ctx, W, H, exitP * 420 * 1.6, 672);
       }
     }
-    const enterP = clamp01(gt / 140);
-    white = Math.max(white, 0.10 * (1 - enterP));
+      const enterP = clamp01(gt / 140);
+      // UPGRADE KIT R8 (audit S9 — THE CUT THAT DIPS): the 140ms arrival
+      // breath sat at 0.10 ink-navy over every hard cut — a visible dip on
+      // cuts meant to punch (the Kurzgesagt cut-rhythm benchmark keeps
+      // transition frames at full value). Halve it: still softens jaggies,
+      // no longer reads as a flicker. Same for the chapter-boundary data
+      // veil: 0.22 -> 0.12 (the exit truck carries the transition).
+      white = Math.max(white, 0.045 * (1 - enterP));
     if (white > 0.004) {
       ctx.save();
       ctx.globalAlpha = white;
-      ctx.fillStyle = '#0E1420'; // warm ivory, never stark white
+      ctx.fillStyle = '#0E1420'; // ink-navy dip (kept minimal by the R8 caps)
       ctx.fillRect(0, 0, W, H);
       ctx.restore();
     }

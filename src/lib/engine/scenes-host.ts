@@ -63,13 +63,23 @@ function drawSteward(
      *  host crosses to the sentence's assigned stage block mid-sentence
      *  (the 8.2s static budget the module computes) instead of parking. */
     blockWalk?: boolean;
+    /** R3 (S13): carry his material — the satchel prop finally ships. */
+    satchel?: boolean;
   } = {}
 ): void {
   const { ctx, W, H, t, beatT, speaking, wordTimes, wordTexts, s } = g;
   const seed = opts.seed ?? 3;
   const groundY = HOST_GROUND(H);
-  const scale = opts.scale ?? HOST_SCALE;
-  const faceBoost = opts.faceScale ?? (reactionAt(g.beat.scene.sceneKey, t, g.d) > 0.2 ? 1.35 : 1.2); // C5: the working-rig face lifts one register - the mouth READS
+  // UPGRADE KIT U6 (frame-audit P0, ch7 close @19:35): at the 2.55 host rig
+  // the drawn apex rode ~98px from the frame top; the camera push (≤1.12)
+  // plus the faceScale boost lifted the crown INTO the fixed watermark band
+  // (the head plated the lockup, and at the exit lift it clipped at y=0).
+  // The rig now clamps so the apex keeps ≥130px of headroom at the neutral
+  // camera — 1.12× push lands it at ~81px, below the watermark's 76px band.
+  const scale = Math.min(opts.scale ?? HOST_SCALE, (groundY - 130) / 241);
+  // R4 (S11): the calm register drops 1.2 -> 1.1 and the reaction lift 1.35 -> 1.28 —
+  // the stacked boost read bobblehead-adjacent at the 2.55 hero rig; the mouth still READS.
+  const faceBoost = opts.faceScale ?? (reactionAt(g.beat.scene.sceneKey, t, g.d) > 0.2 ? 1.28 : 1.1);
 
   // entrance — a real walk (eased distance, feet planted) or a rise
   let x = HOST_X(W, side) + (opts.xShift ?? 0);
@@ -220,6 +230,7 @@ function drawSteward(
     subject: true,
     figureTag: 'steward',
     subjectGroup: g.beat.scene.sceneKey,
+    satchel: opts.satchel ?? false,
     ...(opts.pointAt ? { pointAt: opts.pointAt } : {}),
   }, seed);
   ctx.restore();
@@ -324,14 +335,58 @@ export function hostScene(g: SceneCtx): void {
   const colX = W * 0.42;
   const colW = W * 0.52;
   const headY = H * 0.30;
+  // R3 (S7 — THE ONE-STAGING FILM): 30% of runtime sat on one left-figure /
+  // right-column composition. Each chapter now opens on a DIFFERENT editorial
+  // staging — the engine already owned every part (the desk silhouette, the
+  // prof cast variant, the coffee prop, the reaction envelope); the beats
+  // never shipped them. Benchmarks: the "second editorial staging" fix from
+  // the audit, the cast-variant system the rig already carries, and the
+  // per-chapter novelty the retention model requires.
+  const HOST_STAGINGS = ['standard', 'desk', 'twoShot', 'standard', 'desk', 'twoShot', 'standard', 'standard'];
+  const mode = HOST_STAGINGS[g.chapterIdx % HOST_STAGINGS.length];
+  const deskMode = mode === 'desk' || s.stage === 'desk';
+  const twoShot = mode === 'twoShot' && s.stage !== 'desk'; // R3: shelf furniture + two-shot coexist (reviewer gap: ch2 lost its companion)
   drawSteward(g, side, {
     gesture: (s.gesture as string) ?? 'present',
     expression: (s.expression as string) ?? undefined,
     entrance: (s.entrance as string) ?? 'walk',
     walkMs: (s.walkMs as number) ?? undefined,
+    // desk mode: the steward stands AT the desk edge (a clear shift, not a
+    // new silhouette) and carries his material — the satchel ships here too.
+    xShift: deskMode ? W * 0.045 : 0,
+    satchel: deskMode,
     pointAt: { x: colX, y: headY - 60, w: colW, h: 280, hand: 'point', enforce: true },
     blockWalk: true,
   });
+  // R3: the TWO-SHOT — the prof (round glasses, wide torso) listens beside
+  // the column and REACTS to the argument (wry blend on a sentence clock).
+  // One-beat silhouette read: a second person in the room.
+  if (twoShot) {
+    const p2x = W * 0.325; // R3 round-2: one step further from the text column
+    const ground2 = H * 0.665;
+    const react = reactionAt(g.beat.scene.sceneKey, t, g.d);
+    const nodClock = Math.sin(t / 2400 + 1.3) * 0.5 + 0.5;
+    const listenPose = blendPose(
+      Stickman.poseAt(t, { gesture: 'crossed', seed: 11 }), // R3 round-2: crossed arms hold the mug LOW — the raised-mug band plated the sub line
+      POSES.wry,
+      0.35 + 0.45 * nodClock + react * 0.2
+    );
+    logEvent(g.t - 20, g.t + 1350, 'companion-listen'); // R3 presence
+    subjectHalo(ctx, p2x, ground2 - 130 * 1.35 * 0.6, 300 * 1.35 * 0.62, 0.3);
+    drawStickmanV2(ctx, p2x, ground2, 1.35, t, {
+      pose: listenPose,
+      look: -0.55,
+      scarf: true,
+      faceScale: 1.1,
+      variant: 'prof',
+      prop: 'coffee',
+      beatT: t,
+      hostBody: false,
+      subject: true,
+      figureTag: 'steward-prof',
+      subjectGroup: g.beat.scene.sceneKey,
+    }, 11);
+  }
 
   if (s.kicker) {
     kicker(ctx, String(s.kicker), colX, headY - 64, t, slideUp(t, 560, 24).a);
@@ -366,16 +421,16 @@ export function hostScene(g: SceneCtx): void {
     }
   }
   // the stage furniture — the desk silhouette when staged at the desk
-  if (s.stage === 'desk') {
+  if (deskMode) { // R3: furniture rides the mode too (reviewer gap: mode-driven desk staging drew no desk)
     ctx.save();
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.16);
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.32); // R3 round-2: the desk must READ at feed scale (was 0.16 hairline)
+    ctx.lineWidth = 4;
     ctx.lineCap = 'round';
     // D1 (Frame Audit): the desk sat at 0.86H — INSIDE the caption pill
     // band (pill ≈ 906-998) — furniture cluttering the film's most
     // persistent element. The whole desk group drops below it (rail 0.955H,
     // legs to 0.985H) — benchmark: the caption zone is furniture-free.
-    const dy = H * 0.955, dx0 = W * 0.06, dw = W * 0.26;
+    const dy = H * 0.955, dx0 = W * 0.085, dw = W * 0.26; // R3 round-2: under the steward's desk-edge stance
     ctx.beginPath();
     ctx.moveTo(dx0, dy);
     ctx.lineTo(dx0 + dw, dy);
@@ -385,7 +440,7 @@ export function hostScene(g: SceneCtx): void {
     ctx.lineTo(dx0 + dw * 0.9, dy + H * 0.03);
     ctx.stroke();
     // the ledger on the desk
-    ctx.fillStyle = rgba('#3A4763', 0.5);
+    ctx.fillStyle = rgba('#3A4763', 0.62);
     roundRect(ctx, dx0 + dw * 0.34, dy - 26, dw * 0.3, 26, 4);
     ctx.fill();
     ctx.strokeStyle = rgba(PALETTE.gold, 0.3);
@@ -557,12 +612,28 @@ export function twinNumbersScene(g: SceneCtx): void {
   if (phase === 'revealB') { aAt = -400; bAt = 120; }
   if (phase === 'collide' || phase === 'verdict' || phase === 'reprise') { aAt = -600; bAt = -500; }
 
-  // the collide convergence — the numerals close in but never overlap
+  // the collide convergence — R6 (F1): the film's namesake moment CONTACTS.
+  // The numerals close in, OVERLAP ~8% for a 360ms beat at the apex, and the
+  // engine's own impact grammar (ring + sparkles + one-frame micro-shake)
+  // fires AT the convergence instant — then they settle to the verdict
+  // positions. Benchmark: the report's "the collide is a near-miss" flaw —
+  // a premium set piece ends in a felt event, not an approach.
   if (phase === 'collide') {
     const cp = easeInOutSine(clamp01(t / 1100));
-    ax = lerp(W * 0.435, W * 0.47, cp);
-    bx = lerp(W * 0.715, W * 0.68, cp);
+    ax = lerp(W * 0.435, W * 0.492, cp);
+    bx = lerp(W * 0.715, W * 0.648, cp);
     aAt = -800; bAt = -800;
+    const contactAt = 900;
+    if (t > contactAt && t < contactAt + 360) {
+      const cp2 = easeInOutSine(clamp01((t - contactAt) / 360));
+      const push = Math.sin(cp2 * Math.PI) * 26; // overlap ~8% of a numeral width at apex
+      ax += push; bx -= push;
+      if (t - contactAt < 640) {
+        impactRing(ctx, (ax + bx) / 2, cy, t, contactAt, 320, 1, PALETTE.gold);
+        sparkles(ctx, (ax + bx) / 2, cy - 40, t, contactAt, { count: 14, radius: 190 });
+        microShake(ctx, t, contactAt, 3.2, 260);
+      }
+    }
   }
   if (phase === 'verdict' || phase === 'reprise') {
     ax = W * 0.445; bx = W * 0.705;
@@ -581,10 +652,10 @@ export function twinNumbersScene(g: SceneCtx): void {
   // (D1 — the caption never covers feet).
   if (phase === 'intro' && t > 1200) {
     const wx = lerp(-140, W * 0.235, easeOutCubic(clamp01((t - 1200) / 1700)));
-    const w = walkIn(t - 1200, -140, wx, 1700, Stickman.poseAt(t, { gesture: 'present', seed: 5 }), 1.4, 5);
-    subjectHalo(ctx, wx, H * 0.70 - 130 * 1.4 * 0.6, 300 * 1.4 * 0.62, 0.38);
+    const w = walkIn(t - 1200, -140, wx, 1700, Stickman.poseAt(t, { gesture: 'present', seed: 5 }), 1.55, 5); // F2: 1.4 -> 1.55 — the left third carries a person
+    subjectHalo(ctx, wx, H * 0.70 - 130 * 1.55 * 0.6, 300 * 1.55 * 0.62, 0.38);
     logEvent(g.t - 20, g.t + 1350, 'steward-walk'); // U15 presence
-    drawStickmanV2(ctx, wx, H * 0.70, 1.4, t, {
+    drawStickmanV2(ctx, wx, H * 0.70, 1.55, t, {
       pose: w.pose,
       walkPhase: w.phase,
       look: 0.72,
@@ -630,7 +701,9 @@ export function twinNumbersScene(g: SceneCtx): void {
       figureTag: 'steward-twin',
       subjectGroup: g.beat.scene.sceneKey,
       ...(phase !== 'collide' && aAt !== -1
-        ? { pointAt: { x: ax - 190, y: cy - 110, w: 380, h: 220, touch: true, hand: 'point' as const } }
+        // F4: the touch rect shifts left of the glyph box so the fingertip
+        // lands BESIDE the serif (the old rect put the finger ON the '6').
+        ? { pointAt: { x: ax - 214, y: cy - 96, w: 300, h: 180, touch: true, hand: 'point' as const } }
         : {}),
     }, 5);
   }
@@ -931,7 +1004,9 @@ export function commentPromptScene(g: SceneCtx): void {
     ctx.restore();
   });
 
-  drawSteward(g, 'right', { gesture: 'pointL', entrance: 'none', scale: 1.7, look: -0.6, xShift: W * 0.085 });
+  // F29: the pointL fingertip rested ON the reply wall's second bubble edge —
+  // the presenting gesture + a wider shift keeps the arm clear of the pills.
+  drawSteward(g, 'right', { gesture: 'present', entrance: 'none', scale: 1.7, look: -0.6, xShift: W * 0.075 }); // F29: 0.075W — clear of the wall, off the frame edge
 }
 
 // ══════════════════════════════════════════════════════════════════════════════

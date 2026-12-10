@@ -548,7 +548,7 @@ export function scenePlate(
     : tone === 'down' ? PALETTE.down
     : tone === 'gold' ? PALETTE.gold
     : '#5A6C8C';
-  const veilA = (tone === 'neutral' ? 0.10 : 0.13) * (strength / 0.8);
+  const veilA = (tone === 'neutral' ? 0.13 : 0.17) * (strength / 0.8); // R10 (S12): the chapter journey READS
   glowBlob(ctx, W * 0.84, H * 0.14, W * 0.42, toneMain, veilA);
   glowBlob(ctx, W * 0.10, H * 0.88, W * 0.34, toneMain, veilA * 0.55);
   ctx.globalCompositeOperation = 'source-over';
@@ -582,11 +582,11 @@ export function scenePlate(
       // U11 (§P1 — MAKE THE ROOM VISIBLE): the furniture hairlines ride the
       // 0.40-0.55 register the report sets — the wall panels and their
       // champagne edges are ARCHITECTURE now, visible at the 320 twin.
-      ctx.fillStyle = rgba('#2A3550', 0.24);
+      ctx.fillStyle = rgba('#2A3550', 0.42); // R2 (S6): the wall READS at feed scale
       roundRect(ctx, px, panelTop, pw, panelBottom - panelTop, 8);
       ctx.fill();
-      ctx.strokeStyle = rgba(PALETTE.gold, 0.42);
-      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.60); // R2 (S6): champagne edge visible
+      ctx.lineWidth = 2.2;
       roundRect(ctx, px, panelTop, pw, panelBottom - panelTop, 8);
       ctx.stroke();
     }
@@ -800,11 +800,11 @@ export function paintBg(
     : chapterTone === 'down' ? PALETTE.down
     : chapterTone === 'gold' ? PALETTE.gold
     : '#6B7B99';
-  const strength =
-    chapterTone === 'neutral' ? 0.13
-    : chapterTone === 'gold' ? 0.155
-    : chapterTone === 'down' ? 0.12
-    : 0.14;
+  const strength = // R10 (S12): washes lifted to the perceptible register (was 0.12-0.155)
+    chapterTone === 'neutral' ? 0.16
+    : chapterTone === 'gold' ? 0.20
+    : chapterTone === 'down' ? 0.17
+    : 0.18;
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
   glowBlob(ctx, W * 0.82, H * 0.16 + driftY(t), W * 0.52, wash, strength + 0.012 * pulse);
