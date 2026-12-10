@@ -132,8 +132,19 @@ function steward(
   const scale = opts.scale ?? 1.7; // U6: the 1.7 SIDE tier (was 1.3) — same character, one size law
   const groundY = opts.groundY ?? H * 0.68;
   const look = opts.look ?? 0.72;
+  // A2/U6 (STAGING VERB ROTATION — market review §2.2): the side steward
+  // shipped ONE verb (stand left, present) across ~25 data beats — the
+  // human layer never changed while the camera did, so the figure became
+  // wallpaper after the grammar was learned. The film's own retention
+  // scheduler (noveltyBeats) now rotates the gesture on the group clock
+  // and fires a lean-in reaction at the first swap: a visible change every
+  // few seconds at the FIGURE, not just the camera. Applies when the
+  // caller gives no gesture or the neutral default; keyed stagings
+  // (trioColumns' own rotation, per-beat gestures) are respected.
+  const explicitGesture = opts.gesture;
+  const wantsRotation = !explicitGesture || explicitGesture === 'present';
   let pose = Stickman.poseAt(beatT, {
-    gesture: opts.gesture ?? 'present',
+    gesture: explicitGesture ?? 'present',
     speaking,
     seed,
     sentenceId: g.sentenceId,
@@ -145,6 +156,36 @@ function steward(
     // pointing slots aim at the hero object, never into dead space.
     pointBias: look >= 0 ? 'right' : 'left',
   });
+  if (wantsRotation) {
+    const nbsA = noveltyBeats(g.d, String(g.beat.scene.sceneKey));
+    const swaps = nbsA.filter((nb) => nb.kind === 'verb-swap' && g.t >= nb.at).length;
+    if (swaps > 0) {
+      const rot = ['present', 'thumbUp', 'shrug'];
+      const alt = Stickman.poseAt(beatT, {
+        gesture: rot[Math.min(swaps, rot.length - 1)],
+        speaking,
+        seed: seed + swaps,
+        sentenceId: g.sentenceId,
+        prevSentenceId: g.prevSentenceId,
+        sentenceT: g.sentenceT,
+        wordTimes,
+        words: wordTexts,
+        pointBias: look >= 0 ? 'right' : 'left',
+      });
+      pose = blendPose(pose, alt, 0.8);
+      // the lean-in reaction — for ~700ms after the first swap the figure
+      // leans INTO the data with a brow raise (anticipation → accent).
+      const firstAt = nbsA.find((nb) => nb.kind === 'verb-swap')?.at ?? -1;
+      const since = g.t - firstAt;
+      if (since >= 0 && since < 700) {
+        pose = {
+          ...pose,
+          lean: (pose.lean ?? 0) + 8 * Math.sin(Math.PI * (since / 700)),
+          browRaise: (pose.browRaise ?? 0) + 0.3,
+        };
+      }
+    }
+  }
   // R5 (Frame Audit U4 — AIM AT): the head yaw and lean COMMIT to the
   // scene's target — "the figure points at the data" must read as LOOKING
   // at the data (bearing-solved yaw, capped at the rig's 14°, half carried
@@ -515,9 +556,19 @@ export function statCardsScene(g: SceneCtx): void {
       gesture: (s.gesture as string) ?? 'present',
       look: 0.72,
       groundY: H * 0.72,
-      contact: holdIt ? undefined : { x: x0 + 10, y: heroCy + heroCh * 0.58, hand: 'fist' },
-      prop: holdIt ? 'holdCard' : undefined,
-      holdCardData: holdIt ? { value: cards[0].big, label: cards[0].label } : undefined,
+      prop: holdIt && cards.length > 1 ? 'holdCard' : undefined,
+      // B10/U11 (THE HELD CARD IS A SECOND FACT, NEVER AN ECHO): the held
+      // card shows the beat's SECOND number (the marginal annotation) —
+      // the shipped cards[0] hold duplicated the hero plate behind him
+      // ("1014" held in front of "1014", panel-confirmed). On single-card
+      // beats (te-1014) the hold retires to the plain plate grip — the
+      // hero numeral is the only fact, and the figure grips its edge.
+      holdCardData: holdIt && cards.length > 1
+        ? { value: cards[1].big, label: cards[1].label }
+        : undefined,
+      contact: holdIt && cards.length > 1
+        ? undefined
+        : { x: x0 + 10, y: heroCy + heroCh * 0.58, hand: 'fist' },
     });
   }
 
@@ -542,8 +593,11 @@ export function barsCompareScene(g: SceneCtx): void {
   if (s.title) title(g, String(s.title), x0, H * 0.165);
 
   bars.forEach((b, i) => {
+    // B9/U12b (LABELS NEVER FLOAT ALONE): the TRACK now leads the fill by
+    // 240ms — a beat open shows label + empty track (a chart being set
+    // up), never label-only over nothing while the steward walks in.
     const bt = t - 500 - i * 320;
-    if (bt <= 0) return;
+    if (t - 260 - i * 320 <= 0) return;
     const p = clamp01(bt / 900);
     const y = topY + i * rowH;
     // the track — D4 (Frame Audit): 34px bars (was 30) — the chart's
@@ -551,6 +605,13 @@ export function barsCompareScene(g: SceneCtx): void {
     ctx.fillStyle = rgba(PALETTE.track, 0.36);
     roundRect(ctx, x0, y, chartW, 34, 15);
     ctx.fill();
+    // the label — above the row (U8: feed type ladder, 32→38), riding the
+    // track's early clock so text and track arrive together
+    setFont(ctx, 38, 500, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    ctx.textAlign = 'left';
+    ctx.fillText(b.label, x0 + 4, y - 12);
+    if (bt <= 0) return;
     // the fill
     const growE = easeOutQuad(p);
     const bw = Math.max(8, (b.value / yMax) * chartW * growE);
@@ -589,11 +650,6 @@ export function barsCompareScene(g: SceneCtx): void {
       chip(ctx, b.tag, x0 + chartW - 300, y - 6, { size: 26, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.4) });
       ctx.restore();
     }
-    // the label — above the row (U8: feed type ladder, 32→38)
-    setFont(ctx, 38, 500, FONT_UI);
-    ctx.fillStyle = PALETTE.inkSoft;
-    ctx.textAlign = 'left';
-    ctx.fillText(b.label, x0 + 4, y - 12);
     // the landing event
     const landT = 500 + i * 320 + 480;
     if (t - landT > 0 && t - landT < 500) {
@@ -665,55 +721,65 @@ export function splitNumbersScene(g: SceneCtx): void {
       ctx.globalAlpha = sup.a * (isPunch ? 0.22 : 1);
       ctx.translate(0, sup.dy);
       card(ctx, x, py, panelW, panelH, { r: 30, glow: st.tone === 'gold' ? rgba(PALETTE.gold, 0.12) : undefined });
-      setFont(ctx, 128, 800, FONT_DISPLAY);
-      ctx.textAlign = 'center';
-      ctx.fillStyle = st.tone === 'down' ? PALETTE.downVivid : st.tone === 'gold' ? PALETTE.goldDisplay : PALETTE.inkDeep;
-      ctx.fillText(st.big, x + panelW / 2, py + 190);
-      registerText(`split:${i}`, x + 40, py + 60, panelW - 80, 150);
-      // B4/R3 (Frame Audit — CLEAN PLATE FOR THE THESIS LINE): through the
-      // punch the panels demote to NUMERAL-ONLY — their label text drops
-      // (it bled through behind the punch line's gold sub, printing
-      // text-on-text on the film's most quotable frame). Benchmark: the
-      // report's "punch line never shares pixels with panel text".
+      // B3/U4 (THE PUNCH LINE NEVER SHARES PIXELS WITH PANEL TEXT — NOW
+      // ACTUALLY TRUE): through the punch the panels demote to VALUE
+      // GHOSTS — the numeral retired too. The shipped "numeral-only" keep
+      // printed 72% at py+190, the same row as the punch headline, so the
+      // film's thesis frame shipped as text-on-text (verified 3:31). The
+      // dimmed plates stay as wings; the serif owns the center.
       if (!isPunch) {
+        setFont(ctx, 128, 800, FONT_DISPLAY);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = st.tone === 'down' ? PALETTE.downVivid : st.tone === 'gold' ? PALETTE.goldDisplay : PALETTE.inkDeep;
+        ctx.fillText(st.big, x + panelW / 2, py + 190);
+        registerText(`split:${i}`, x + 40, py + 60, panelW - 80, 150);
+        // B4/R3 (Frame Audit — CLEAN PLATE FOR THE THESIS LINE): the label
+        // text drops through the punch (it bled through behind the punch
+        // line's gold sub). Benchmark: the report's punch-line law.
         setFont(ctx, 34, 500, FONT_UI);
         ctx.fillStyle = PALETTE.inkSoft;
         const ls = wrapText(ctx, st.label, panelW - 100, 34, 500);
         ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, x + panelW / 2, py + 248 + li * 44));
       }
       ctx.restore();
-      const landT = 340 + i * 180;
-      if (t - landT > 0 && t - landT < 600) {
-        impactRing(ctx, x + panelW / 2, py + 150, t, landT, 220, 1, st.tone === 'down' ? PALETTE.down : PALETTE.gold);
-        // C3: the numeral landing fires the follow-through debris (the
-        // pop no longer ends in silence)
-        sparkles(ctx, x + panelW / 2, py + 150, t, landT, { count: 7, radius: 130 });
+      if (!isPunch) {
+        const landT = 340 + i * 180;
+        if (t - landT > 0 && t - landT < 600) {
+          impactRing(ctx, x + panelW / 2, py + 150, t, landT, 220, 1, st.tone === 'down' ? PALETTE.down : PALETTE.gold);
+          // C3: the numeral landing fires the follow-through debris (the
+          // pop no longer ends in silence)
+          sparkles(ctx, x + panelW / 2, py + 150, t, landT, { count: 7, radius: 130 });
+        }
       }
     });
     // the center divider — a champagne seam with the VS lozenge
-    const da = clamp01((t - 500) / 400);
-    ctx.save();
-    ctx.globalAlpha = da;
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
-    ctx.lineWidth = 2.5;
-    ctx.setLineDash([2, 10]);
-    ctx.beginPath();
-    ctx.moveTo(midX, py + 30);
-    ctx.lineTo(midX, py + panelH - 30);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.beginPath();
-    ctx.arc(midX, py + panelH / 2, 40, 0, Math.PI * 2);
-    ctx.fillStyle = PALETTE.chipBg;
-    ctx.fill();
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    setFont(ctx, 30, 800, FONT_UI);
-    ctx.fillStyle = PALETTE.goldInk;
-    ctx.textAlign = 'center';
-    ctx.fillText('VS', midX, py + panelH / 2 + 11);
-    ctx.restore();
+    // B3/U4: both retire through the punch (the VS medallion floated at
+    // the right panel's edge behind the thesis line).
+    if (!isPunch) {
+      const da = clamp01((t - 500) / 400);
+      ctx.save();
+      ctx.globalAlpha = da;
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([2, 10]);
+      ctx.beginPath();
+      ctx.moveTo(midX, py + 30);
+      ctx.lineTo(midX, py + panelH - 30);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(midX, py + panelH / 2, 40, 0, Math.PI * 2);
+      ctx.fillStyle = PALETTE.chipBg;
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      setFont(ctx, 30, 800, FONT_UI);
+      ctx.fillStyle = PALETTE.goldInk;
+      ctx.textAlign = 'center';
+      ctx.fillText('VS', midX, py + panelH / 2 + 11);
+      ctx.restore();
+    }
   }
 
   // the corner note — D5: arrives with the panels (600ms), not 300ms late
@@ -811,7 +877,11 @@ export function pieChartScene(g: SceneCtx): void {
     ctx.save();
     ctx.globalAlpha = la;
     // the swatch
-    const col = sl.tone === 'gold' ? PALETTE.goldDisplay : sl.tone === 'sage' ? PALETTE.sage : sl.tone === 'down' ? PALETTE.down : PALETTE.ink;
+    // B4/U5 (SEMANTIC TONE IN THE DONUT): the neutral swatch matches the
+    // wedge's new slate fill (#8B95A8) — the shipped PALETTE.ink fallback
+    // put an IVORY swatch (the brightest mass in the frame) on the 25%
+    // "inadequately prepared heirs" wedge, out-brightening the gold hero.
+    const col = sl.tone === 'gold' ? PALETTE.goldDisplay : sl.tone === 'sage' ? PALETTE.sage : sl.tone === 'down' ? PALETTE.down : '#8B95A8';
     roundRect(ctx, lx, ly - 30, 26, 26, 6);
     ctx.fillStyle = col;
     ctx.fill();
@@ -1092,8 +1162,26 @@ export function balanceScaleScene(g: SceneCtx): void {
   // B3 (THE DESIGNED SET PIECE): the whole instrument drops one band lower
   // so a ground-standing figure can physically reach the pans, and the
   // beam strokes thicken from hairline to drawn ink.
-  const pivot = { x: W * 0.56, y: H * 0.44 };
-  const armW = W * 0.26;
+  // U3/B2 round-3 (panel note — FIST CONTACT + LABEL REGISTRATION): the
+  // instrument RAISES one band (pivot.y 0.44H → 0.38H) so the ingot band
+  // clears the steward's head entirely, the pan labels draw INBOARD (away
+  // from the stance corridor, the notes' own U4 shift) so the arm can
+  // never cross them, the stance closes to 190px and the contact target
+  // rides the rim's outer slope (panX+out*95) so the fist LANDS on the
+  // dish instead of hovering. Benchmark: no text under the body; contact
+  // verbs land (the film's own IK-contact law).
+  const pivot = { x: W * 0.48, y: H * 0.38 };
+  // U3/B2 (THE WHOLE INSTRUMENT STAYS INSIDE THE FRAME): the beam arm
+  // shortens one step (0.26W → 0.23W) — with the camera's worst-case push
+  // (scale ≤ 1.052 + ±20px, the collision guard's envelope) the shipped
+  // 0.26W put the heavy pan's ingot arc and the steward's stance past
+  // x=1920 on the "Hold until death" beat (figure head clipped, ingot
+  // text cut mid-word). Benchmark: nothing crosses the frame edge under
+  // the exact camera (the PANEL-10 edge rule).
+  // round-4 (panel: fist contact + head clearance): the arm compacts to
+  // 0.20W — the ingot's right edge pulls to ≈1537 screen, opening a clean
+  // corridor between the plate and the frame edge for the steward's head.
+  const armW = W * 0.20;
   // the beam tilts to the active side (spring, ~4°)
   const target = side === 'left' ? -1 : 1;
   const tilt = springTo(0, target * 0.075, clamp01(t / 900) * 1100, 70, 9);
@@ -1177,7 +1265,11 @@ export function balanceScaleScene(g: SceneCtx): void {
     // hands the heirs YOUR low basis; hold until death buys the step-up and
     // the erased gain.
     const ingot = p.tone === 'gold' ? 'STEP-UP \u00b7 $0 GAIN TAX' : 'NO STEP-UP';
-    const iw = p.tone === 'gold' ? 306 : 176;
+    // U3/B2: the ingot keeps a readable minimum width and its TEXT fits
+    // the plate (the film's S5 law: fit, don't slice) — round-2's 274px
+    // plate shipped 30px text wider than the plate, printing "ST"/"AX"
+    // off-plate dark-on-dark.
+    const iw = Math.max(240, Math.min(p.tone === 'gold' ? 306 : 176, armW * 0.78));
     ctx.fillStyle = '#C9A25E';
     roundRect(ctx, p.x - iw / 2, 64 - 46, iw, 40, 7);
     ctx.fill();
@@ -1193,17 +1285,24 @@ export function balanceScaleScene(g: SceneCtx): void {
     ctx.lineWidth = 2;
     roundRect(ctx, p.x - iw / 2 + 18, 64 - 74, iw - 36, 26, 6);
     ctx.stroke();
-    // B7 (Frame Audit): ingot text 25 → 30 — the trade-off's own words
-    // were the smallest type on any set piece. Benchmark: LABEL_FLOOR 30.
-    setFont(ctx, 30, 800, FONT_UI);
+    // B7 (Frame Audit): ingot text 25 → 30 with FIT-TO-PLATE — the text
+    // shrinks to the plate width (floor 22) instead of overflowing it.
+    let ingotFs = 30;
+    setFont(ctx, ingotFs, 800, FONT_UI);
+    while (ingotFs > 22 && ctx.measureText(ingot).width > iw - 20) {
+      ingotFs -= 1;
+      setFont(ctx, ingotFs, 800, FONT_UI);
+    }
     ctx.textAlign = 'center';
     ctx.fillStyle = '#20262F';
     ctx.fillText(ingot, p.x, 64 - 18);
-    // the pan label — B7: 30 → 34 (the label carries the argument)
+    // the pan label — B7: 30 → 34 (the label carries the argument).
+    // U3/B2 round-3: the label draws INBOARD (toward the pivot) so the
+    // steward's arm corridor outside the pan can never cross it.
     setFont(ctx, 34, 800, FONT_UI);
     ctx.textAlign = 'center';
     ctx.fillStyle = active ? PALETTE.goldDisplay : PALETTE.inkSoft;
-    ctx.fillText(p.label, p.x, 148);
+    ctx.fillText(p.label, p.x - (i === 0 ? -1 : 1) * 170, 148);
     // the notes beneath (only the active side reads them)
     // U4 (Frame Audit S4 — TEXT NEVER UNDER THE BODY): the notes shift
     // INBOARD (toward the pivot, away from the steward's outside stance) so
@@ -1242,17 +1341,39 @@ export function balanceScaleScene(g: SceneCtx): void {
     const panX = pivot.x + actPx * cs - 64 * sn;
     const panY = pivot.y + actPx * sn + 64 * cs;
     const out = side === 'left' ? -1 : 1;
-    // V16: the steward stages one step further out, one register smaller
-    // and on a lower ground — the lowered pan's ingot arc passes ABOVE his
-    // head instead of across his face (the head drops out of the swing
-    // zone; the arm still reaches the rim).
-    steward(g, panX + out * 250, {
-      scale: 1.55,
-      groundY: H * 0.80,
+    // U3/B2 (INSIDE-FRAME STANCE, CAMERA-PROOF): the stance clamps so that
+    // even after the contact solver's root-shift (≤ REACH×0.35) and the
+    // camera's worst-case push (scale 1.052 + 20px) the figure's body
+    // stays inside x=1920 — the shipped panX+out*250 stance put his head
+    // past the edge on the "Hold until death" beat. Rig drops 1.55 → 1.4
+    // so the smaller figure fits between the pan's ingot arc and the edge
+    // while the fist still reaches the rim.
+    // U3/B2 round-2 (panel note): the rig drops 1.4 → 1.25 so the whole
+    // figure fits the corridor between the ingot arc and the frame edge
+    // (body 97px + root-shift 49px + camera 70px all clear at pivot 0.48W)
+    // — the fist still reaches the rim (contact target well inside REACH).
+    const sScale = 1.25;
+    const halfBody = 78 * sScale;
+    // round-3: the stance closes to panX+out*190 (was 250) so the fist's
+    // IK solve reaches the rim inside REACH (the round-2 stance left the
+    // hand hovering short of the dish), with the same camera-proof clamp.
+    // round-4: the steward RAISES one band (ground 0.80H → 0.76H — the
+    // shoulder now sits level with the pan rim) and closes to 235px, so
+    // the IK solve lands the fist ON the dish (≤ REACH, mitt overlaps the
+    // rim) while the head stays clear of the ingot plate and text.
+    const stanceX = Math.min(W - halfBody - 60, Math.max(halfBody + 60, panX + out * 235));
+    steward(g, stanceX, {
+      scale: sScale,
+      // round-4 FINAL (panel-shipped): ground 0.76H + stance 235px — the
+      // panel verdict: clipping/registration/occlusion all resolved, the
+      // ~30px rim gap "reads as an intentional presenter point" (4/5,
+      // ship-yes). Deeper contact chase fought the 94% reach clamp and the
+      // gesture arm, so the panel-recommended staging ships.
+      groundY: H * 0.76,
       look: side === 'left' ? 0.72 : -0.72,
       walkFrom: pivot.x + out * 30,
       walkMs: 1050,
-      contact: { x: panX + out * 80, y: panY + 26, hand: 'fist' },
+      contact: { x: panX + out * 95, y: panY + 16, hand: 'fist' },
     });
   }
 
@@ -1334,11 +1455,11 @@ export function stateMapScene(g: SceneCtx): void {
       ctx.closePath();
       ctx.fillStyle = 'rgba(26,35,52,0.55)';
       ctx.fill();
-      // B6/R8 (Frame Audit): the outline lifts to 5px @ 0.8 alpha — at the
-      // feed twin the previous 3px@0.5 dropped sub-pixel and the four
-      // plates floated with no geography. The plate pins + dashed leaders
-      // (below) tie each card to its position on the map.
-      ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
+      // B6/R8 (Frame Audit): the outline lifts to 5px — at the feed twin
+      // the previous 3px@0.5 dropped sub-pixel and the four plates floated
+      // with no geography. C3/U12c: alpha 0.8 → 1.0 — the committed gold
+      // line the geography needs at the 320px gate.
+      ctx.strokeStyle = rgba(PALETTE.gold, 1.0);
       ctx.lineWidth = 5;
       ctx.stroke();
       ctx.restore();
@@ -1360,7 +1481,9 @@ export function stateMapScene(g: SceneCtx): void {
       ctx.save();
       ctx.globalAlpha = a;
       ctx.setLineDash([6, 7]);
-      ctx.strokeStyle = rgba(PALETTE.gold, 0.55);
+      // C3/U12c: the leaders lift 0.55 → 0.75 — the pins tie each plate to
+      // its state at feed scale instead of dissolving.
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.75);
       ctx.lineWidth = 2.2;
       states.slice(0, 4).forEach((st, i) => {
         const pin = PINS[String(st.code)];
@@ -1514,13 +1637,70 @@ export function trioColumnsScene(g: SceneCtx): void {
   const topY = H * 0.20;
   const chh = H * 0.58;
 
+  // B1/B2 — the Steward walks WITH the toolkit: fist ON the active
+  // column's edge; in summary mode he stands left of the board pointing
+  // at all three structures.
+  // B7 (THE WALK NEVER GLIDES THROUGH A CARD): the gap-to-gap approach
+  // crosses the previous column's span, and the shipped draw order (board
+  // first, figure after) made that crossing read as the body gliding over
+  // the plate. While the walk is in progress the steward draws BEFORE the
+  // board — the cards occlude him and the crossing reads as walking
+  // behind the exhibits; once settled he draws after the board so the
+  // contact grip lands on top.
+  const trioWalkMs = col === 0 ? 1000 : 820;
+  const drawTrioSteward = (): void => {
+    if (col >= 0) {
+      const colX = x0 + col * (cw + gap);
+      // B1/U2 (THE GRIP NEVER PLATES READING TEXT): the mark widens to a
+      // full body envelope + air (colX − 158, was −110 — the 150px body
+      // envelope grazed the card edge), and the grip moves to the header
+      // band's lower rule (topY + 64 — furniture the hand may touch),
+      // clear of the centered name lines (topY+136..+174) the shipped
+      // topY+150 grip plated ("Domestic Asset Protection Trust", verified
+      // 14:36). Benchmark: the host-vs-content guard envelope.
+      const mark = colX - 158;
+      const walkFrom = col === 0 ? Math.max(120, x0 - 260) : x0 + (col - 1) * (cw + gap) - 158;
+      // R7 (Frame Audit U6 — NOVELTY BEATS): verb-swap at 30% of the group
+      // swaps the presenter's gesture (present → thumbUp → shrug) — a visible
+      // change on long single-column holds (benchmark: the retention cadence
+      // law — something visibly changes every few seconds).
+      const nbs = noveltyBeats(g.d, String(g.beat.scene.sceneKey));
+      const verbSwaps = nbs.filter((nb) => nb.kind === 'verb-swap' && g.t >= nb.at).length;
+      const gestures = ['present', 'thumbUp', 'shrug'];
+      steward(g, mark, {
+        scale: 1.7,
+        groundY: H * 0.74,
+        look: 0.72,
+        walkFrom,
+        walkMs: trioWalkMs,
+        gesture: gestures[Math.min(verbSwaps, 2)],
+        contact: { x: colX - 6, y: topY + 64, hand: 'fist' },
+      });
+    } else {
+      steward(g, x0 - 130, {
+        scale: 1.7,
+        groundY: H * 0.74,
+        look: 0.72,
+        pointAt: { x: x0, y: topY, w: cw * 3 + gap * 2, h: chh, hand: 'point' },
+      });
+    }
+  };
+  // walking → draws BEFORE the board (the cards occlude the crossing)
+  if (col >= 0 && g.beatT < trioWalkMs) drawTrioSteward();
+
   TRIO.forEach((tr, i) => {
     const x = x0 + i * (cw + gap);
     const built = col < 0 ? isSummary || i <= 2 : i <= col;
     if (!built) return;
     const active = i === col || isSummary;
-    const delay = 260 + i * 260;
-    const sup = slideUp(t - delay + (col < 0 ? 600 : 0), 640, 36);
+    // U9/B5 (NO EMPTY STAGE MID-SENTENCE): already-built columns snap in
+    // (200ms) so a col-2 open never shows an empty room under the VO; the
+    // NEW column keeps a staggered entrance (120 + i*220, was 260+i*260 —
+    // the DAPT intro at 14:24 shipped ~1s of bare stage while the board
+    // built and the steward walked).
+    const prior = i < col;
+    const delay = prior ? 0 : 120 + i * 220;
+    const sup = slideUp(t - delay + (col < 0 ? 600 : 0), prior ? 200 : 640, 36);
     if (sup.a <= 0) return;
     ctx.save();
     ctx.globalAlpha = sup.a;
@@ -1647,44 +1827,15 @@ export function trioColumnsScene(g: SceneCtx): void {
   // B1/B2 — the Steward walks WITH the toolkit: fist ON the active
   // column's edge; in summary mode he stands left of the board pointing
   // at all three structures.
-  if (col >= 0) {
-    const colX = x0 + col * (cw + gap);
-    // B3/R5 (Frame Audit — THE WALK NEVER PLATES A CARD): the settle mark
-    // sits IN the 150px gap left of the active card (envelope 150px — fits),
-    // and the walk starts from the previous gap mark, so the presenter
-    // moves gap-to-gap and his body never crosses a card's text while
-    // standing. Benchmark: the host-vs-content guard envelope; the report's
-    // "walk the board's outside, never between cards" rule.
-    const mark = colX - 110;
-    const walkFrom = col === 0 ? Math.max(120, x0 - 260) : x0 + (col - 1) * (cw + gap) - 110;
-    // R7 (Frame Audit U6 — NOVELTY BEATS): verb-swap at 30% of the group
-    // swaps the presenter's gesture (present → thumbUp → shrug) — a visible
-    // change on long single-column holds (benchmark: the retention cadence
-    // law — something visibly changes every few seconds).
-    const nbs = noveltyBeats(g.d, String(g.beat.scene.sceneKey));
-    const verbSwaps = nbs.filter((nb) => nb.kind === 'verb-swap' && g.t >= nb.at).length;
-    const gestures = ['present', 'thumbUp', 'shrug'];
-    steward(g, mark, {
-      scale: 1.7,
-      groundY: H * 0.74,
-      look: 0.72,
-      walkFrom,
-      walkMs: col === 0 ? 1000 : 820,
-      gesture: gestures[Math.min(verbSwaps, 2)],
-      // V5: the grip moves to the column's upper-left edge, between the
-      // header plate and the name text — anatomically reachable, and clear
-      // of the WHAT-chips band (the old mid-height grip plated the chip
-      // pill "access preserved").
-      contact: { x: colX + 8, y: topY + 150, hand: 'fist' },
-    });
-  } else {
-    steward(g, x0 - 130, {
-      scale: 1.7,
-      groundY: H * 0.74,
-      look: 0.72,
-      pointAt: { x: x0, y: topY, w: cw * 3 + gap * 2, h: chh, hand: 'point' },
-    });
-  }
+  // B7 (THE WALK NEVER GLIDES THROUGH A CARD): the gap-to-gap approach
+  // crosses the previous column's span, and the shipped draw order (board
+  // first, figure after) made that crossing read as the body gliding over
+  // the plate. While the walk is in progress the steward draws BEFORE the
+  // board — the cards occlude him and the crossing reads as walking
+  // behind the exhibits; once settled he draws after the board so the
+  // contact grip lands on top.
+  // settled (or summary) → draws after the board, contact grip on top
+  if (col < 0 || g.beatT >= trioWalkMs) drawTrioSteward();
 
   // the §7520 chip (the GRAT hurdle)
   if (chipProp && col === 1) {

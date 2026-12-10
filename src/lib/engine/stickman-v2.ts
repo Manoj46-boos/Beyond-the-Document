@@ -116,7 +116,13 @@ const BODY_MASS = '#7A5D10';
 // from muddy gold-olive #5A4A17 to a true VALUE step under the vest
 // (#3A3A28). The host now carries exactly: ink limbs + gold vest #D9B224
 // over a dark tee + cream head — nameable in three seconds at feed scale.
-const OUTFIT = { tee: '#2E3A54', vest: '#C9A25E', trouser: '#1B2434' } as const;
+// U1/A1 (market review §2.1 — THE OUTFIT MUST READ AS A GARMENT, NOT A
+// LEOTARD): the tee lightens one step (#2E3A54 → #3A4458) so the two-tone
+// (dark tee under the gold vest) survives the feed transcode — the old tee
+// sat within ~6 luminance points of the field and vanished, collapsing the
+// torso into one solid tan mass. Benchmark: premium mascot = nameable
+// layered clothing (the Becker silhouette law the film already cites).
+const OUTFIT = { tee: '#3A4458', vest: '#C9A25E', trouser: '#1B2434' } as const;
 /** AUDIT-ROUND-3 iter-2 (ONE INK, ALL FOUR LIMBS): the gold near-arm
  *  sleeve (ARM_MASS) read to the re-review panel as "the near limb
  *  darker/warmer in tone than the far — the mismatched limb shading
@@ -2326,7 +2332,10 @@ export function drawStickmanV2(
     // FP0 (Verdict P0 — CAST BY VALUE): the worker stops sharing the host's
     // bronze tee — his torso mass drops to a lighter WARM GRAY-INK so the
     // ownerWorker pair differentiates by VALUE, not just by cap shape.
-    const torsoMass = prof ? ink : worker ? '#8E8266' : OUTFIT.vest;
+    // U1/A1: the host's torso BASE is the dark tee (the vest is a PANEL over
+    // it) — the shipped base was OUTFIT.vest, so vest-over-vest read as one
+    // solid tan capsule and the two-tone never materialized on screen.
+    const torsoMass = prof ? ink : worker ? '#8E8266' : OUTFIT.tee;
     ctx.fillStyle = torsoMass;
     ctx.beginPath();
     ctx.moveTo(rX(0, wH), rY(0, wH));
@@ -2347,21 +2356,22 @@ export function drawStickmanV2(
     ctx.strokeStyle = ink;
     ctx.lineWidth = 3.5;
     ctx.stroke();
-    // P1 — THE GOLD VEST PANEL: same torso rail, FP0 two-tone split at the
-    // 50% torso line (vest owns the chest band 0.50..0.98, the tee owns the
-    // belly), inset ~12% so the tee's ink outline still frames it. Filled +
-    // 2px ink outline; the deep-V tee notch below returns the tee at the
-    // center chest. FP0 CAST: the worker does NOT wear the brand vest — the
-    // gray-ink torso is his silhouette (the gold vest is the host's alone).
+    // P1 — THE GOLD VEST PANEL: U1/A1 — the vest becomes a WAISTCOAT span
+    // (0.34..0.80: chest band only), so the dark tee shows at the belly
+    // AND the upper chest — "gold vest over dark shirt" instead of the
+    // shipped full-torso tan capsule. Inset ~12%, 2.6px ink outline; the
+    // deep-V notch at the chest returns the tee at the center. FP0 CAST:
+    // the worker does NOT wear the brand vest — the gray-ink torso is his
+    // silhouette (the gold vest is the host's alone).
     if (!prof && !worker) {
       ctx.fillStyle = OUTFIT.vest;
       ctx.beginPath();
-      ctx.moveTo(rX(0.28, wW * 0.90), rY(0.28, wW * 0.90));
-      ctx.quadraticCurveTo(rX(0.62, wW * 0.96), rY(0.62, wW * 0.96), rX(0.75, wC * 0.82), rY(0.75, wC * 0.82));
-      ctx.quadraticCurveTo(rX(0.90, wC * 0.80), rY(0.90, wC * 0.80), rX(0.98, wS * 0.78), rY(0.98, wS * 0.78));
-      ctx.lineTo(lX(0.98, wS * 0.78), lY(0.98, wS * 0.78));
-      ctx.quadraticCurveTo(lX(0.90, wC * 0.80), lY(0.90, wC * 0.80), lX(0.75, wC * 0.82), lY(0.75, wC * 0.82));
-      ctx.quadraticCurveTo(lX(0.62, wW * 0.96), lY(0.62, wW * 0.96), lX(0.28, wW * 0.90), lY(0.28, wW * 0.90));
+      ctx.moveTo(rX(0.34, wW * 0.90), rY(0.34, wW * 0.90));
+      ctx.quadraticCurveTo(rX(0.58, wW * 0.96), rY(0.58, wW * 0.96), rX(0.70, wC * 0.82), rY(0.70, wC * 0.82));
+      ctx.quadraticCurveTo(rX(0.76, wC * 0.80), rY(0.76, wC * 0.80), rX(0.80, wS * 0.78), rY(0.80, wS * 0.78));
+      ctx.lineTo(lX(0.80, wS * 0.78), lY(0.80, wS * 0.78));
+      ctx.quadraticCurveTo(lX(0.76, wC * 0.80), lY(0.76, wC * 0.80), lX(0.70, wC * 0.82), lY(0.70, wC * 0.82));
+      ctx.quadraticCurveTo(lX(0.58, wW * 0.96), lY(0.58, wW * 0.96), lX(0.34, wW * 0.90), lY(0.34, wW * 0.90));
       ctx.closePath();
       ctx.fill();
       ctx.strokeStyle = ink;
@@ -2416,12 +2426,15 @@ export function drawStickmanV2(
         ctx.lineTo(kx + u * 0.95, ky + u);
         ctx.stroke();
       }
-      // the deep-V notch — the tee shows through the vest's opening
+      // the deep-V notch — the tee shows through the vest's opening.
+      // U1/A1: re-fit to the waistcoat span (vest top edge 0.80, apex at
+      // mid-chest 0.55) — the shipped notch started at the shoulders,
+      // above the vest's new top edge.
       ctx.fillStyle = OUTFIT.tee;
       ctx.beginPath();
-      ctx.moveTo(rX(0.97, wS * 0.34), rY(0.97, wS * 0.34));
-      ctx.lineTo(rX(0.62, 0), rY(0.62, 0));
-      ctx.lineTo(lX(0.97, wS * 0.34), lY(0.97, wS * 0.34));
+      ctx.moveTo(rX(0.78, wS * 0.30), rY(0.78, wS * 0.30));
+      ctx.lineTo(rX(0.55, 0), rY(0.55, 0));
+      ctx.lineTo(lX(0.78, wS * 0.30), lY(0.78, wS * 0.30));
       ctx.closePath();
       ctx.fill();
       // C3 FIX (market review §2.1 — THE VEST MONOGRAM): the small K
@@ -2429,22 +2442,56 @@ export function drawStickmanV2(
       // rigs gold-on-gold. The K brand lives on the big set pieces where it
       // reads — not as texture on the chest.
     }
-    // shoulder caps — small rounded delts at the shoulder line (vest gold:
-    // the deltoid sits on the vest's shoulder strap; the worker's stay on
-    // his gray-ink torso — FP0 cast-by-value)
-    ctx.fillStyle = prof || worker ? torsoMass : OUTFIT.vest;
+    // shoulder caps — small rounded delts at the shoulder line.
+    // U1/A1: they ride the torso mass (the vest is now a chest-span
+    // waistcoat, so the delts sit on the tee — crew-neck read) — the
+    // shipped gold caps floated above the vest's new top edge.
+    ctx.fillStyle = torsoMass;
     ctx.beginPath();
     ctx.arc(rX(0.92, wS * 0.6), rY(0.92, wS * 0.6), wS * 0.45, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
     ctx.arc(lX(0.92, wS * 0.6), lY(0.92, wS * 0.6), wS * 0.45, 0, Math.PI * 2);
     ctx.fill();
-    // hip block — a short horizontal bar at the pelvis for grounding
-    // (trouser navy for the host: gold vest above, navy trousers below)
-    ctx.fillStyle = prof || worker ? torsoMass : OUTFIT.trouser;
-    ctx.beginPath();
-    ctx.ellipse(tx0 + tdx * 0.08, ty0 + tdy * 0.08, wH * 1.1, wH * 0.45, Math.atan2(tdx, -tdy), 0, Math.PI * 2);
-    ctx.fill();
+    // U1/A1 — TROUSERS, NOT A HIP BAND (market review §2.1): the shipped
+    // navy ellipse sat AT the pelvis line and read as an underwear
+    // waistband on a tan leotard — the walk cycle put the swinging hand
+    // right on it. The lower body now draws as REAL TROUSERS: two tapered
+    // thigh masses (waist → mid-thigh) in the trouser navy with a soft
+    // shade edge, plus the waist rule as the garment boundary. prof/worker
+    // keep the grounding ellipse (cast-by-value: their torso mass).
+    if (!prof && !worker) {
+      const thigh = (sgn: number): void => {
+        const cxm = sgn * wH * 0.52;
+        const hT = 0.02, hB = -0.52;             // waist → knee (round-2 panel
+        const wT = wH * 0.46, wB = wH * 0.30;    // note: mid-thigh read as
+        ctx.beginPath();                         // shorts — full trousers)
+        ctx.moveTo(tx0 + tdx * hT + tnx * (cxm - wT), ty0 + tdy * hT + tny * (cxm - wT));
+        ctx.lineTo(tx0 + tdx * hT + tnx * (cxm + wT), ty0 + tdy * hT + tny * (cxm + wT));
+        ctx.lineTo(tx0 + tdx * hB + tnx * (cxm + wB), ty0 + tdy * hB + tny * (cxm + wB));
+        ctx.lineTo(tx0 + tdx * hB + tnx * (cxm - wB), ty0 + tdy * hB + tny * (cxm - wB));
+        ctx.closePath();
+        ctx.fillStyle = OUTFIT.trouser;
+        ctx.fill();
+        ctx.strokeStyle = rgba(PALETTE.shadow, 0.55);
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      };
+      thigh(1);
+      thigh(-1);
+      // the waist rule — the belt line, one garment boundary
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(lX(0.02, wH * 0.94), lY(0.02, wH * 0.94));
+      ctx.lineTo(rX(0.02, wH * 0.94), rY(0.02, wH * 0.94));
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = torsoMass;
+      ctx.beginPath();
+      ctx.ellipse(tx0 + tdx * 0.08, ty0 + tdy * 0.08, wH * 1.1, wH * 0.45, Math.atan2(tdx, -tdy), 0, Math.PI * 2);
+      ctx.fill();
+    }
     // 100-JUDGE PANEL REPORT (fix A3 — THE HEM): a 3px ink line across the
     // capsule's bottom edge — the gold mass becomes a hemmed garment
     // instead of a leotard. Skips the prof (ink torso: ink on ink).

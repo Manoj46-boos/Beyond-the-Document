@@ -250,6 +250,38 @@ function kicker(
   return tx + ctx.measureText(text.toUpperCase()).width;
 }
 
+/** U7/B11 (BALANCED SERIF WRAP — market review): wrapText is greedy, so
+ *  two-line headlines broke mid-phrase on the film's most-designed type
+ *  ("One note before we / start" 1:12, "Sourced. Both sides. No / hype."
+ *  19:25). For 2-line results every split point is measured and the most
+ *  EQUAL split wins — no orphans. Benchmark: premium typographic practice
+ *  (balanced rag, no widows on display type). */
+function wrapBalanced(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxW: number,
+  size: number,
+  weight: number
+): string[] {
+  const lines = wrapText(ctx, text, maxW, size, weight);
+  if (lines.length !== 2) return lines;
+  const words = text.split(/\s+/).filter(Boolean);
+  setFont(ctx, size, weight, FONT_DISPLAY);
+  let best = lines;
+  let bestD = Infinity;
+  for (let k = 1; k < words.length; k++) {
+    const a = words.slice(0, k).join(' ');
+    const b = words.slice(k).join(' ');
+    const wa = ctx.measureText(a).width;
+    const wb = ctx.measureText(b).width;
+    if (wa <= maxW && wb <= maxW) {
+      const d = Math.abs(wa - wb);
+      if (d < bestD) { bestD = d; best = [a, b]; }
+    }
+  }
+  return best;
+}
+
 /** Serif headline with auto-wrap; second line rides champagne gold. */
 function serifHeadline(
   ctx: CanvasRenderingContext2D,
@@ -260,7 +292,7 @@ function serifHeadline(
   size: number,
   p: number
 ): number {
-  const lines = wrapText(ctx, text, maxW, size, 700);
+  const lines = wrapBalanced(ctx, text, maxW, size, 700);
   const lh = size * 1.14;
   const shown = Math.max(1, Math.round(lines.length * clamp01(p * 1.6)));
   let yy = y;
@@ -405,34 +437,49 @@ export function twinNumbersScene(g: SceneCtx): void {
   const noteB = { big: '53%', label: 'admit the plan is unfinished', tone: 'down' as const };
 
   // the survey plate — the source carries the frame's authority
-  // V2/U1b: the note arrives AFTER the steward's walk clears its span —
-  // text-through-figure in the first ten seconds is the fastest
-  // "this is broken" signal a feed can show. V13: the hairline rides the
-  // same clock (no third rule while the figure crosses the lower third).
-  // U1b: the note is width-capped and centered at 0.60W so the parked
-  // steward (0.26W + reach) never grazes its left edge either.
+  // U10/B12 (THE COLD OPEN OWNS THE FRAME): with the numeral pair moved
+  // right (0.44/0.72W), the freed LEFT column carries the citation as a
+  // proper chip block — two wrapped lines at a 34px start / 30px floor
+  // (B8/U12d: the shipped single centered line shrank to 26px, BELOW the
+  // film's own source-tag floor, and the right third sat empty for 18s).
+  // The block sits top-left under the watermark rail, above the walking
+  // steward's head zone (his crown tops out ≈0.37H).
   const corner = String(s.cornerNote ?? '');
   if (corner && phase === 'intro') {
     const ia = clamp01((t - 2600) / 500);
     if (ia > 0) {
       ctx.save();
       ctx.globalAlpha = ia;
-      const noteW = W * 0.42;
+      // B8/U12d round-2 (panel note — NO TRUNCATION): the citation splits
+      // at its own '·' separators into TWO SEMANTIC lines (source+year /
+      // sample+asset floor), shrink-to-fit per line — the shipped greedy
+      // 2-line wrap truncated "$10M+ investable assets" and left a
+      // dangling separator dot, and mid-name splits ("Wealth in / Motion")
+      // are impossible by construction. Floor 28 (≥ the shipped 26, below
+      // the old 30 floor only when a line demands it — fit beats a floor
+      // that truncates; the film's S5 law: fit, don't slice).
+      const noteX = W * 0.075;
+      const noteW = W * 0.28;
+      const segs = corner.split(' · ').map((x) => x.trim()).filter(Boolean);
+      const lineA = segs.slice(0, Math.ceil(segs.length / 2)).join(' · ');
+      const lineB = segs.slice(Math.ceil(segs.length / 2)).join(' · ');
+      const noteLines = lineB ? [lineA, lineB] : [lineA];
       let ns = 34;
       setFont(ctx, ns, 600, FONT_UI);
-      while (ctx.measureText(corner).width > noteW && ns > 26) {
+      while (ns > 28 && noteLines.some((ln) => ctx.measureText(ln).width > noteW)) {
         ns -= 1;
         setFont(ctx, ns, 600, FONT_UI);
       }
       ctx.fillStyle = PALETTE.inkSoft;
-      ctx.textAlign = 'center';
-      ctx.fillText(corner, W * 0.60, H * 0.615);
-      // the hairline frame
+      ctx.textAlign = 'left';
+      noteLines.forEach((ln, li) => ctx.fillText(ln, noteX, H * 0.245 + li * (ns + 12)));
+      registerText('twin:note', noteX, H * 0.245 - ns, noteW, noteLines.length * (ns + 12));
+      // the hairline frame — under the block, the same champagne register
       ctx.strokeStyle = rgba(PALETTE.gold, 0.35);
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(W * 0.60 - 330, H * 0.645);
-      ctx.lineTo(W * 0.60 + 330, H * 0.645);
+      ctx.moveTo(noteX, H * 0.245 + noteLines.length * (ns + 12) + 8);
+      ctx.lineTo(noteX + noteW * 0.92, H * 0.245 + noteLines.length * (ns + 12) + 8);
       ctx.stroke();
       ctx.restore();
     }
@@ -501,7 +548,10 @@ export function twinNumbersScene(g: SceneCtx): void {
   // 1.0s (stake by 0:02, visual lock by 0:04 — the hook research), the
   // survey chip follows the walk (U1b), and the Steward walks in from
   // 1.2s so the entrance starts after both numbers have landed.
-  if (phase === 'intro') { ax = W * 0.395; bx = W * 0.645; aAt = 400; bAt = 1000; }
+  // B12/U10: the intro numerals move one column right (0.44/0.72W, was
+  // 0.395/0.645) — the film's two most important numbers own the center
+  // and the freed left column carries the citation block above.
+  if (phase === 'intro') { ax = W * 0.44; bx = W * 0.72; aAt = 400; bAt = 1000; }
   if (phase === 'beside') { aAt = 200; bAt = 700; }
   if (phase === 'revealA') { aAt = 120; bAt = -1; }
   if (phase === 'revealB') { aAt = -400; bAt = 120; }
@@ -959,7 +1009,7 @@ export function endScreenScene(g: SceneCtx): void {
   // re-centers into the freed column and lifts to a 32px floor (the widest
   // entry still clears the frame bound); nothing occludes the ledger.
   {
-    const stX = W * 0.545, stY = H * 0.215;
+    const stX = W * 0.545, stY = H * 0.196;
     const stampA = clamp01((t - 800) / 500);
     if (stampA > 0) {
       ctx.save();
@@ -995,7 +1045,12 @@ export function endScreenScene(g: SceneCtx): void {
   if (sa > 0) {
     ctx.save();
     ctx.globalAlpha = sa;
-    const sx = W * 0.065, sy = H * 0.78, sw = W * 0.46, sh = 92;
+    // B6/U8 (THE SUBSCRIBE ASK STAYS READABLE): the strip lifts 0.78H →
+    // 0.735H and slims 92 → 84 — the shipped band put its label baseline
+    // ≈900, inside the caption pill's band (≈906+), so the film's last
+    // conversion moment shipped half-plated by the karaoke text for ~4s.
+    // The chapter ledger lifts the same 20px to keep the column balanced.
+    const sx = W * 0.065, sy = H * 0.735, sw = W * 0.46, sh = 84;
     card(ctx, sx, sy, sw, sh, { r: 18 });
     // the avatar mark
     ctx.fillStyle = rgba(PALETTE.gold, 0.2);

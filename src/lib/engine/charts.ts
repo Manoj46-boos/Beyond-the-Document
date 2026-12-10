@@ -1081,7 +1081,17 @@ export function pieChart(
     const drawA1 = Math.min(a1, a0 + frac * sweep);
     const appeared = clamp01((p - 0.08 * i) / 0.4);
     if (appeared > 0 && drawA1 > a0 + 0.001) {
-      const toneObj = TONE(s.tone);
+      // B4/U5 (SEMANTIC TONE LAW IN THE DONUT — market review): 'neutral'
+      // resolved through TONE() to PALETTE.ink IVORY — the brightest mass
+      // in the frame — so the 25% "inadequately prepared heirs" wedge
+      // out-brightened the 60% gold hero wedge and the eye landed on the
+      // wrong slice. Neutral now maps to the slate register (the film's
+      // own semanticTone law from upgrades.ts, inlined to keep charts
+      // dependency-clean): the gold hero wedge is the brightest mass
+      // again; sage stays the remainder.
+      const toneObj = s.tone === 'neutral' || s.tone === 'muted'
+        ? { main: '#55627B', soft: '#2A3549', vivid: '#8B95A8' }
+        : TONE(s.tone);
       const tone = toneObj.main;
       const isHi = !!s.tone && s.tone !== 'muted';
       const pop = 1 + (isHi ? easeOutBack(appeared) * 0.028 : 0);

@@ -31,8 +31,10 @@ __export(harness_entry_exports, {
   drawStickmanV2: () => drawStickmanV2,
   gapAfter: () => gapAfter,
   handGlyph: () => handGlyph,
+  labelDebug: () => labelDebug,
   renderMix: () => renderMix,
   resetEventLog: () => resetEventLog,
+  resetLabelDebug: () => resetLabelDebug,
   splitSentences: () => splitSentences,
   youtubeChapters: () => youtubeChapters
 });
@@ -736,6 +738,7 @@ function chip(ctx, text, x, y, opts = {}) {
   const w = tw + padX * 2 + dotW;
   const h = size + padY * 2;
   registerRect(`chip:${text.slice(0, 14)}`, x, y, w, h);
+  registerText(`chipText:${text.slice(0, 14)}`, x + padX + (iconDot ? size * 0.9 + 10 : 0), y + h / 2 - size * 0.7, tw, size * 1.4);
   if (opts.settle) {
     const sq = settleSquash(opts.settle.t - opts.settle.landT);
     if (sq.sy !== 1) {
@@ -860,11 +863,11 @@ function drawRoomRail(ctx, W, H, family, channelName) {
   const fy = 34;
   if (family === "evidence") {
     const marks = [
-      [0.17, "71%", PALETTE.gold],
-      [0.31, "50%", PALETTE.inkSoft],
-      [0.45, "44%", PALETTE.down],
-      [0.59, "31%", PALETTE.down],
-      [0.73, "n=501", PALETTE.inkFaint]
+      [0.17, "", PALETTE.gold],
+      [0.31, "", PALETTE.inkSoft],
+      [0.45, "", PALETTE.down],
+      [0.59, "", PALETTE.down],
+      [0.73, "", PALETTE.inkFaint]
     ];
     ctx.strokeStyle = rgba(PALETTE.gold, 0.3);
     ctx.lineWidth = 3;
@@ -884,10 +887,12 @@ function drawRoomRail(ctx, W, H, family, channelName) {
       ctx.moveTo(tx, fy + 2);
       ctx.lineTo(tx, fy + 16);
       ctx.stroke();
-      setFont(ctx, 24, 600, FONT_UI);
-      ctx.textAlign = "center";
-      ctx.fillStyle = rgba(col, 0.85);
-      ctx.fillText(label, tx, fy + 40);
+      if (label) {
+        setFont(ctx, 24, 600, FONT_UI);
+        ctx.textAlign = "center";
+        ctx.fillStyle = rgba(col, 0.85);
+        ctx.fillText(label, tx, fy + 40);
+      }
     });
   } else if (family === "people") {
     ctx.strokeStyle = rgba(PALETTE.gold, 0.3);
@@ -1293,10 +1298,14 @@ var INK = {
   headStroke: 14
 };
 var INK_WORKING = {
-  armNear: [21, 16, 12],
-  armFar: [14, 10.5, 8],
-  legNear: [26, 20, 15],
-  legFar: [17, 13, 10]
+  // A2 (Frame Audit): limb mass lifts ~12% at the working register — the
+  // arms stopped reading as wire against the vest mass at side rigs
+  // (1.4–1.7). Benchmark: Becker-grade limb mass as a constant share of
+  // head mass at every camera distance (the report's B5/U2 law).
+  armNear: [23.5, 18, 13],
+  armFar: [15.5, 12, 9],
+  legNear: [29, 22.5, 17],
+  legFar: [19, 14.5, 11]
 };
 var K3D = {
   /** Extrusion depth as a fraction of letter size (was 0.14 — "a sliver,
@@ -1881,6 +1890,1791 @@ function drawParticles(ctx, W, H, t, kind, seed) {
     ctx.arc(x, y, r * 2.2, 0, Math.PI * 2);
     ctx.fill();
   }
+  ctx.restore();
+}
+
+// src/lib/engine/scene-context.ts
+var DEDUP_THRESHOLD = 0.85;
+var headlineWords = [];
+var normWord = (w) => w.toLowerCase().replace(/[^a-z0-9%]/g, "");
+function resetHeadlineDedup() {
+  headlineWords = [];
+}
+function declareOnScreenHeadline(text) {
+  const words = text.split(/\s+/).map(normWord).filter(Boolean);
+  if (words.length) headlineWords = words;
+}
+function captionDuplicatesHeadline(windowWords) {
+  if (!headlineWords.length || !windowWords.length) return false;
+  const ws = windowWords.map(normWord).filter(Boolean);
+  if (!ws.length) return false;
+  const head = new Set(headlineWords);
+  let hits = 0;
+  for (const w of ws) if (head.has(w)) hits++;
+  return hits / ws.length >= DEDUP_THRESHOLD;
+}
+var REACTIONS = {
+  // The AURUM reaction beats — three held-camera pushes per film, keyed by
+  // sceneKey. The pivots sit on each frame's hero mass (the colliding
+  // numerals, the statement block, the closing line), so the close-up
+  // frames the IDEA, not just a face.
+  "co-open": { atFrac: 0.55, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.paradox, px: 960, py: 540 },
+  "pe-close": { atFrac: 0.35, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.fund, px: 960, py: 470 },
+  "cl-kept": { atFrac: 0.35, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.three, px: 960, py: 500 },
+  // U10 (§P1 — MAKE THE MOUTH EARN ITS LIP-SYNC): the film's five payoff
+  // beats get the reaction close-up (faceScale 1.35 + the DOF veil the
+  // director already hangs on rP) — the collide had the grammar; the
+  // 1014 stamp, the scale, the price line and the scorecard join it.
+  // Lip-sync that cannot be seen is spent effort; these beats frame the
+  // face so it reads.
+  "te-1014": { atFrac: 0.42, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.fund, px: 960, py: 490 },
+  "te-scale": { atFrac: 0.48, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.paradox, px: 960, py: 500 },
+  "te-tools": { atFrac: 0.52, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.fund, px: 960, py: 480 },
+  "sc-five": { atFrac: 0.4, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.three, px: 960, py: 470 }
+};
+function reactionAt(sceneKey, gt, d) {
+  const spec = REACTIONS[sceneKey];
+  if (!spec) return 0;
+  const dur = Math.min(spec.durMs, Math.max(900, d * 0.3));
+  let start = Math.max(1400, d * spec.atFrac);
+  start = Math.min(start, Math.max(800, d - dur - 250));
+  return window4(gt, start, start + 320, start + dur - 320, start + dur);
+}
+
+// src/lib/engine/textfx.ts
+function drawCaptions(ctx, W, H, tMs, lines, style) {
+  if (style.mode === "off" || !lines.length) return;
+  let active = null;
+  for (const l of lines) {
+    if (tMs >= l.start - 120 && tMs <= l.end + 260) active = l;
+  }
+  if (!active) return;
+  const words = active.words;
+  const maxRows = Math.max(1, Math.min(2, style.maxRows ?? 2));
+  const maxWords = Math.max(3, style.maxWords ?? 6);
+  const fontSize = 46;
+  const maxW = Math.min(W - 460, W * 0.66);
+  setFont(ctx, fontSize, 700, FONT_UI);
+  const spaceW = ctx.measureText(" ").width;
+  let lastSpoken = -1;
+  for (let i = 0; i < words.length; i++) {
+    if (tMs >= words[i].t) lastSpoken = i;
+  }
+  const len = words.length;
+  let winStart = len <= maxWords ? 0 : Math.max(0, Math.min(lastSpoken - 2, len - maxWords));
+  let winEnd = Math.min(len, winStart + maxWords);
+  if (lastSpoken >= 0 && winEnd <= lastSpoken) {
+    winStart = Math.max(0, lastSpoken - 1);
+    winEnd = Math.min(len, winStart + maxWords);
+  }
+  const continued = winStart > 0;
+  const MARK_W = 0;
+  const ellW = continued ? MARK_W : 0;
+  let trails = winEnd < len;
+  let trlW = trails ? MARK_W : 0;
+  let winWords = words.slice(winStart, winEnd);
+  const measure = (ws) => ws.reduce((n, wd) => n + ctx.measureText(wd.w).width + spaceW, 0) - (ws.length ? spaceW : 0);
+  let rows = [];
+  if (maxRows === 1) {
+    while (winWords.length && measure(winWords) + ellW + trlW > maxW && winWords.length > Math.min(3, lastSpoken - winStart + 1)) {
+      winWords = winWords.slice(0, -1);
+    }
+    if (winWords.length < winEnd - winStart) trails = true;
+    if (winWords.length) rows = [winWords];
+  } else {
+    const total = measure(winWords);
+    if (total + ellW + trlW <= maxW) {
+      rows = [winWords];
+    } else {
+      const breaks = [];
+      winWords.forEach((wd, i) => {
+        if (i < winWords.length - 1 && /[,;:.!?—–”)%]$/.test(wd.w)) breaks.push(i + 1);
+      });
+      let best = -1;
+      let bestScore = Infinity;
+      for (const b of breaks) {
+        const w1 = measure(winWords.slice(0, b));
+        const w2 = total - w1 - spaceW;
+        if (w1 + ellW <= maxW && w2 + trlW <= maxW) {
+          const score = Math.abs(w1 - total / 2);
+          if (score < bestScore) {
+            bestScore = score;
+            best = b;
+          }
+        }
+      }
+      if (best > 0) {
+        rows = [winWords.slice(0, best), winWords.slice(best)];
+      } else {
+        const r0 = [];
+        const r1 = [];
+        let rw = ellW;
+        let cur = 0;
+        let placed = 0;
+        for (const wd of winWords) {
+          const ww = ctx.measureText(wd.w).width;
+          if (rw + ww > maxW && (cur === 0 ? r0.length : r1.length) > 0) {
+            if (cur === 1) break;
+            cur = 1;
+          }
+          (cur === 0 ? r0 : r1).push(wd);
+          placed++;
+          rw = (cur === 0 ? measure(r0) : measure(r1)) + (cur === 0 ? ellW : 0);
+        }
+        if (placed < winWords.length) trails = true;
+        rows = [r0, r1].filter((r) => r.length);
+      }
+    }
+  }
+  if (!rows.length) return;
+  trlW = trails ? MARK_W : 0;
+  if (style.dedup && captionDuplicatesHeadline(rows.flat().map((wd) => wd.w))) return;
+  const rowH = fontSize + 22;
+  const totalH = rows.length * rowH + 24;
+  const baseY = style.baseY ?? H - 128;
+  const widest = Math.max(
+    ...rows.map((r, i) => measure(r) + (i === 0 ? ellW : 0) + (i === rows.length - 1 ? trlW : 0))
+  );
+  const fadeIn = clamp01((tMs - (active.start - 120)) / 120);
+  const fadeOut = 1 - clamp01((tMs - active.end) / 260);
+  const fade = Math.min(fadeIn, fadeOut);
+  const enterMs = tMs - (active.start - 120);
+  const enterE = springTo(0, 1, Math.min(Math.max(enterMs, 0), 420), 200, 24);
+  const enterDy = (1 - enterE) * 14;
+  registerPill(W / 2 - widest / 2 - 34, baseY - totalH + 4, widest + 68, totalH);
+  ctx.save();
+  const px = W / 2 - widest / 2 - 34;
+  const py = baseY - totalH + 4;
+  ctx.globalAlpha = fade;
+  ctx.translate(0, enterDy);
+  ctx.fillStyle = rgba(PALETTE.shadow, 0.38);
+  roundRect(ctx, px - 4, py, widest + 68, totalH, 18);
+  ctx.fill();
+  ctx.fillStyle = "rgba(13,18,28,0.72)";
+  roundRect(ctx, px, py, widest + 68, totalH, 18);
+  ctx.fill();
+  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = rgba(PALETTE.gold, 0.42);
+  roundRect(ctx, px, py, widest + 68, totalH, 18);
+  ctx.stroke();
+  ctx.fillStyle = rgba(PALETTE.gold, 0.55);
+  roundRect(ctx, px + 3, py + 24, 7, Math.max(10, totalH - 48), 3.5);
+  ctx.fill();
+  ctx.fillStyle = PALETTE.goldDisplay;
+  roundRect(ctx, px + 3, py + 24, 7, Math.max(10, (totalH - 48) * 0.42), 3.5);
+  ctx.fill();
+  ctx.restore();
+  ctx.save();
+  ctx.globalAlpha = fade;
+  ctx.translate(0, enterDy);
+  ctx.textBaseline = "middle";
+  setFont(ctx, fontSize, 700, FONT_UI);
+  rows.forEach((row, ri) => {
+    const last = ri === rows.length - 1;
+    const rowW = measure(row) + (ri === 0 ? ellW : 0) + (last ? trlW : 0);
+    let x = W / 2 - rowW / 2;
+    const y = py + 22 + ri * rowH + fontSize / 2;
+    for (const w of row) {
+      const spoken = tMs >= w.t;
+      const activeW = spoken && tMs <= w.t + w.d + 90;
+      const since = tMs - w.t;
+      const punch = activeW && since >= 0 && since < 260;
+      if (punch) {
+        const k = 1 + 0.06 * Math.sin(clamp01(since / 260) * Math.PI);
+        const ww = ctx.measureText(w.w).width;
+        ctx.save();
+        ctx.translate(x + ww / 2, y);
+        ctx.scale(k, k);
+        ctx.fillStyle = PALETTE.goldInk;
+        ctx.fillText(w.w, -ww / 2, 0);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = spoken ? PALETTE.ink : rgba("#98A2B4", 0.92);
+        ctx.fillText(w.w, x, y);
+      }
+      if (style.mode === "karaoke" && activeW) {
+        const ww = ctx.measureText(w.w).width;
+        const sweep = clamp01((tMs - w.t) / Math.max(w.d, 80));
+        ctx.fillStyle = PALETTE.goldDisplay;
+        roundRect(ctx, x - 2, y + fontSize * 0.6, (ww + 4) * easeOutQuad(sweep), 8, 4);
+        ctx.fill();
+      }
+      x += ctx.measureText(w.w).width + spaceW;
+    }
+  });
+  ctx.restore();
+}
+function drawChapterCard(ctx, W, H, t, dur, index, title2, progress, totalChapters = 10, tone = "up") {
+  const p = clamp01(t / Math.min(dur, 500));
+  const out = clamp01((t - (dur - 300)) / 300);
+  const a = Math.min(1, p * 1.4) * (1 - easeInOutSine(out));
+  ctx.save();
+  ctx.globalAlpha = a;
+  const base2 = ctx.createLinearGradient(0, 0, 0, H);
+  base2.addColorStop(0, PALETTE.bgTop);
+  base2.addColorStop(1, PALETTE.bgBottom);
+  ctx.fillStyle = base2;
+  ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  const toneMain = tone === "down" ? PALETTE.down : tone === "gold" ? PALETTE.gold : tone === "neutral" ? "#5A6C8C" : PALETTE.up;
+  glowBlob(ctx, W * 0.82, H * 0.16, W * 0.5, toneMain, 0.17);
+  glowBlob(ctx, W * 0.1, H * 0.9, W * 0.42, "#3E4E6E", 0.12);
+  ctx.restore();
+  drawStageWorld(ctx, W, H, t);
+  ctx.save();
+  ctx.globalAlpha = a * 0.88 * easeOutCubic(clamp01(t / 400));
+  setFont(ctx, 460, 700, FONT_DISPLAY);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = PALETTE.goldNumeral;
+  ctx.fillText(String(index).padStart(2, "0"), W * 0.46, H * 0.335);
+  ctx.restore();
+  {
+    const capTop = H * 0.335 - 460 * 0.73;
+    if (capTop < 12) {
+      throw new Error("chapterCard: ghost numeral cap enters the top crop-safe area (B6 regression)");
+    }
+  }
+  ctx.save();
+  ctx.globalAlpha = a * 0.5;
+  drawEmblem3D(ctx, W * 0.76, H * 0.44, 250, 0.4 + 0.6 * easeOutCubic(clamp01(t / 700)), t, false);
+  ctx.restore();
+  chapterAccent(ctx, W, H, t, tone);
+  {
+    const total2 = 8;
+    const mapY = H * 0.8;
+    setFont(ctx, 40, 700, FONT_DISPLAY);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    for (let i = 1; i <= total2; i++) {
+      const mx = W * (0.5 + (i - (total2 + 1) / 2) * 0.088);
+      const cur = i === index;
+      const mapA = easeOutCubic(clamp01((t - 400 - i * 40) / 320));
+      ctx.globalAlpha = a * mapA;
+      ctx.fillStyle = cur ? PALETTE.goldNumeral : rgba(PALETTE.ink, 0.3);
+      ctx.fillText(String(i).padStart(2, "0"), mx, mapY);
+      if (i < total2) {
+        ctx.strokeStyle = rgba(PALETTE.ink, 0.16);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(mx + 46, mapY - 13);
+        ctx.lineTo(mx + W * 0.088 - 46, mapY - 13);
+        ctx.stroke();
+      }
+    }
+  }
+  const cw = 120 + 480 * easeOutCubic(p);
+  ctx.strokeStyle = PALETTE.gold;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - cw / 2, H * 0.44);
+  ctx.lineTo(W / 2 + cw / 2, H * 0.44);
+  ctx.stroke();
+  setFont(ctx, 30, 600);
+  ctx.fillStyle = PALETTE.goldInk;
+  ctx.textAlign = "center";
+  const kicker2 = `CHAPTER ${String(index).padStart(2, "0")}`;
+  const kw = ctx.measureText(kicker2).width;
+  ctx.fillText(kicker2, W / 2, H * 0.485);
+  const kY = H * 0.485;
+  for (const side of [-1, 1]) {
+    const kx = W / 2 + side * (kw / 2 + 40);
+    ctx.save();
+    ctx.fillStyle = PALETTE.gold;
+    const u = 13;
+    ctx.fillRect(kx - 2.5, kY - u, 5, u * 2);
+    ctx.fillRect(kx - 7, kY - u - 3, 14, 4);
+    ctx.fillRect(kx - 8, kY + u, 16, 4);
+    ctx.restore();
+  }
+  setFont(ctx, 62, 700, FONT_DISPLAY);
+  ctx.fillStyle = PALETTE.ink;
+  const size = fitShrink(ctx, title2, W - 400, 62, FONT_DISPLAY);
+  void size;
+  ctx.fillText(title2, W / 2, H * 0.56);
+  const total = Math.max(2, totalChapters);
+  const dotR = 9;
+  const gap = 32;
+  const startX = W / 2 - (total - 1) * gap / 2;
+  const dotY = H * 0.63;
+  if (total > 1) {
+    ctx.strokeStyle = rgba(PALETTE.grid, 0.55);
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(startX, dotY);
+    ctx.lineTo(startX + (total - 1) * gap, dotY);
+    ctx.stroke();
+    const activeX = startX + (index - 1) * gap;
+    const fillP = easeOutCubic(clamp01((t - 900) / 600));
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(startX, dotY);
+    ctx.lineTo(startX + (activeX - startX) * fillP, dotY);
+    ctx.stroke();
+  }
+  for (let i = 0; i < total; i++) {
+    const filled = i / (total - 1) <= progress;
+    const active = i === index - 1;
+    const x = startX + i * gap;
+    if (active) {
+      ctx.beginPath();
+      ctx.arc(x, dotY, dotR + 6, 0, Math.PI * 2);
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.65);
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(x, dotY, active ? dotR + 3 : filled ? dotR : dotR * 0.62, 0, Math.PI * 2);
+    ctx.fillStyle = filled ? active ? PALETTE.goldDeep : PALETTE.gold : rgba(PALETTE.grid, 0.6);
+    ctx.fill();
+  }
+  {
+    ctx.save();
+    ctx.globalAlpha = a * 0.2 * easeOutCubic(clamp01((t - 150) / 600));
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = "round";
+    const kS = H * 0.4;
+    const kx = W * 0.3, ky = H * 0.46;
+    ctx.beginPath();
+    ctx.rect(kx - kS * 0.14, ky - kS, kS * 0.28, kS * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.rect(kx - kS * 0.2, ky - kS - kS * 0.09, kS * 0.4, kS * 0.09);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.rect(kx - kS * 0.22, ky + kS, kS * 0.44, kS * 0.08);
+    ctx.stroke();
+    ctx.restore();
+  }
+  {
+    const sy = H * 0.78;
+    ctx.save();
+    ctx.globalAlpha = a;
+    const wp = clamp01(t / 700);
+    const px = 196;
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.45);
+    ctx.lineWidth = 6;
+    ctx.lineCap = "round";
+    ctx.globalAlpha = a * wp;
+    ctx.beginPath();
+    ctx.moveTo(px, sy + 6);
+    ctx.lineTo(px, sy - 148);
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(px, sy - 148);
+    ctx.rotate(-0.05);
+    setFont(ctx, 26, 700);
+    const label = `CH. ${String(index).padStart(2, "0")}`;
+    const bw = ctx.measureText(label).width + 92;
+    ctx.fillStyle = PALETTE.goldWash;
+    roundRect(ctx, -14, -46, bw, 56, 12);
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = PALETTE.gold;
+    roundRect(ctx, -14, -46, bw, 56, 12);
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.goldInk;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, 0, -17);
+    ctx.strokeStyle = PALETTE.goldInk;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(bw - 62, -18);
+    ctx.lineTo(bw - 42, -18);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(bw - 50, -27);
+    ctx.lineTo(bw - 38, -18);
+    ctx.lineTo(bw - 50, -9);
+    ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+function fitShrink(ctx, text, maxW, size, family) {
+  let s = size;
+  setFont(ctx, s, 700, family);
+  while (ctx.measureText(text).width > maxW && s > 30) {
+    s -= 2;
+    setFont(ctx, s, 700, family);
+  }
+  return s;
+}
+function drawWatermark(ctx, W, channelName, alpha = 0.85) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(58, 52);
+  ctx.fillStyle = PALETTE.gold;
+  ctx.fillRect(-2.5, -14, 5, 28);
+  ctx.fillRect(-9, -17, 18, 5);
+  ctx.fillRect(-10, 13, 20, 5);
+  setFont(ctx, TYPE_FLOOR, 600);
+  ctx.fillStyle = rgba(PALETTE.ink, 0.92);
+  ctx.textAlign = "left";
+  const wn = channelName.toUpperCase();
+  ctx.fillText(wn, 24, 8);
+  const tw = ctx.measureText(wn).width;
+  ctx.restore();
+  registerFixed("watermark", 40, 30, Math.max(240, 42 + tw), 46);
+  void W;
+}
+function drawChapterLabel(ctx, W, label, t, showFor = 4200) {
+  if (t > showFor) return;
+  const aIn = clamp01(t / 400);
+  const aOut = 1 - clamp01((t - (showFor - 500)) / 500);
+  const a = aIn * aOut;
+  if (a <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = a * 0.9;
+  setFont(ctx, TYPE_FLOOR, 600);
+  const tw = ctx.measureText(label).width;
+  const x = W - 96 - tw - 40;
+  ctx.fillStyle = "rgba(13,18,28,0.85)";
+  roundRect(ctx, x, 44, tw + 44, 44, 22);
+  ctx.fill();
+  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = rgba(PALETTE.gold, 0.4);
+  roundRect(ctx, x, 44, tw + 44, 44, 22);
+  ctx.stroke();
+  ctx.fillStyle = PALETTE.inkSoft;
+  ctx.textAlign = "left";
+  ctx.fillText(label, x + 22, 73);
+  ctx.restore();
+}
+function drawProgressBar(ctx, W, H, progress, chapterFracs) {
+  const y = H - 8;
+  ctx.save();
+  ctx.fillStyle = rgba("#8B95A8", 0.35);
+  roundRect(ctx, 0, y, W, 8, 0);
+  ctx.fill();
+  ctx.fillStyle = PALETTE.goldDisplay;
+  roundRect(ctx, 0, y, W * clamp01(progress), 8, 0);
+  ctx.fill();
+  for (const f of chapterFracs) {
+    ctx.fillStyle = rgba(PALETTE.goldDisplay, 0.9);
+    ctx.beginPath();
+    ctx.arc(f * W, y + 4, 3.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// src/lib/engine/script-data.ts
+var P = (type, sceneKey, props = {}) => ({
+  type,
+  sceneKey,
+  ...props
+});
+var SCRIPT = [
+  // ────────────────────────────────────────────────────────────────────────────
+  // COLD OPEN — THE CONFIDENCE PARADOX  [0:00 – 1:05]
+  // ────────────────────────────────────────────────────────────────────────────
+  {
+    id: "cold",
+    title: "The confidence paradox",
+    beats: [
+      {
+        vo: "In 2026, BNY surveyed 501 ultra-high-net-worth individuals \u2014 every one of them with at least ten million dollars in investable assets.",
+        pauseAfter: 550,
+        scene: P("twinNumbers", "co-open", {
+          phase: "intro",
+          cornerNote: "BNY Wealth \xB7 Wealth in Motion 2026 \xB7 n = 501 \xB7 $10M+ investable assets"
+        })
+      },
+      {
+        vo: "Two numbers from that survey, put side by side, tell you almost everything about the state of wealth transfer at the top of the market.",
+        pauseAfter: 550,
+        scene: P("twinNumbers", "co-open", { phase: "beside" })
+      },
+      {
+        vo: "Sixty-seven percent said they were highly confident their estate plan would meet its objectives.",
+        pauseAfter: 500,
+        voStyle: "reveal",
+        dropOut: true,
+        scene: P("twinNumbers", "co-open", { phase: "revealA" })
+      },
+      {
+        vo: "Fifty-three percent admitted their plan was not complete.",
+        pauseAfter: 550,
+        voStyle: "reveal",
+        dropOut: true,
+        scene: P("twinNumbers", "co-open", { phase: "revealB" })
+      },
+      {
+        vo: "Read that again. The majority of the wealthiest people in America are confident in plans they themselves describe as unfinished.",
+        pauseAfter: 650,
+        voStyle: "reveal",
+        scene: P("twinNumbers", "co-open", { phase: "collide" })
+      },
+      {
+        vo: "That is not a documentation problem. That is a perception problem \u2014 and perception problems are the expensive kind, because nobody bills you for them until it's too late.",
+        pauseAfter: 650,
+        scene: P("twinNumbers", "co-open", { phase: "verdict" })
+      },
+      {
+        vo: "I'm going to show you exactly where these plans break \u2014 in three layers \u2014 what the trust structures actually do and, just as importantly, what they cost you. And at the end, I'll give you a five-layer scorecard you can run your own plan against in about ten minutes.",
+        pauseAfter: 600,
+        scene: P("host", "co-promise", {
+          stage: "desk",
+          gesture: "present",
+          expression: "measured",
+          entrance: "walk",
+          kicker: "TODAY",
+          headline: "Where the plans break \u2014",
+          sub: "three gaps \xB7 the structures \xB7 what they cost \xB7 a five-layer scorecard"
+        })
+      },
+      {
+        vo: "One note before we start: nothing here is legal or tax advice. This is education. The execution belongs to a qualified estate attorney in your jurisdiction \u2014 and by the end, you'll know exactly what to ask them.",
+        pauseAfter: 500,
+        scene: P("host", "co-promise", {
+          kicker: "EDUCATION, NOT ADVICE",
+          headline: "One note before we start",
+          sub: "the execution belongs to a qualified estate attorney in your jurisdiction"
+        })
+      }
+    ]
+  },
+  // ────────────────────────────────────────────────────────────────────────────
+  // ACT I — WHAT THE DATA ACTUALLY SAYS  [1:05 – 3:20]
+  // ────────────────────────────────────────────────────────────────────────────
+  {
+    id: "data",
+    title: "What the data actually says",
+    beats: [
+      {
+        vo: "Let's be precise about the evidence, because this topic is full of recycled statistics that fall apart under scrutiny \u2014 we'll deal with the biggest one later in this video.",
+        pauseAfter: 550,
+        scene: P("host", "da-lead", {
+          stage: "shelf",
+          gesture: "present",
+          entrance: "walk",
+          kicker: "ACT I \xB7 THE EVIDENCE",
+          headline: "Precision first",
+          sub: "every number on screen carries its source \u2014 and one famous statistic dies later"
+        })
+      },
+      {
+        vo: "BNY's report is called Wealth in Motion. Five hundred and one respondents, ten million plus in investable assets. Here's the anatomy of their planning, element by element:",
+        pauseAfter: 550,
+        scene: P("statCards", "da-card", {
+          cards: [
+            { big: "501", label: "UHNW respondents", tag: "BNY \xB7 Wealth in Motion 2026", tone: "gold" },
+            { big: "$10M+", label: "minimum investable assets", tone: "neutral" }
+          ],
+          source: "BNY Wealth \u2014 Wealth in Motion (2026)"
+        })
+      },
+      {
+        vo: "Seventy-one percent have a healthcare directive. Sixty-nine percent have a will. Sixty-three percent have a durable financial power of attorney. Fifty percent have a revocable trust.",
+        pauseAfter: 550,
+        scene: P("barsCompare", "da-bars", {
+          title: "The anatomy of an estate plan \xB7 % complete",
+          bars: [
+            { label: "healthcare directive", value: 71, tone: "gold" },
+            { label: "will", value: 69, tone: "gold" },
+            { label: "durable financial POA", value: 63, tone: "gold" },
+            { label: "revocable trust", value: 50, tone: "neutral" },
+            { label: "asset titling coordinated", value: 44, tone: "down" },
+            { label: "irrevocable trust", value: 43, tone: "down" },
+            { label: "business succession plan", value: 31, tone: "down" }
+          ],
+          yMax: 100,
+          source: "BNY Wealth \u2014 Wealth in Motion (2026)"
+        })
+      },
+      {
+        vo: "Forty-four percent have actually coordinated their asset titling \u2014 meaning the assets are titled to match the documents. Forty-three percent have an irrevocable trust. And thirty-one percent \u2014 less than a third \u2014 have a business succession plan.",
+        pauseAfter: 600,
+        scene: P("barsCompare", "da-bars", {})
+      },
+      {
+        vo: "Notice the shape of that curve. It descends. The cheap, simple documents are nearly universal. The expensive, complex, genuinely protective work \u2014 titling, irrevocable structures, succession \u2014 is where completion collapses.",
+        pauseAfter: 600,
+        scene: P("bigText", "da-curve", {
+          lines: ["The cheap documents are universal.", "The protective work is where", "completion collapses."]
+        })
+      },
+      {
+        vo: "And here's the detail most coverage missed. BNY also surveyed trust and estate attorneys at the Heckerling Institute \u2014 the premier estate planning conference in the United States \u2014 about the top mistakes they see.",
+        pauseAfter: 550,
+        scene: P("quoteCard", "da-heck", {
+          kicker: "THE DETAIL MOST COVERAGE MISSED",
+          lines: ["BNY also surveyed the attorneys \u2014", "at the Heckerling Institute \u2014", "about the top mistakes they see."],
+          icon: "asterisk",
+          soft: true,
+          source: "BNY survey of trust & estate attorneys \xB7 Heckerling Institute (2026)"
+        })
+      },
+      {
+        vo: "The number one answer, cited by thirty-nine percent: the families don't fully understand their own estate plans. Twenty-six percent cited asset titling errors. Nineteen percent cited outdated documents.",
+        pauseAfter: 600,
+        scene: P("barsCompare", "da-mistakes", {
+          title: "The attorneys\u2019 verdict \xB7 top mistakes cited",
+          bars: [
+            { label: "families don\u2019t fully understand their own plans", value: 39, tone: "down" },
+            { label: "asset titling errors", value: 26, tone: "down" },
+            { label: "outdated documents", value: 19, tone: "down" }
+          ],
+          yMax: 100,
+          source: "BNY / Heckerling attorney survey (2026)"
+        })
+      },
+      {
+        vo: "So the first finding is uncomfortable but clean: at this wealth level, an estate plan is rarely missing. It's uncomprehended, uncoordinated, and uncurrent.",
+        pauseAfter: 650,
+        voStyle: "reveal",
+        dropOut: true,
+        scene: P("bigText", "da-3words", {
+          lines: ["Uncomprehended.", "Uncoordinated.", "Out of date."]
+        })
+      },
+      {
+        vo: "Three different failures, and none of them are solved by paying a lawyer to draft one more document.",
+        pauseAfter: 550,
+        scene: P("host", "da-3words", {
+          gesture: "shrug",
+          kicker: "FINDING ONE",
+          headline: "None of these are solved",
+          sub: "by paying a lawyer to draft one more document"
+        })
+      },
+      {
+        vo: "There's a second dataset that sharpens this. Bernstein \u2014 the AllianceBernstein unit \u2014 interviewed 107 ultra-wealthy clients with an average net worth of two hundred million dollars for their 2026 Wealth Beyond Measure report. These are not merely rich families; this is family-office territory.",
+        pauseAfter: 550,
+        scene: P("statCards", "da-bernstein", {
+          cards: [
+            { big: "107", label: "ultra-wealthy clients interviewed", tag: "Bernstein \xB7 Wealth Beyond Measure 2026", tone: "gold" },
+            { big: "$200M", label: "average net worth \u2014 family-office territory", tone: "neutral" }
+          ],
+          source: "Bernstein \u2014 Wealth Beyond Measure (2026)"
+        })
+      },
+      {
+        vo: "Among the business owners in that study: seventy-two percent could clearly articulate their estate plan. Only fifty-six percent could articulate their succession plan.",
+        pauseAfter: 600,
+        scene: P("splitNumbers", "da-split", {
+          mode: "vs",
+          cornerNote: "among business owners \xB7 Bernstein 2026",
+          stats: [
+            { big: "72%", label: "can articulate the estate plan \u2014 who inherits", tone: "gold" },
+            { big: "56%", label: "can articulate the succession plan \u2014 who runs it", tone: "down" }
+          ]
+        })
+      },
+      {
+        vo: "That sixteen-point gap is the entire thesis of this video in one statistic. Wealthy families are excellent at deciding who receives the assets. They are mediocre at deciding who runs things \u2014 the business, the trusts, the family itself.",
+        pauseAfter: 550,
+        scene: P("splitNumbers", "da-split", { mode: "vs-punch" })
+      },
+      {
+        vo: "Distribution is solved. Continuity is not.",
+        pauseAfter: 700,
+        voStyle: "reveal",
+        dropOut: true,
+        scene: P("bigText", "da-thesis", {
+          lines: ["Distribution is solved.", "Continuity is not."]
+        })
+      },
+      {
+        vo: "So why does the work stall? Three gaps. And the first one is the one nobody sends an invoice for.",
+        pauseAfter: 700,
+        scene: P("host", "da-three", {
+          gesture: "count1",
+          kicker: "THE ROADMAP",
+          headline: "Three gaps \u2014 and the first one",
+          sub: "is the one nobody sends an invoice for"
+        })
+      }
+    ]
+  },
+  // ────────────────────────────────────────────────────────────────────────────
+  // ACT II — GAP ONE: THE PEOPLE PROBLEM  [3:20 – 6:40]
+  // ────────────────────────────────────────────────────────────────────────────
+  {
+    id: "people",
+    title: "Gap one \u2014 the people problem",
+    beats: [
+      {
+        vo: "The most cited research on why wealth transfers fail comes from Roy Williams and Vic Preisser, who studied 3,250 wealthy families over twenty years, published in Preparing Heirs. Their attribution of failure:",
+        pauseAfter: 550,
+        scene: P("pieChart", "pe-donut", {
+          title: "Why wealth transfers fail",
+          donut: true,
+          slices: [
+            { label: "breakdown of communication & trust inside the family", value: 60, tone: "gold" },
+            { label: "inadequately prepared heirs", value: 25, tone: "neutral" },
+            { label: "legal, tax & technical failures", value: 15, tone: "sage" }
+          ],
+          source: "Williams & Preisser \xB7 Preparing Heirs (2003) \xB7 3,250 families, 20 years"
+        })
+      },
+      {
+        vo: "Sixty percent: breakdown of communication and trust inside the family. Twenty-five percent: inadequately prepared heirs. Fifteen percent: legal, tax, and technical failures \u2014 the stuff estate planning conferences actually talk about.",
+        pauseAfter: 550,
+        scene: P("pieChart", "pe-donut", {})
+      },
+      {
+        vo: "Now \u2014 both sides, as always on this channel. That study is one body of practitioner research, not a peer-reviewed census. Treat the exact percentages as directional, not gospel. But the direction is corroborated by the live 2026 data, and this is where it gets interesting.",
+        pauseAfter: 550,
+        scene: P("quoteCard", "pe-caveat", {
+          kicker: "BOTH SIDES, AS ALWAYS",
+          lines: ["One body of practitioner research \u2014", "not a peer-reviewed census.", "Directional. But corroborated by the 2026 data."],
+          icon: "shield",
+          soft: true
+        })
+      },
+      {
+        vo: "BNY found that only twenty percent of respondents said their heirs are very prepared to manage inherited wealth. Forty-two percent openly fear their heirs lack financial literacy. Forty-five percent say their heirs have limited experience handling significant money.",
+        pauseAfter: 600,
+        scene: P("barsCompare", "pe-heirs", {
+          title: "The readiness gap \xB7 BNY 2026",
+          bars: [
+            { label: "heirs are \u201Cvery prepared\u201D to manage inherited wealth", value: 20, tone: "down" },
+            { label: "fear their heirs lack financial literacy", value: 42, tone: "down" },
+            { label: "heirs have limited experience with significant money", value: 45, tone: "down" }
+          ],
+          yMax: 100,
+          source: "BNY Wealth \u2014 Wealth in Motion (2026)"
+        })
+      },
+      {
+        vo: "And what do families do with that fear? They delay. BNY's data shows respondents intend to transfer meaningful wealth during their lifetimes \u2014 yet fifty-five percent of total wealth is still expected to move only after the owner dies.",
+        pauseAfter: 550,
+        scene: P("dotGrid", "pe-delay", {
+          total: 100,
+          highlight: 55,
+          caption: "of total wealth moves only after the owner dies",
+          source: "BNY Wealth \u2014 Wealth in Motion (2026)"
+        })
+      },
+      {
+        vo: "The plan says \u201Cengage the next generation.\u201D The behavior says \u201Cpostpone until I\u2019m not here to see it.\u201D",
+        pauseAfter: 700,
+        voStyle: "reveal",
+        scene: P("bigText", "pe-plan", {
+          lines: ["The plan says: engage.", "The behavior says: postpone."]
+        })
+      },
+      {
+        vo: "Now, the statistic you\u2019ve heard \u2014 \u201Cseventy percent of family wealth is gone by the second generation, ninety by the third.\u201D Shirtsleeves to shirtsleeves.",
+        pauseAfter: 550,
+        scene: P("host", "pe-myth1", {
+          gesture: "present",
+          kicker: "THE STATISTIC YOU\u2019VE HEARD",
+          headline: "\u201C70% gone by generation two.\u201D",
+          sub: "shirtsleeves to shirtsleeves \u2014 now hold that thought"
+        })
+      },
+      {
+        vo: "I need to be straight with you: the CFA Institute has examined this, and family wealth researcher Jim Grubman traced it back to a single, methodologically flawed study from 1987. There is no robust evidence for a seventy-percent failure rule. None.",
+        pauseAfter: 650,
+        voStyle: "reveal",
+        dropOut: true,
+        scene: P("stampCard", "pe-myth2", {
+          stamp: "NO EVIDENCE",
+          tone: "down",
+          sub: "the 70% rule traces to a single, methodologically flawed study",
+          dataChip: { big: "1987", label: "one flawed study \u2014 CFA Institute \xB7 Jim Grubman" },
+          // U3: the myth debunk gets the body's own dismay (facepalm), not
+          // a presenting smile — the pose exists, the beat never used it.
+          gesture: "facepalm"
+        })
+      },
+      {
+        vo: "But here\u2019s the twist that makes the myth dangerous rather than merely wrong \u2014 and Grubman makes this point himself: when parents believe wealth inevitably destroys heirs, they shield their children from financial decisions entirely.",
+        pauseAfter: 550,
+        scene: P("quoteCard", "pe-twist", {
+          kicker: "WHY THE MYTH IS DANGEROUS, NOT JUST WRONG",
+          lines: ["Parents who believe the myth", "shield their children from", "financial decisions entirely."],
+          icon: "asterisk"
+        })
+      },
+      {
+        vo: "The children arrive at the inheritance with zero practice. And the prophecy fulfills itself. The false statistic causes the failure it predicts.",
+        pauseAfter: 700,
+        voStyle: "quote",
+        voice: "en-GB-SoniaNeural",
+        dropOut: true,
+        // U13 (§P2 — THE RHYTHM LAW): this beat broke the law twice over —
+        // the third quote/typography plate in a row (stampCard → quote →
+        // quote) and 48s without the figure in the window. The quote's own
+        // words move to the host's serif headline: the figure DELIVERS the
+        // prophecy instead of a card narrating it. Same VO, existing grammar.
+        scene: P("host", "pe-prophecy", {
+          kicker: "JIM GRUBMAN \xB7 VIA CFA INSTITUTE",
+          headline: "\u201CIt then becomes a self-fulfilling prophecy.\u201D"
+        })
+      },
+      {
+        vo: "So what do the confident families do instead? Back to Bernstein's two-hundred-million-dollar cohort. They split respondents by confidence in their estate planning, and the difference was stark:",
+        pauseAfter: 550,
+        scene: P("host", "pe-instead", {
+          // U3: earned optimism — the raised fist beside the head (thumbsUp)
+          gesture: "thumbsUp",
+          kicker: "WHAT THE CONFIDENT FAMILIES DO",
+          headline: "The confidence split",
+          sub: "Bernstein \xB7 $200M average cohort \xB7 split by estate-planning confidence"
+        })
+      },
+      {
+        vo: "Ninety-three percent of high-confidence families have a concrete plan to prepare the rising generation for leadership. Among low-confidence families: sixty-one percent.",
+        pauseAfter: 600,
+        scene: P("barsCompare", "pe-confidence", {
+          title: "A concrete plan to prepare the rising generation",
+          bars: [
+            { label: "high-confidence families", value: 93, tone: "gold" },
+            { label: "low-confidence families", value: 61, tone: "neutral" }
+          ],
+          yMax: 100,
+          source: "Bernstein \u2014 Wealth Beyond Measure (2026)"
+        })
+      },
+      {
+        vo: "And the preparation isn't a lecture. The most common methods: formal education \u2014 thirty-seven percent \u2014 and sharing family history and lessons learned, thirty-five percent. The families that treat wealth as an apprenticeship, not a surprise, are the ones that sleep well.",
+        pauseAfter: 600,
+        scene: P("statCards", "pe-methods", {
+          cards: [
+            { big: "37%", label: "formal education", tone: "gold" },
+            { big: "35%", label: "shared family history & lessons learned", tone: "neutral" }
+          ],
+          source: "Bernstein \u2014 Wealth Beyond Measure (2026)"
+        })
+      },
+      {
+        vo: "Let me make this concrete. If your children's first exposure to the family balance sheet is a reading of the will, the plan is unfinished \u2014 regardless of how many trusts exist.",
+        pauseAfter: 650,
+        voStyle: "calm",
+        scene: P("host", "pe-concrete", {
+          stage: "desk",
+          gesture: "leanIn",
+          expression: "serious",
+          kicker: "THE TEST",
+          headline: "If the first exposure to the balance sheet",
+          sub: "is a reading of the will \u2014 the plan is unfinished, whatever the binder says"
+        })
+      },
+      {
+        vo: "The document transfers assets. Only the process transfers judgment. Gap two is where judgment gets institutionalized.",
+        pauseAfter: 700,
+        voStyle: "reveal",
+        dropOut: true,
+        scene: P("bigText", "pe-close", {
+          lines: ["Documents transfer assets.", "Only process transfers judgment."],
+          // U3: the close beat hurries IN (one fast stride) — urgency the
+          // camera cannot fake. stewardText maps this to walkFrom + 700ms.
+          entrance: "hurry"
+        })
+      }
+    ]
+  },
+  // ────────────────────────────────────────────────────────────────────────────
+  // ACT III — GAP TWO: NO OPERATING SYSTEM  [6:40 – 8:50]
+  // ────────────────────────────────────────────────────────────────────────────
+  {
+    id: "system",
+    title: "Gap two \u2014 no operating system",
+    beats: [
+      {
+        vo: "Here is a finding from Bernstein that I think is the most underrated number in the entire report.",
+        pauseAfter: 500,
+        scene: P("host", "sy-lead", {
+          stage: "shelf",
+          entrance: "walk",
+          gesture: "present",
+          kicker: "GAP TWO \xB7 GOVERNANCE",
+          headline: "The most underrated number",
+          sub: "in the entire report"
+        })
+      },
+      {
+        vo: "Ninety-six percent of these families convene in some form \u2014 dinners, holidays, a family text thread. But only thirty-five percent convene in a structured way: a formal meeting, a retreat, a family council. And only about ten percent do it monthly or quarterly.",
+        pauseAfter: 600,
+        scene: P("splitNumbers", "sy-talk", {
+          mode: "vs",
+          cornerNote: "~10% convene monthly or quarterly \xB7 Bernstein (Jul 2026)",
+          stats: [
+            { big: "96%", label: "convene in some form \u2014 dinners, holidays, a text thread", tone: "gold" },
+            { big: "35%", label: "convene in a structured way \u2014 council, retreat, formal meeting", tone: "down" }
+          ]
+        })
+      },
+      {
+        vo: "Nearly every family communicates. Roughly a third governs. That gap \u2014 between talking and governing \u2014 is where estates quietly go unfinished, because governance is the mechanism that converts your intentions into decisions after you\u2019re gone.",
+        pauseAfter: 650,
+        voStyle: "reveal",
+        scene: P("bigText", "sy-gap", {
+          lines: ["96% talk.", "35% govern.", "The gap is where plans quietly go unfinished."]
+        })
+      },
+      {
+        vo: "What does the finished version look like? Two documents most families have never heard of, sitting above the will and the trusts:",
+        pauseAfter: 550,
+        scene: P("host", "sy-above", {
+          gesture: "present",
+          kicker: "THE FINISHED VERSION",
+          headline: "Two documents most families",
+          sub: "have never heard of \u2014 sitting above the will and the trusts"
+        })
+      },
+      {
+        vo: "One: a family constitution. Not a legal instrument \u2014 a moral one. It records why the wealth exists, the family\u2019s history, its values, and the rights and responsibilities of members. It answers the question every heir eventually asks: what is this money for?",
+        pauseAfter: 550,
+        scene: P("stackDiagram", "sy-stack", {
+          tier: 0,
+          source: "practitioner standard \xB7 family governance literature"
+        })
+      },
+      {
+        vo: "Two: a governance charter. The operational layer. Who sits on the family council. How trustees are selected and replaced. How the investment committee functions. How disputes get resolved \u2014 mediation before litigation. Who votes, on what, and when.",
+        pauseAfter: 600,
+        scene: P("stackDiagram", "sy-stack", { tier: 1 })
+      },
+      {
+        vo: "And this is where next-generation preparation stops being a slogan. The strongest families run what practitioners call a \u201Cfamily bank\u201D: heirs pitch real investment or business proposals to a board of family members and advisors. Approved projects get funded \u2014 as loans, with accountability.",
+        pauseAfter: 550,
+        scene: P("host", "sy-bank", {
+          stage: "desk",
+          gesture: "present",
+          kicker: "THE FAMILY BANK",
+          headline: "Heirs pitch real proposals",
+          sub: "a board of family + advisors \xB7 funded as loans \xB7 with accountability"
+        })
+      },
+      {
+        vo: "The heir learns capital allocation with real consequences at a scale that can't sink the family. That is the opposite of the self-fulfilling prophecy we just discussed.",
+        pauseAfter: 550,
+        scene: P("host", "sy-bank", {
+          kicker: "THE ANTI-PROPHECY",
+          headline: "Capital allocation, practiced",
+          sub: "real consequences at a scale that can\u2019t sink the family"
+        })
+      },
+      {
+        vo: "Note what Bernstein\u2019s data says about why families feel confident. The top drivers weren\u2019t document features. They were: alignment with family goals, ongoing monitoring, and advisor oversight. Process. Not paperwork.",
+        pauseAfter: 600,
+        scene: P("barsCompare", "sy-drivers", {
+          title: "What actually drives confidence",
+          bars: [
+            { label: "alignment with family goals", value: 37, tone: "gold" },
+            { label: "ongoing monitoring", value: 29, tone: "gold" },
+            { label: "advisor oversight", value: 27, tone: "gold" }
+          ],
+          yMax: 100,
+          source: "Bernstein (Jul 2026 companion analysis)"
+        })
+      },
+      {
+        vo: "Now. I can hear the objection from the technically minded viewers: \u201CThis is soft. Show me the structures.\u201D Fair.",
+        pauseAfter: 500,
+        scene: P("host", "sy-objection", {
+          gesture: "shrug",
+          kicker: "THE OBJECTION",
+          headline: "\u201CThis is soft.",
+          sub: "show me the structures.\u201D \u2014 fair."
+        })
+      },
+      {
+        vo: "Gap three is the engineering \u2014 and this is where I'll show you both sides of every tool, because every one of them has a cost that the sales brochures skip.",
+        pauseAfter: 700,
+        scene: P("host", "sy-objection", {
+          kicker: "GAP THREE \xB7 THE ENGINEERING",
+          headline: "Both sides of every tool \u2014",
+          sub: "including the cost the sales brochures skip"
+        })
+      }
+    ]
+  },
+  // ────────────────────────────────────────────────────────────────────────────
+  // ACT IV — GAP THREE: THE TECHNICAL ARCHITECTURE (AND ITS PRICE)  [8:50 – 13:30]
+  // ────────────────────────────────────────────────────────────────────────────
+  {
+    id: "tech",
+    title: "Gap three \u2014 the technical architecture",
+    beats: [
+      {
+        vo: "First, the ground rules changed. The One Big Beautiful Bill Act, signed July 4th, 2025, set the federal estate, gift, and generation-skipping transfer exemption at fifteen million dollars per person \u2014 thirty million per married couple \u2014 starting in 2026, indexed for inflation from 2027, with no sunset.",
+        pauseAfter: 600,
+        scene: P("statCards", "te-obbba", {
+          cards: [
+            { big: "$15M", label: "federal exemption \xB7 per person, 2026", tag: "OBBBA \xB7 signed Jul 4, 2025", tone: "gold" },
+            { big: "$30M", label: "per married couple \xB7 indexed from 2027 \xB7 no sunset", tone: "neutral" }
+          ],
+          source: "OBBBA (July 4, 2025) \xB7 IRS 2026 figures"
+        })
+      },
+      {
+        vo: "The top federal rate remains forty percent above the exemption. The annual gift exclusion is nineteen thousand dollars per recipient in 2026.",
+        pauseAfter: 600,
+        scene: P("statCards", "te-obbba", {
+          cards: [
+            { big: "40%", label: "top federal rate \u2014 above the exemption", tone: "down" },
+            { big: "$19K", label: "annual gift exclusion \xB7 per recipient, 2026", tone: "neutral" }
+          ],
+          source: "OBBBA (July 4, 2025) \xB7 IRS 2026 figures"
+        })
+      },
+      {
+        vo: "Two consequences follow, and they pull in opposite directions.",
+        pauseAfter: 600,
+        scene: P("host", "te-two", {
+          gesture: "count1",
+          kicker: "POST-2025 PLANNING",
+          headline: "Two consequences,",
+          sub: "and they pull in opposite directions"
+        })
+      },
+      {
+        vo: "Consequence one: for families under thirty million, federal estate tax pressure has genuinely eased. Bernstein observed estate planning activity rising after the law \u2014 twenty percent of respondents reviewed their plan because of it \u2014 but the strategic center of gravity has shifted from transfer taxes to income taxes. Specifically: basis.",
+        pauseAfter: 600,
+        scene: P("host", "te-consequence1", {
+          kicker: "CONSEQUENCE ONE",
+          headline: "The center of gravity moves:",
+          sub: "transfer taxes \u2192 income taxes. Specifically: basis."
+        })
+      },
+      {
+        vo: "Under Section 1014 of the tax code, assets held until death receive a step-up in cost basis to fair market value. The capital gain that accrued over your lifetime is, for income tax purposes, erased.",
+        pauseAfter: 600,
+        scene: P("statCards", "te-1014", {
+          // V11: the section sign at display weight reads as "$" in the
+          // feed twin — the numeral is clean, the citation rides the tag.
+          cards: [
+            { big: "1014", label: "step-up in basis at death \u2014 the lifetime gain is erased for income tax", tone: "gold", tag: "IRC \xA71014" }
+          ],
+          source: "IRC \xA71014"
+        })
+      },
+      {
+        vo: "Which creates the central trade-off of post-2025 planning: Gift an appreciated asset into an irrevocable trust today, and you remove future appreciation from your estate \u2014 but the heirs generally inherit your original cost basis.",
+        pauseAfter: 600,
+        scene: P("balanceScale", "te-scale", {
+          side: "left",
+          headline: "Gift now",
+          sub: "freeze the value \xB7 remove growth from the estate \xB7 heirs keep your low basis"
+        })
+      },
+      {
+        vo: "Hold a low-basis asset until death, and the gain disappears. For a family with, say, decades-old concentrated stock, gifting the wrong asset into the wrong trust can trade a tax they no longer owe for a tax their children will absolutely owe.",
+        pauseAfter: 550,
+        scene: P("balanceScale", "te-scale", {
+          side: "right",
+          headline: "Hold until death",
+          sub: "keep the step-up \xB7 the gain is erased \xB7 but you stay in the taxable estate"
+        })
+      },
+      {
+        vo: "That is what an unfinished technical plan looks like in 2026: structures built for the pre-2025 war.",
+        pauseAfter: 700,
+        voStyle: "reveal",
+        dropOut: true,
+        scene: P("bigText", "te-war", {
+          lines: ["Structures built for the pre-2025 war \u2014", "that is an unfinished technical plan."]
+        })
+      },
+      {
+        vo: "Consequence two: \u201Cpermanent\u201D in tax law means \u201Cuntil Congress says otherwise.\u201D Proposals to cut the exemption back to three-and-a-half million with rates up to sixty-five percent are live in the Senate.",
+        pauseAfter: 550,
+        scene: P("statCards", "te-rollback", {
+          cards: [
+            { big: "$3.5M", label: "proposed rollback exemption \u2014 live in the Senate", tone: "down" },
+            { big: "65%", label: "proposed top rate \u2014 up from 40%", tone: "down" }
+          ],
+          // U3: the risk register gets the recoil body (shock), not a smile
+          gesture: "shock",
+          source: "For the 99.5% Act / Sanders proposals \u2014 proposed, not law"
+        })
+      },
+      {
+        vo: "I\u2019m not predicting they pass \u2014 the probability is genuinely uncertain. But a plan that only works under today\u2019s law is not a finished plan. It\u2019s a bet.",
+        pauseAfter: 650,
+        voStyle: "reveal",
+        dropOut: true,
+        scene: P("bigText", "te-bet", {
+          lines: ["A plan that only works under today\u2019s law", "is not a finished plan.", "It is a bet."]
+        })
+      },
+      {
+        vo: "And the federal exemption is not the only tax. Twelve states and DC levy their own estate taxes. Oregon\u2019s exemption is one million dollars. Massachusetts: two million. New York applies a cliff \u2014 exceed the exemption by five percent and the entire estate is taxed, not just the excess.",
+        pauseAfter: 600,
+        scene: P("stateMap", "te-map", {
+          states: [
+            { code: "OR", label: "OR \xB7 $1M exemption", tone: "down" },
+            { code: "MA", label: "MA \xB7 $2M", tone: "down" },
+            { code: "NY", label: "NY \xB7 5% cliff \u2014 the entire estate is taxed", tone: "down" },
+            { code: "WA", label: "WA \xB7 own estate tax", tone: "down" }
+          ],
+          caption: "12 states + DC levy their own estate tax",
+          source: "Tax Foundation \xB7 Estate and Inheritance Taxes by State (2026)"
+        })
+      },
+      {
+        vo: "A thirty-million-dollar family in Manhattan has a very different problem than the same family in Miami. If your plan doesn\u2019t name your state\u2019s regime, it\u2019s unfinished.",
+        pauseAfter: 600,
+        scene: P("host", "te-regime", {
+          kicker: "STATE LAW DOES NOT FOLLOW FEDERAL LAW",
+          headline: "Manhattan \u2260 Miami",
+          sub: "if the plan doesn\u2019t name your state\u2019s regime, it\u2019s unfinished"
+        })
+      },
+      {
+        vo: "Now the toolkit \u2014 three structures, each with its real price.",
+        pauseAfter: 550,
+        scene: P("host", "te-toolkit", {
+          stage: "shelf",
+          entrance: "walk",
+          gesture: "count1",
+          kicker: "THE TOOLKIT",
+          headline: "Three structures,",
+          sub: "each with its real price"
+        })
+      },
+      {
+        vo: "The SLAT \u2014 Spousal Lifetime Access Trust. One spouse gifts assets into an irrevocable trust for the benefit of the other spouse and descendants. You use the lifetime exemption, freeze the value, remove future growth from the estate \u2014 and the beneficiary spouse keeps indirect access. It\u2019s the workhorse of married UHNW planning.",
+        pauseAfter: 600,
+        scene: P("trioColumns", "te-tools", {
+          col: 0,
+          what: "One spouse gifts into an irrevocable trust; the beneficiary spouse keeps indirect access. The workhorse of married UHNW planning."
+        })
+      },
+      {
+        vo: "The price, and there are three. First: no step-up in basis on the gifted assets \u2014 the trade-off we just covered. Second: divorce or the premature death of the beneficiary spouse can sever your access to the money entirely. You have made an irrevocable gift to a trust built around a marriage. Marriages end; mortality is certain.",
+        pauseAfter: 600,
+        scene: P("trioColumns", "te-tools", { col: 0, price: true })
+      },
+      {
+        vo: "Third: if both spouses create mirror-image SLATs for each other, the IRS can invoke the reciprocal trust doctrine \u2014 a 1969 Supreme Court case, Estate of Grace \u2014 and uncross the trusts, pulling both back into the estates. Competent drafting differentiates trustees, terms, and funding dates. But if your two SLATs were signed on the same day with identical terms, ask your attorney about that this week.",
+        pauseAfter: 600,
+        scene: P("quoteCard", "te-grace", {
+          kicker: "RECIPROCAL TRUST DOCTRINE",
+          lines: ["Mirror-image SLATs can be uncrossed \u2014", "both pulled back into the estates.", "Drafting must differentiate trustees, terms, funding."],
+          icon: "quote",
+          source: "United States v. Estate of Grace, 395 U.S. 316 (1969)"
+        })
+      },
+      {
+        vo: "The GRAT \u2014 Grantor Retained Annuity Trust. You transfer an asset, take back annuity payments for a fixed term, and whatever grows above an IRS-assumed interest rate passes to your heirs gift-tax-free. It\u2019s a bet on outperformance, and the hurdle is the Section 7520 rate \u2014 which, as of November 2026, sits at six point two percent.",
+        pauseAfter: 600,
+        scene: P("trioColumns", "te-tools", {
+          col: 1,
+          what: "Transfer an asset, take back annuity payments; growth above the \xA77520 rate passes gift-tax-free.",
+          chip: { big: "6.2%", label: "\xA77520 hurdle \xB7 November 2026" }
+        })
+      },
+      {
+        vo: "The price. If the asset doesn\u2019t beat the hurdle, the GRAT returns everything to you and you\u2019ve paid setup costs for nothing \u2014 a failed GRAT is a zero, not a catastrophe, which is the honest upside. But if you die during the term, the assets snap back into your taxable estate and the strategy is defeated. And the remainder that passes to heirs carries no step-up.",
+        pauseAfter: 600,
+        scene: P("trioColumns", "te-tools", { col: 1, price: true })
+      },
+      {
+        vo: "In a six-percent-rate environment, a GRAT on an index fund is a weak bet; a GRAT on a pre-IPO position or a rapidly appreciating private business is where the math can work. Practitioners also debate whether GRATs are being overused at all \u2014 the National Association of Estate Planners has published exactly that challenge. Structure follows the asset, not the fashion.",
+        pauseAfter: 600,
+        scene: P("host", "te-gratnote", {
+          kicker: "THE HONEST READ",
+          headline: "Structure follows the asset,",
+          sub: "not the fashion \u2014 NAEPC has published exactly that challenge"
+        })
+      },
+      {
+        vo: "The DAPT \u2014 Domestic Asset Protection Trust. An irrevocable trust in a state like Alaska, Nevada, South Dakota, or Wyoming that lets you be a discretionary beneficiary while shielding assets from future creditors. For physicians, executives, and business owners with liability exposure, it\u2019s genuinely useful \u2014 proactively, before any claim exists.",
+        pauseAfter: 600,
+        scene: P("trioColumns", "te-tools", {
+          col: 2,
+          what: "An irrevocable trust (AK \xB7 NV \xB7 SD \xB7 WY) where you stay a discretionary beneficiary, shielded from future creditors \u2014 proactively."
+        })
+      },
+      {
+        vo: "The price: a DAPT is only as strong as the court that respects it. In In re Huber, a 2013 case, a Washington bankruptcy court applied Washington law, disregarded the debtor\u2019s Alaska trust, and voided the transfers. A DAPT is a deterrent and a negotiating position \u2014 not a force field.",
+        pauseAfter: 600,
+        scene: P("trioColumns", "te-tools", { col: 2, price: true })
+      },
+      {
+        vo: "And transfers made after a claim arises can be attacked as fraudulent conveyances. If someone sells you a DAPT as bulletproof, they\u2019re selling, not advising.",
+        pauseAfter: 550,
+        scene: P("host", "te-daptprice", {
+          gesture: "shrug",
+          kicker: "THE HONEST READ",
+          headline: "Not a force field \u2014",
+          sub: "a deterrent and a negotiating position"
+        })
+      },
+      {
+        vo: "Notice the pattern across all three tools: every structure buys protection with a trade-off \u2014 basis, access, mortality, or jurisdictional risk.",
+        pauseAfter: 550,
+        scene: P("trioColumns", "te-tools", { summary: true })
+      },
+      {
+        vo: "The unfinished plan collects structures. The finished plan prices them. And none of this is do-it-yourself \u2014 this is precisely the territory where a qualified estate attorney earns their fee, several times over.",
+        pauseAfter: 700,
+        voStyle: "reveal",
+        dropOut: true,
+        scene: P("bigText", "te-price", {
+          lines: ["The unfinished plan collects structures.", "The finished plan prices them."]
+        })
+      }
+    ]
+  },
+  // ────────────────────────────────────────────────────────────────────────────
+  // ACT V — THE REVIEW RHYTHM  [13:30 – 14:20]
+  // ────────────────────────────────────────────────────────────────────────────
+  {
+    id: "rhythm",
+    title: "The review rhythm",
+    beats: [
+      {
+        vo: "Quick, because the data answers it cleanly. How often should a plan be reviewed?",
+        pauseAfter: 500,
+        scene: P("host", "re-lead", {
+          stage: "shelf",
+          entrance: "walk",
+          gesture: "present",
+          kicker: "ACT V \xB7 MAINTENANCE",
+          headline: "How often is \u201Cdone\u201D?"
+        })
+      },
+      {
+        vo: "BNY: more than half of respondents had not reviewed their plan with an advisor in the past year; about a quarter hadn\u2019t updated it in three years or more.",
+        pauseAfter: 550,
+        scene: P("barsCompare", "re-bny", {
+          title: "The review gap \xB7 BNY 2026",
+          bars: [
+            { label: "had NOT reviewed with an advisor in the past year", value: 52, big: ">50%", tone: "down" },
+            { label: "hadn\u2019t updated the plan in 3+ years", value: 24, big: "~25%", tone: "down" }
+          ],
+          yMax: 100,
+          source: "BNY Wealth \u2014 Wealth in Motion (2026)"
+        })
+      },
+      {
+        vo: "Bernstein\u2019s more confident cohort: fifty-three percent reviewed within the past year, nearly ninety percent within five. And the most common trigger for review wasn\u2019t death, divorce, or a tax change \u2014 it was simply the routine planning cycle. Forty-one percent. A calendar entry.",
+        pauseAfter: 600,
+        scene: P("barsCompare", "re-bernstein", {
+          title: "The confident cohort\u2019s rhythm \xB7 Bernstein",
+          bars: [
+            { label: "reviewed within the past year", value: 53, tone: "gold" },
+            { label: "reviewed within five years", value: 90, tone: "gold" },
+            { label: "the #1 review trigger: the routine planning cycle", value: 41, tag: "A CALENDAR ENTRY", tone: "neutral" }
+          ],
+          yMax: 100,
+          source: "Bernstein (Jul 2026)"
+        })
+      },
+      {
+        vo: "The professional standard that emerges: review annually with your advisory team, and immediately on any trigger event \u2014 a birth, death, marriage, divorce, sale of a business, a move between states, or a change in tax law.",
+        pauseAfter: 550,
+        scene: P("host", "re-standard", {
+          kicker: "THE PROFESSIONAL STANDARD",
+          headline: "Annually \u2014 and on every trigger event",
+          sub: "birth \xB7 death \xB7 marriage \xB7 divorce \xB7 a sale \xB7 a move \xB7 a law change"
+        })
+      },
+      {
+        vo: "A plan is not a monument. It\u2019s software. It ships updates.",
+        pauseAfter: 700,
+        voStyle: "reveal",
+        dropOut: true,
+        scene: P("stampCard", "re-software", {
+          stamp: "IT SHIPS UPDATES",
+          tone: "gold",
+          sub: "a plan is not a monument \u2014 it is software"
+        })
+      }
+    ]
+  },
+  // ────────────────────────────────────────────────────────────────────────────
+  // ACT VI — THE SCORECARD (SAVE THIS SEGMENT)  [14:20 – 16:10]
+  // ────────────────────────────────────────────────────────────────────────────
+  {
+    id: "score",
+    title: "The five-layer scorecard",
+    beats: [
+      {
+        vo: "So here is the five-layer test. This is the save-worthy part of the video \u2014 run your own plan against it, or better, run it with your attorney. A plan is finished when all five layers are true:",
+        pauseAfter: 600,
+        scene: P("scorecard", "sc-five", {
+          // U3: the save frame gets the run-the-test-with-me staging — the
+          // steward settles onto a perch beside the ledger (sitBack) instead
+          // of standing through the test.
+          seat: true,
+          focus: -1
+        })
+      },
+      {
+        vo: "Layer one \u2014 Documents. Will, powers of attorney, healthcare directives, and the right trusts \u2014 current, signed, and funded. Remember: forty-four percent titling completion in the BNY data. An unfunded trust is an empty container.",
+        pauseAfter: 550,
+        scene: P("scorecard", "sc-five", {
+          // A4 (Frame Audit): the sitBack perch ships on two focus beats (the
+          // sit+touch blend lowered to the 0.45 register — it stopped reading
+          // as a crouch), restoring the staging variety the keyed pose was
+          // built for. Benchmark: the report's staging-variety note.
+          seat: true,
+          focus: 0
+        })
+      },
+      {
+        vo: "Layer two \u2014 People. Every heir who will receive significant assets has had real, staged exposure to financial decisions before the transfer. Not a surprise. An apprenticeship.",
+        pauseAfter: 550,
+        scene: P("scorecard", "sc-five", { focus: 1 })
+      },
+      {
+        vo: "Layer three \u2014 Governance. Someone can name who decides what after you\u2019re gone: trustees, successors, the family council if you have one, and a dispute mechanism that isn\u2019t \u201Clitigate.\u201D",
+        pauseAfter: 550,
+        scene: P("scorecard", "sc-five", { focus: 2 })
+      },
+      {
+        vo: "Layer four \u2014 Tax architecture. Every structure is priced against its trade-off: basis step-up versus estate inclusion, your state\u2019s estate tax, flexibility provisions \u2014 powers of appointment, decanting authority \u2014 so the plan can adapt when the law changes. Because it will.",
+        pauseAfter: 550,
+        scene: P("scorecard", "sc-five", { focus: 3 })
+      },
+      {
+        vo: "Layer five \u2014 Rhythm. A review happened in the last twelve months, and the next one is already on the calendar.",
+        pauseAfter: 550,
+        scene: P("scorecard", "sc-five", { seat: true, focus: 4 })
+        // A4: the Rhythm focus beat takes the perch too
+      },
+      {
+        vo: "If you scored five for five, you are statistically rare \u2014 and you should verify that with counsel rather than take a YouTube video\u2019s word for it, including this one.",
+        pauseAfter: 550,
+        scene: P("host", "sc-fivefive", {
+          kicker: "AFTER THE SCORECARD",
+          headline: "Five for five? Verify it \u2014",
+          sub: "with counsel, not with a YouTube video. Including this one."
+        })
+      },
+      {
+        vo: "If you scored three or four, you now know the name of your gap, which means it\u2019s a solvable problem. And if the honest score is lower \u2014 you\u2019re not behind. You\u2019re in the majority of BNY\u2019s five hundred and one. The difference between you and them, as of the next ten minutes, is that you know.",
+        pauseAfter: 700,
+        scene: P("host", "sc-know", {
+          gesture: "warm",
+          kicker: "THE POINT",
+          headline: "Now you know the name of your gap.",
+          sub: "a named gap is a solvable problem"
+        })
+      }
+    ]
+  },
+  // ────────────────────────────────────────────────────────────────────────────
+  // CLOSE + CTA  [16:10 – 17:00]
+  // ────────────────────────────────────────────────────────────────────────────
+  {
+    id: "close",
+    title: "Kept by removing ambiguity",
+    beats: [
+      {
+        vo: "Let\u2019s return to where we started. Sixty-seven percent confident; fifty-three percent unfinished.",
+        pauseAfter: 550,
+        scene: P("twinNumbers", "cl-reprise", { phase: "reprise" })
+      },
+      {
+        vo: "The gap between those numbers is not closed by another document. It\u2019s closed by preparing people, installing governance, pricing your structures honestly, and reviewing on a rhythm.",
+        pauseAfter: 550,
+        scene: P("host", "cl-bridge", {
+          gesture: "present",
+          kicker: "THE CLOSING ARGUMENT",
+          headline: "Not closed by another document \u2014",
+          sub: "people \xB7 governance \xB7 priced structures \xB7 rhythm"
+        })
+      },
+      {
+        vo: "Wealth is created by taking risk. It is kept by removing ambiguity.",
+        pauseAfter: 800,
+        voStyle: "reveal",
+        dropOut: true,
+        scene: P("bigText", "cl-kept", {
+          lines: ["Wealth is created by taking risk.", "It is kept by removing ambiguity."]
+        })
+      },
+      {
+        vo: "Three things before you go.",
+        pauseAfter: 500,
+        // U13 (§P2 — THE RHYTHM LAW): the takeaways preview was the third
+        // typography-led beat in a row (bigText → takeaways → takeaways)
+        // and the longest figure-less stretch of the close. The film's own
+        // rail line becomes the host's headline — he walks in and SAYS the
+        // three takeaways are coming; the focused cards keep their beats.
+        scene: P("host", "cl-three", {
+          kicker: "THE CLOSE",
+          headline: "Three things before you go.",
+          // U3: he counts 1-2-3 on his fingers — the beat announces a
+          // three-item list; the count glyphs exist, the beat never used them.
+          gesture: "count1"
+        })
+      },
+      {
+        vo: "One \u2014 save this video and run the five-layer scorecard with your estate attorney. Everything discussed here is educational; your facts, your state, and your family are unique, and the execution requires qualified legal counsel.",
+        pauseAfter: 550,
+        scene: P("takeaways", "cl-three", {
+          focus: 0,
+          title: "Run the scorecard with your attorney",
+          points: ["save this video", "your facts, your state, your family are unique", "the execution requires qualified legal counsel"]
+        })
+      },
+      {
+        vo: "Two \u2014 in the comments, tell me which layer your family is weakest on: documents, people, governance, tax architecture, or rhythm. I read them, and the patterns in your answers shape what I research next.",
+        pauseAfter: 550,
+        scene: P("commentPrompt", "cl-ask", {
+          question: "Which layer is your family weakest on?",
+          sub: "documents \xB7 people \xB7 governance \xB7 tax architecture \xB7 rhythm"
+        })
+      },
+      {
+        vo: "Three \u2014 if you know a family with a beautiful binder and no operating system, send them this video. It\u2019s a more useful gift than most things money buys.",
+        pauseAfter: 550,
+        scene: P("takeaways", "cl-three", {
+          focus: 2,
+          title: "Send it to the family with the binder",
+          points: ["a beautiful binder and no operating system", "a more useful gift than most things money buys"]
+        })
+      },
+      {
+        vo: "And if this is the level of research you want applied to the money questions that actually matter at the top of the market \u2014 sourced, both sides, no hype \u2014 subscribe. That\u2019s the standard every video on this channel is held to.",
+        pauseAfter: 500,
+        scene: P("host", "cl-sub", {
+          stage: "desk",
+          gesture: "close",
+          expression: "warm",
+          kicker: "THE STANDARD",
+          headline: "Sourced. Both sides. No hype.",
+          sub: "that is the standard every video on this channel is held to"
+        })
+      },
+      {
+        vo: "Every source is linked in the description \u2014 including the full BNY and Bernstein reports, the CFA Institute analysis, and every case cited.",
+        pauseAfter: 400,
+        scene: P("endScreen", "cl-end", {})
+      }
+    ]
+  }
+];
+
+// src/lib/engine/analytics-data.json
+var analytics_data_default = {
+  video: {
+    videoId: "",
+    publishedAt: "",
+    fetchedAt: ""
+  },
+  beats: {},
+  thumbnails: [
+    {
+      variant: 0,
+      label: "A",
+      hypothesis: 'The teal K + rocket chart + "FEELING BROKE?" \u2014 identity-first: the chart proves the story before the click.'
+    },
+    {
+      variant: 1,
+      label: "B",
+      hypothesis: "Gold K on the split field \u2014 warmth-first: the brand color carries the emotion the words don't have to."
+    },
+    {
+      variant: 2,
+      label: "C",
+      hypothesis: '"STILL BROKE?" stacked headline \u2014 question-first: skips the visual metaphor and goes straight at the viewer.'
+    }
+  ]
+};
+
+// src/lib/engine/analytics.ts
+var data = analytics_data_default;
+function beatKey(chapterId, beatIndex) {
+  return `${chapterId}-${beatIndex}`;
+}
+function beatRetention(chapterId, beatIndex) {
+  return data.beats[beatKey(chapterId, beatIndex)];
+}
+
+// src/lib/engine/timeline.ts
+var SENTENCE_GAP = 110;
+var BEAT_LEAD_IN = 70;
+var CHAPTER_CARD_DUR = 1800;
+var CHAPTER_CARD_COST = 900;
+var END_SCREEN_HOLD = 6500;
+function gapAfter(sentence) {
+  const s = sentence.replace(/[""''\u201d\u2019]+$/u, "").trim();
+  let gap = 110;
+  if (/[.!?]/.test(s.slice(-2))) {
+    gap += 260;
+  } else if (/[,;:\u2014\u2013]/.test(s.slice(-2))) {
+    gap += 90;
+  }
+  if (/[.!?]$/.test(s) && /\b(twist|stark|paradox|record|ever|know|behind|hanging|flip)\b/i.test(s)) {
+    gap += 240;
+  }
+  return gap;
+}
+function buildTimeline(manifest, fps) {
+  const beats = [];
+  const chapterCards = [];
+  const captionLines = [];
+  const voIntervals = [];
+  let now = 0;
+  SCRIPT.forEach((chapter, ci) => {
+    const startOfChapter = now;
+    if (ci > 0) {
+      chapterCards.push({
+        startMs: now,
+        endMs: now + CHAPTER_CARD_DUR,
+        index: ci,
+        title: chapter.title,
+        chapter: ci
+      });
+      now += CHAPTER_CARD_COST;
+    }
+    chapter.beats.forEach((beat, bi) => {
+      const sentences = [];
+      const chunks = beat.vo.split(/\n/).map((sx) => sx.trim()).filter(Boolean);
+      const prefix = `${ci}-${bi}-`;
+      const sentIdxs = [];
+      let k = 0;
+      while (manifest.lines[`${prefix}${k}`]) {
+        sentIdxs.push(k);
+        k++;
+      }
+      let local = BEAT_LEAD_IN;
+      let lastGap = SENTENCE_GAP;
+      for (const si of sentIdxs) {
+        const entry = manifest.lines[`${prefix}${si}`];
+        sentences.push({
+          lineId: `${prefix}${si}`,
+          startMs: now + local,
+          audioDurMs: entry.durationMs,
+          words: entry.words,
+          text: ""
+        });
+        const gap = chunks[si] !== void 0 ? gapAfter(chunks[si]) : SENTENCE_GAP;
+        lastGap = gap;
+        local += entry.durationMs + gap;
+      }
+      const speakDur = Math.max(0, local - BEAT_LEAD_IN - lastGap);
+      const pause = beat.pauseAfter ?? 350;
+      const isEndScreen = beat.scene.type === "endScreen";
+      const beatDur = BEAT_LEAD_IN + speakDur + pause + (isEndScreen ? END_SCREEN_HOLD : 0);
+      beats.push({
+        chapter: ci,
+        chapterTitle: chapter.title,
+        beatIndex: bi,
+        beat,
+        startMs: now,
+        endMs: now + beatDur,
+        sentences,
+        speakStartMs: BEAT_LEAD_IN,
+        speakEndMs: BEAT_LEAD_IN + speakDur,
+        // v6 (audit P2-3): measured retention rides on the beat, so the
+        // studio (and any render-time tooling) can see where viewers left
+        retention: beatRetention(chapter.id, bi)
+      });
+      if (sentences.length) {
+        voIntervals.push({ start: now + BEAT_LEAD_IN, end: now + BEAT_LEAD_IN + speakDur });
+        for (const s of sentences) {
+          captionLines.push({
+            start: s.startMs,
+            end: s.startMs + s.audioDurMs,
+            words: s.words.map((w) => ({ t: s.startMs + w.t, d: w.d, w: w.w }))
+          });
+        }
+      }
+      now += beatDur;
+    });
+  });
+  const chapters = SCRIPT.map((c, ci) => {
+    const first = beats.find((b) => b.chapter === ci);
+    const lastBeats = beats.filter((b) => b.chapter === ci);
+    const last = lastBeats[lastBeats.length - 1];
+    return { index: ci, title: c.title, startMs: first.startMs, endMs: last.endMs };
+  });
+  const durationMs = Math.ceil(now + 400);
+  const cutTimes = [];
+  for (let i = 0; i < beats.length; i++) {
+    const prevKey = i > 0 ? beats[i - 1].beat.scene.sceneKey : null;
+    if (beats[i].beat.scene.sceneKey !== prevKey && beats[i].startMs > 0) {
+      cutTimes.push(beats[i].startMs);
+    }
+  }
+  const dataDingTimes = [];
+  for (const b of beats) {
+    if (["statCards", "recessionGauge", "barsCompare"].includes(b.beat.scene.type)) {
+      dataDingTimes.push(b.startMs + 1400);
+    }
+  }
+  const silenceWindows = [];
+  for (const b of beats) {
+    if (b.beat.dropOut) {
+      const silenceDur = Math.min(1400, Math.max(400, (b.speakEndMs - b.speakStartMs) * 0.35));
+      const payoffStart = b.startMs + b.speakStartMs;
+      silenceWindows.push({ start: Math.max(0, payoffStart - silenceDur), end: payoffStart });
+    }
+  }
+  return {
+    durationMs,
+    fps,
+    totalFrames: Math.ceil(durationMs / 1e3 * fps),
+    beats,
+    chapterCards,
+    chapters,
+    captionLines,
+    voIntervals,
+    cutTimes,
+    dataDingTimes,
+    silenceWindows
+  };
+}
+function beatAt(tl, tMs) {
+  const beats = tl.beats;
+  let lo = 0;
+  let hi = beats.length - 1;
+  while (lo <= hi) {
+    const mid = lo + hi >> 1;
+    const b = beats[mid];
+    if (tMs < b.startMs) hi = mid - 1;
+    else if (tMs >= b.endMs) lo = mid + 1;
+    else return b;
+  }
+  return beats.length ? beats[Math.min(beats.length - 1, Math.max(0, lo))] : null;
+}
+function chapterAt(tl, tMs) {
+  let c = 0;
+  for (const ch of tl.chapters) {
+    if (tMs >= ch.startMs) c = ch.index;
+  }
+  return c;
+}
+function youtubeChapters(tl) {
+  return tl.chapters.map((c) => {
+    const s = Math.floor(c.startMs / 1e3);
+    const m = Math.floor(s / 60);
+    const sec = String(s % 60).padStart(2, "0");
+    return `${m}:${sec} ${c.title.replace(/[""]/g, '"')}`;
+  }).join("\n");
+}
+
+// src/lib/engine/scale-law.ts
+var STICK_BASE_HEIGHT = 258;
+function figureHeightPx(rig) {
+  return STICK_BASE_HEIGHT * rig;
+}
+var REGISTRY = [];
+function registerFigure(sceneKey, label, tier, rig, frameH, contact) {
+  REGISTRY.push({
+    sceneKey,
+    label,
+    tier,
+    heightPx: Math.round(figureHeightPx(rig)),
+    pctOfH: Math.round(figureHeightPx(rig) / frameH * 1e3) / 10,
+    contact
+  });
+}
+function resetFigureRegistry() {
+  REGISTRY.length = 0;
+}
+
+// src/lib/engine/scene-props.ts
+var PROP_DRAWS = /* @__PURE__ */ new Set();
+function notePropDraw(prop) {
+  PROP_DRAWS.add(prop);
+}
+function resetPropDraws() {
+  PROP_DRAWS.clear();
+}
+var PROP_USAGE = [];
+function resetPropLedger() {
+  PROP_USAGE.length = 0;
+}
+
+// src/lib/engine/charts.ts
+function pieChart(ctx, opts) {
+  const { cx, cy, r, slices, p, t } = opts;
+  const total = slices.reduce((n, s) => n + s.value, 0);
+  const sweep = easeInOutCubic(clamp01(p / 0.6)) * Math.PI * 2;
+  let a0 = -Math.PI / 2;
+  const gap = 0.028;
+  slices.forEach((s, i) => {
+    const frac = s.value / total;
+    const a1 = a0 + frac * Math.PI * 2;
+    const drawA1 = Math.min(a1, a0 + frac * sweep);
+    const appeared = clamp01((p - 0.08 * i) / 0.4);
+    if (appeared > 0 && drawA1 > a0 + 1e-3) {
+      const toneObj = s.tone === "neutral" || s.tone === "muted" ? { main: "#55627B", soft: "#2A3549", vivid: "#8B95A8" } : TONE(s.tone);
+      const tone = toneObj.main;
+      const isHi = !!s.tone && s.tone !== "muted";
+      const pop = 1 + (isHi ? easeOutBack(appeared) * 0.028 : 0);
+      const rr = r * pop * (0.94 + 0.06 * easeOutQuad(appeared));
+      ctx.save();
+      ctx.fillStyle = isHi ? toneObj.vivid ?? tone : rgba(PALETTE.sage, 0.92);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, rr, a0 + gap, drawA1 - gap);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.ink, 0.9);
+      ctx.lineWidth = 2.5;
+      ctx.lineJoin = "round";
+      ctx.stroke();
+      ctx.restore();
+    }
+    a0 = a1;
+  });
+  if (opts.donut) {
+    ctx.fillStyle = rgba(PALETTE.card, 0.9);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.62, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = PALETTE.cardBorder;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.62, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (opts.centerBig && p > 0.55) {
+    const ap = clamp01((p - 0.55) / 0.3);
+    ctx.save();
+    ctx.globalAlpha = ap;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    setFont(ctx, Math.round(r * 0.52), 700);
+    ctx.fillStyle = PALETTE.ink;
+    ctx.fillText(opts.centerBig, cx, cy - 6);
+    setFont(ctx, Math.round(r * 0.13), 600);
+    ctx.fillStyle = PALETTE.inkSoft;
+    ctx.fillText("of the whole", cx, cy + r * 0.26);
+    ctx.restore();
+  }
+  void t;
+}
+function wrapText(ctx, text, maxW, size, weight = 400) {
+  setFont(ctx, size, weight);
+  const words = text.split(" ");
+  const lines = [];
+  let cur = "";
+  for (const w of words) {
+    const test = cur ? cur + " " + w : w;
+    if (ctx.measureText(test).width > maxW && cur) {
+      lines.push(cur);
+      cur = w;
+    } else {
+      cur = test;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+function sourceTag(ctx, W, source, y, alpha = 1) {
+  if (!source) return;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = alpha;
+  setFont(ctx, TYPE_FLOOR, 400);
+  ctx.fillStyle = PALETTE.inkFaint;
+  ctx.textAlign = "right";
+  const txt = `Source: ${source}`;
+  const tw = ctx.measureText(txt).width;
+  ctx.fillText(txt, W - 110, y);
+  registerFixed(`sourceTag:${source.slice(0, 14)}`, W - 130 - tw, y - 26, tw + 40, 38);
+  registerText(`sourceTag:${source.slice(0, 14)}`, W - 130 - tw, y - 26, tw + 40, 38, true);
   ctx.restore();
 }
 
@@ -2795,984 +4589,13 @@ function accentFire(word) {
   return hashStr(w) < 0.52;
 }
 
-// src/lib/engine/script-data.ts
-var P = (type, sceneKey, props = {}) => ({
-  type,
-  sceneKey,
-  ...props
-});
-var SCRIPT = [
-  // ────────────────────────────────────────────────────────────────────────────
-  // COLD OPEN — THE CONFIDENCE PARADOX  [0:00 – 1:05]
-  // ────────────────────────────────────────────────────────────────────────────
-  {
-    id: "cold",
-    title: "The confidence paradox",
-    beats: [
-      {
-        vo: "In 2026, BNY surveyed 501 ultra-high-net-worth individuals \u2014 every one of them with at least ten million dollars in investable assets.",
-        pauseAfter: 550,
-        scene: P("twinNumbers", "co-open", {
-          phase: "intro",
-          cornerNote: "BNY Wealth \xB7 Wealth in Motion 2026 \xB7 n = 501 \xB7 $10M+ investable assets"
-        })
-      },
-      {
-        vo: "Two numbers from that survey, put side by side, tell you almost everything about the state of wealth transfer at the top of the market.",
-        pauseAfter: 550,
-        scene: P("twinNumbers", "co-open", { phase: "beside" })
-      },
-      {
-        vo: "Sixty-seven percent said they were highly confident their estate plan would meet its objectives.",
-        pauseAfter: 500,
-        voStyle: "reveal",
-        dropOut: true,
-        scene: P("twinNumbers", "co-open", { phase: "revealA" })
-      },
-      {
-        vo: "Fifty-three percent admitted their plan was not complete.",
-        pauseAfter: 550,
-        voStyle: "reveal",
-        dropOut: true,
-        scene: P("twinNumbers", "co-open", { phase: "revealB" })
-      },
-      {
-        vo: "Read that again. The majority of the wealthiest people in America are confident in plans they themselves describe as unfinished.",
-        pauseAfter: 650,
-        voStyle: "reveal",
-        scene: P("twinNumbers", "co-open", { phase: "collide" })
-      },
-      {
-        vo: "That is not a documentation problem. That is a perception problem \u2014 and perception problems are the expensive kind, because nobody bills you for them until it's too late.",
-        pauseAfter: 650,
-        scene: P("twinNumbers", "co-open", { phase: "verdict" })
-      },
-      {
-        vo: "I'm going to show you exactly where these plans break \u2014 in three layers \u2014 what the trust structures actually do and, just as importantly, what they cost you. And at the end, I'll give you a five-layer scorecard you can run your own plan against in about ten minutes.",
-        pauseAfter: 600,
-        scene: P("host", "co-promise", {
-          stage: "desk",
-          gesture: "present",
-          expression: "measured",
-          entrance: "walk",
-          kicker: "TODAY",
-          headline: "Where the plans break \u2014",
-          sub: "three gaps \xB7 the structures \xB7 what they cost \xB7 a five-layer scorecard"
-        })
-      },
-      {
-        vo: "One note before we start: nothing here is legal or tax advice. This is education. The execution belongs to a qualified estate attorney in your jurisdiction \u2014 and by the end, you'll know exactly what to ask them.",
-        pauseAfter: 500,
-        scene: P("host", "co-promise", {
-          kicker: "EDUCATION, NOT ADVICE",
-          headline: "One note before we start",
-          sub: "the execution belongs to a qualified estate attorney in your jurisdiction"
-        })
-      }
-    ]
-  },
-  // ────────────────────────────────────────────────────────────────────────────
-  // ACT I — WHAT THE DATA ACTUALLY SAYS  [1:05 – 3:20]
-  // ────────────────────────────────────────────────────────────────────────────
-  {
-    id: "data",
-    title: "What the data actually says",
-    beats: [
-      {
-        vo: "Let's be precise about the evidence, because this topic is full of recycled statistics that fall apart under scrutiny \u2014 we'll deal with the biggest one later in this video.",
-        pauseAfter: 550,
-        scene: P("host", "da-lead", {
-          stage: "shelf",
-          gesture: "present",
-          entrance: "walk",
-          kicker: "ACT I \xB7 THE EVIDENCE",
-          headline: "Precision first",
-          sub: "every number on screen carries its source \u2014 and one famous statistic dies later"
-        })
-      },
-      {
-        vo: "BNY's report is called Wealth in Motion. Five hundred and one respondents, ten million plus in investable assets. Here's the anatomy of their planning, element by element:",
-        pauseAfter: 550,
-        scene: P("statCards", "da-card", {
-          cards: [
-            { big: "501", label: "UHNW respondents", tag: "BNY \xB7 Wealth in Motion 2026", tone: "gold" },
-            { big: "$10M+", label: "minimum investable assets", tone: "neutral" }
-          ],
-          source: "BNY Wealth \u2014 Wealth in Motion (2026)"
-        })
-      },
-      {
-        vo: "Seventy-one percent have a healthcare directive. Sixty-nine percent have a will. Sixty-three percent have a durable financial power of attorney. Fifty percent have a revocable trust.",
-        pauseAfter: 550,
-        scene: P("barsCompare", "da-bars", {
-          title: "The anatomy of an estate plan \xB7 % complete",
-          bars: [
-            { label: "healthcare directive", value: 71, tone: "gold" },
-            { label: "will", value: 69, tone: "gold" },
-            { label: "durable financial POA", value: 63, tone: "gold" },
-            { label: "revocable trust", value: 50, tone: "neutral" },
-            { label: "asset titling coordinated", value: 44, tone: "down" },
-            { label: "irrevocable trust", value: 43, tone: "down" },
-            { label: "business succession plan", value: 31, tone: "down" }
-          ],
-          yMax: 100,
-          source: "BNY Wealth \u2014 Wealth in Motion (2026)"
-        })
-      },
-      {
-        vo: "Forty-four percent have actually coordinated their asset titling \u2014 meaning the assets are titled to match the documents. Forty-three percent have an irrevocable trust. And thirty-one percent \u2014 less than a third \u2014 have a business succession plan.",
-        pauseAfter: 600,
-        scene: P("barsCompare", "da-bars", {})
-      },
-      {
-        vo: "Notice the shape of that curve. It descends. The cheap, simple documents are nearly universal. The expensive, complex, genuinely protective work \u2014 titling, irrevocable structures, succession \u2014 is where completion collapses.",
-        pauseAfter: 600,
-        scene: P("bigText", "da-curve", {
-          lines: ["The cheap documents are universal.", "The protective work is where", "completion collapses."]
-        })
-      },
-      {
-        vo: "And here's the detail most coverage missed. BNY also surveyed trust and estate attorneys at the Heckerling Institute \u2014 the premier estate planning conference in the United States \u2014 about the top mistakes they see.",
-        pauseAfter: 550,
-        scene: P("quoteCard", "da-heck", {
-          kicker: "THE DETAIL MOST COVERAGE MISSED",
-          lines: ["BNY also surveyed the attorneys \u2014", "at the Heckerling Institute \u2014", "about the top mistakes they see."],
-          icon: "asterisk",
-          soft: true,
-          source: "BNY survey of trust & estate attorneys \xB7 Heckerling Institute (2026)"
-        })
-      },
-      {
-        vo: "The number one answer, cited by thirty-nine percent: the families don't fully understand their own estate plans. Twenty-six percent cited asset titling errors. Nineteen percent cited outdated documents.",
-        pauseAfter: 600,
-        scene: P("barsCompare", "da-mistakes", {
-          title: "The attorneys\u2019 verdict \xB7 top mistakes cited",
-          bars: [
-            { label: "families don\u2019t fully understand their own plans", value: 39, tone: "down" },
-            { label: "asset titling errors", value: 26, tone: "down" },
-            { label: "outdated documents", value: 19, tone: "down" }
-          ],
-          yMax: 100,
-          source: "BNY / Heckerling attorney survey (2026)"
-        })
-      },
-      {
-        vo: "So the first finding is uncomfortable but clean: at this wealth level, an estate plan is rarely missing. It's uncomprehended, uncoordinated, and uncurrent.",
-        pauseAfter: 650,
-        voStyle: "reveal",
-        dropOut: true,
-        scene: P("bigText", "da-3words", {
-          lines: ["Uncomprehended.", "Uncoordinated.", "Out of date."]
-        })
-      },
-      {
-        vo: "Three different failures, and none of them are solved by paying a lawyer to draft one more document.",
-        pauseAfter: 550,
-        scene: P("host", "da-3words", {
-          gesture: "shrug",
-          kicker: "FINDING ONE",
-          headline: "None of these are solved",
-          sub: "by paying a lawyer to draft one more document"
-        })
-      },
-      {
-        vo: "There's a second dataset that sharpens this. Bernstein \u2014 the AllianceBernstein unit \u2014 interviewed 107 ultra-wealthy clients with an average net worth of two hundred million dollars for their 2026 Wealth Beyond Measure report. These are not merely rich families; this is family-office territory.",
-        pauseAfter: 550,
-        scene: P("statCards", "da-bernstein", {
-          cards: [
-            { big: "107", label: "ultra-wealthy clients interviewed", tag: "Bernstein \xB7 Wealth Beyond Measure 2026", tone: "gold" },
-            { big: "$200M", label: "average net worth \u2014 family-office territory", tone: "neutral" }
-          ],
-          source: "Bernstein \u2014 Wealth Beyond Measure (2026)"
-        })
-      },
-      {
-        vo: "Among the business owners in that study: seventy-two percent could clearly articulate their estate plan. Only fifty-six percent could articulate their succession plan.",
-        pauseAfter: 600,
-        scene: P("splitNumbers", "da-split", {
-          mode: "vs",
-          cornerNote: "among business owners \xB7 Bernstein 2026",
-          stats: [
-            { big: "72%", label: "can articulate the estate plan \u2014 who inherits", tone: "gold" },
-            { big: "56%", label: "can articulate the succession plan \u2014 who runs it", tone: "down" }
-          ]
-        })
-      },
-      {
-        vo: "That sixteen-point gap is the entire thesis of this video in one statistic. Wealthy families are excellent at deciding who receives the assets. They are mediocre at deciding who runs things \u2014 the business, the trusts, the family itself.",
-        pauseAfter: 550,
-        scene: P("splitNumbers", "da-split", { mode: "vs-punch" })
-      },
-      {
-        vo: "Distribution is solved. Continuity is not.",
-        pauseAfter: 700,
-        voStyle: "reveal",
-        dropOut: true,
-        scene: P("bigText", "da-thesis", {
-          lines: ["Distribution is solved.", "Continuity is not."]
-        })
-      },
-      {
-        vo: "So why does the work stall? Three gaps. And the first one is the one nobody sends an invoice for.",
-        pauseAfter: 700,
-        scene: P("host", "da-three", {
-          gesture: "count1",
-          kicker: "THE ROADMAP",
-          headline: "Three gaps \u2014 and the first one",
-          sub: "is the one nobody sends an invoice for"
-        })
-      }
-    ]
-  },
-  // ────────────────────────────────────────────────────────────────────────────
-  // ACT II — GAP ONE: THE PEOPLE PROBLEM  [3:20 – 6:40]
-  // ────────────────────────────────────────────────────────────────────────────
-  {
-    id: "people",
-    title: "Gap one \u2014 the people problem",
-    beats: [
-      {
-        vo: "The most cited research on why wealth transfers fail comes from Roy Williams and Vic Preisser, who studied 3,250 wealthy families over twenty years, published in Preparing Heirs. Their attribution of failure:",
-        pauseAfter: 550,
-        scene: P("pieChart", "pe-donut", {
-          title: "Why wealth transfers fail",
-          donut: true,
-          slices: [
-            { label: "breakdown of communication & trust inside the family", value: 60, tone: "gold" },
-            { label: "inadequately prepared heirs", value: 25, tone: "neutral" },
-            { label: "legal, tax & technical failures", value: 15, tone: "sage" }
-          ],
-          source: "Williams & Preisser \xB7 Preparing Heirs (2003) \xB7 3,250 families, 20 years"
-        })
-      },
-      {
-        vo: "Sixty percent: breakdown of communication and trust inside the family. Twenty-five percent: inadequately prepared heirs. Fifteen percent: legal, tax, and technical failures \u2014 the stuff estate planning conferences actually talk about.",
-        pauseAfter: 550,
-        scene: P("pieChart", "pe-donut", {})
-      },
-      {
-        vo: "Now \u2014 both sides, as always on this channel. That study is one body of practitioner research, not a peer-reviewed census. Treat the exact percentages as directional, not gospel. But the direction is corroborated by the live 2026 data, and this is where it gets interesting.",
-        pauseAfter: 550,
-        scene: P("quoteCard", "pe-caveat", {
-          kicker: "BOTH SIDES, AS ALWAYS",
-          lines: ["One body of practitioner research \u2014", "not a peer-reviewed census.", "Directional. But corroborated by the 2026 data."],
-          icon: "shield",
-          soft: true
-        })
-      },
-      {
-        vo: "BNY found that only twenty percent of respondents said their heirs are very prepared to manage inherited wealth. Forty-two percent openly fear their heirs lack financial literacy. Forty-five percent say their heirs have limited experience handling significant money.",
-        pauseAfter: 600,
-        scene: P("barsCompare", "pe-heirs", {
-          title: "The readiness gap \xB7 BNY 2026",
-          bars: [
-            { label: "heirs are \u201Cvery prepared\u201D to manage inherited wealth", value: 20, tone: "down" },
-            { label: "fear their heirs lack financial literacy", value: 42, tone: "down" },
-            { label: "heirs have limited experience with significant money", value: 45, tone: "down" }
-          ],
-          yMax: 100,
-          source: "BNY Wealth \u2014 Wealth in Motion (2026)"
-        })
-      },
-      {
-        vo: "And what do families do with that fear? They delay. BNY's data shows respondents intend to transfer meaningful wealth during their lifetimes \u2014 yet fifty-five percent of total wealth is still expected to move only after the owner dies.",
-        pauseAfter: 550,
-        scene: P("dotGrid", "pe-delay", {
-          total: 100,
-          highlight: 55,
-          caption: "of total wealth moves only after the owner dies",
-          source: "BNY Wealth \u2014 Wealth in Motion (2026)"
-        })
-      },
-      {
-        vo: "The plan says \u201Cengage the next generation.\u201D The behavior says \u201Cpostpone until I\u2019m not here to see it.\u201D",
-        pauseAfter: 700,
-        voStyle: "reveal",
-        scene: P("bigText", "pe-plan", {
-          lines: ["The plan says: engage.", "The behavior says: postpone."]
-        })
-      },
-      {
-        vo: "Now, the statistic you\u2019ve heard \u2014 \u201Cseventy percent of family wealth is gone by the second generation, ninety by the third.\u201D Shirtsleeves to shirtsleeves.",
-        pauseAfter: 550,
-        scene: P("host", "pe-myth1", {
-          gesture: "present",
-          kicker: "THE STATISTIC YOU\u2019VE HEARD",
-          headline: "\u201C70% gone by generation two.\u201D",
-          sub: "shirtsleeves to shirtsleeves \u2014 now hold that thought"
-        })
-      },
-      {
-        vo: "I need to be straight with you: the CFA Institute has examined this, and family wealth researcher Jim Grubman traced it back to a single, methodologically flawed study from 1987. There is no robust evidence for a seventy-percent failure rule. None.",
-        pauseAfter: 650,
-        voStyle: "reveal",
-        dropOut: true,
-        scene: P("stampCard", "pe-myth2", {
-          stamp: "NO EVIDENCE",
-          tone: "down",
-          sub: "the 70% rule traces to a single, methodologically flawed study",
-          dataChip: { big: "1987", label: "one flawed study \u2014 CFA Institute \xB7 Jim Grubman" }
-        })
-      },
-      {
-        vo: "But here\u2019s the twist that makes the myth dangerous rather than merely wrong \u2014 and Grubman makes this point himself: when parents believe wealth inevitably destroys heirs, they shield their children from financial decisions entirely.",
-        pauseAfter: 550,
-        scene: P("quoteCard", "pe-twist", {
-          kicker: "WHY THE MYTH IS DANGEROUS, NOT JUST WRONG",
-          lines: ["Parents who believe the myth", "shield their children from", "financial decisions entirely."],
-          icon: "asterisk"
-        })
-      },
-      {
-        vo: "The children arrive at the inheritance with zero practice. And the prophecy fulfills itself. The false statistic causes the failure it predicts.",
-        pauseAfter: 700,
-        voStyle: "quote",
-        voice: "en-GB-SoniaNeural",
-        dropOut: true,
-        // U13 (§P2 — THE RHYTHM LAW): this beat broke the law twice over —
-        // the third quote/typography plate in a row (stampCard → quote →
-        // quote) and 48s without the figure in the window. The quote's own
-        // words move to the host's serif headline: the figure DELIVERS the
-        // prophecy instead of a card narrating it. Same VO, existing grammar.
-        scene: P("host", "pe-prophecy", {
-          kicker: "JIM GRUBMAN \xB7 VIA CFA INSTITUTE",
-          headline: "\u201CIt then becomes a self-fulfilling prophecy.\u201D"
-        })
-      },
-      {
-        vo: "So what do the confident families do instead? Back to Bernstein's two-hundred-million-dollar cohort. They split respondents by confidence in their estate planning, and the difference was stark:",
-        pauseAfter: 550,
-        scene: P("host", "pe-instead", {
-          gesture: "present",
-          kicker: "WHAT THE CONFIDENT FAMILIES DO",
-          headline: "The confidence split",
-          sub: "Bernstein \xB7 $200M average cohort \xB7 split by estate-planning confidence"
-        })
-      },
-      {
-        vo: "Ninety-three percent of high-confidence families have a concrete plan to prepare the rising generation for leadership. Among low-confidence families: sixty-one percent.",
-        pauseAfter: 600,
-        scene: P("barsCompare", "pe-confidence", {
-          title: "A concrete plan to prepare the rising generation",
-          bars: [
-            { label: "high-confidence families", value: 93, tone: "gold" },
-            { label: "low-confidence families", value: 61, tone: "neutral" }
-          ],
-          yMax: 100,
-          source: "Bernstein \u2014 Wealth Beyond Measure (2026)"
-        })
-      },
-      {
-        vo: "And the preparation isn't a lecture. The most common methods: formal education \u2014 thirty-seven percent \u2014 and sharing family history and lessons learned, thirty-five percent. The families that treat wealth as an apprenticeship, not a surprise, are the ones that sleep well.",
-        pauseAfter: 600,
-        scene: P("statCards", "pe-methods", {
-          cards: [
-            { big: "37%", label: "formal education", tone: "gold" },
-            { big: "35%", label: "shared family history & lessons learned", tone: "neutral" }
-          ],
-          source: "Bernstein \u2014 Wealth Beyond Measure (2026)"
-        })
-      },
-      {
-        vo: "Let me make this concrete. If your children's first exposure to the family balance sheet is a reading of the will, the plan is unfinished \u2014 regardless of how many trusts exist.",
-        pauseAfter: 650,
-        voStyle: "calm",
-        scene: P("host", "pe-concrete", {
-          stage: "desk",
-          gesture: "leanIn",
-          expression: "serious",
-          kicker: "THE TEST",
-          headline: "If the first exposure to the balance sheet",
-          sub: "is a reading of the will \u2014 the plan is unfinished, whatever the binder says"
-        })
-      },
-      {
-        vo: "The document transfers assets. Only the process transfers judgment. Gap two is where judgment gets institutionalized.",
-        pauseAfter: 700,
-        voStyle: "reveal",
-        dropOut: true,
-        scene: P("bigText", "pe-close", {
-          lines: ["Documents transfer assets.", "Only process transfers judgment."]
-        })
-      }
-    ]
-  },
-  // ────────────────────────────────────────────────────────────────────────────
-  // ACT III — GAP TWO: NO OPERATING SYSTEM  [6:40 – 8:50]
-  // ────────────────────────────────────────────────────────────────────────────
-  {
-    id: "system",
-    title: "Gap two \u2014 no operating system",
-    beats: [
-      {
-        vo: "Here is a finding from Bernstein that I think is the most underrated number in the entire report.",
-        pauseAfter: 500,
-        scene: P("host", "sy-lead", {
-          stage: "shelf",
-          entrance: "walk",
-          gesture: "present",
-          kicker: "GAP TWO \xB7 GOVERNANCE",
-          headline: "The most underrated number",
-          sub: "in the entire report"
-        })
-      },
-      {
-        vo: "Ninety-six percent of these families convene in some form \u2014 dinners, holidays, a family text thread. But only thirty-five percent convene in a structured way: a formal meeting, a retreat, a family council. And only about ten percent do it monthly or quarterly.",
-        pauseAfter: 600,
-        scene: P("splitNumbers", "sy-talk", {
-          mode: "vs",
-          cornerNote: "~10% convene monthly or quarterly \xB7 Bernstein (Jul 2026)",
-          stats: [
-            { big: "96%", label: "convene in some form \u2014 dinners, holidays, a text thread", tone: "gold" },
-            { big: "35%", label: "convene in a structured way \u2014 council, retreat, formal meeting", tone: "down" }
-          ]
-        })
-      },
-      {
-        vo: "Nearly every family communicates. Roughly a third governs. That gap \u2014 between talking and governing \u2014 is where estates quietly go unfinished, because governance is the mechanism that converts your intentions into decisions after you\u2019re gone.",
-        pauseAfter: 650,
-        voStyle: "reveal",
-        scene: P("bigText", "sy-gap", {
-          lines: ["96% talk.", "35% govern.", "The gap is where plans quietly go unfinished."]
-        })
-      },
-      {
-        vo: "What does the finished version look like? Two documents most families have never heard of, sitting above the will and the trusts:",
-        pauseAfter: 550,
-        scene: P("host", "sy-above", {
-          gesture: "present",
-          kicker: "THE FINISHED VERSION",
-          headline: "Two documents most families",
-          sub: "have never heard of \u2014 sitting above the will and the trusts"
-        })
-      },
-      {
-        vo: "One: a family constitution. Not a legal instrument \u2014 a moral one. It records why the wealth exists, the family\u2019s history, its values, and the rights and responsibilities of members. It answers the question every heir eventually asks: what is this money for?",
-        pauseAfter: 550,
-        scene: P("stackDiagram", "sy-stack", {
-          tier: 0,
-          source: "practitioner standard \xB7 family governance literature"
-        })
-      },
-      {
-        vo: "Two: a governance charter. The operational layer. Who sits on the family council. How trustees are selected and replaced. How the investment committee functions. How disputes get resolved \u2014 mediation before litigation. Who votes, on what, and when.",
-        pauseAfter: 600,
-        scene: P("stackDiagram", "sy-stack", { tier: 1 })
-      },
-      {
-        vo: "And this is where next-generation preparation stops being a slogan. The strongest families run what practitioners call a \u201Cfamily bank\u201D: heirs pitch real investment or business proposals to a board of family members and advisors. Approved projects get funded \u2014 as loans, with accountability.",
-        pauseAfter: 550,
-        scene: P("host", "sy-bank", {
-          stage: "desk",
-          gesture: "present",
-          kicker: "THE FAMILY BANK",
-          headline: "Heirs pitch real proposals",
-          sub: "a board of family + advisors \xB7 funded as loans \xB7 with accountability"
-        })
-      },
-      {
-        vo: "The heir learns capital allocation with real consequences at a scale that can't sink the family. That is the opposite of the self-fulfilling prophecy we just discussed.",
-        pauseAfter: 550,
-        scene: P("host", "sy-bank", {
-          kicker: "THE ANTI-PROPHECY",
-          headline: "Capital allocation, practiced",
-          sub: "real consequences at a scale that can\u2019t sink the family"
-        })
-      },
-      {
-        vo: "Note what Bernstein\u2019s data says about why families feel confident. The top drivers weren\u2019t document features. They were: alignment with family goals, ongoing monitoring, and advisor oversight. Process. Not paperwork.",
-        pauseAfter: 600,
-        scene: P("barsCompare", "sy-drivers", {
-          title: "What actually drives confidence",
-          bars: [
-            { label: "alignment with family goals", value: 37, tone: "gold" },
-            { label: "ongoing monitoring", value: 29, tone: "gold" },
-            { label: "advisor oversight", value: 27, tone: "gold" }
-          ],
-          yMax: 100,
-          source: "Bernstein (Jul 2026 companion analysis)"
-        })
-      },
-      {
-        vo: "Now. I can hear the objection from the technically minded viewers: \u201CThis is soft. Show me the structures.\u201D Fair.",
-        pauseAfter: 500,
-        scene: P("host", "sy-objection", {
-          gesture: "shrug",
-          kicker: "THE OBJECTION",
-          headline: "\u201CThis is soft.",
-          sub: "show me the structures.\u201D \u2014 fair."
-        })
-      },
-      {
-        vo: "Gap three is the engineering \u2014 and this is where I'll show you both sides of every tool, because every one of them has a cost that the sales brochures skip.",
-        pauseAfter: 700,
-        scene: P("host", "sy-objection", {
-          kicker: "GAP THREE \xB7 THE ENGINEERING",
-          headline: "Both sides of every tool \u2014",
-          sub: "including the cost the sales brochures skip"
-        })
-      }
-    ]
-  },
-  // ────────────────────────────────────────────────────────────────────────────
-  // ACT IV — GAP THREE: THE TECHNICAL ARCHITECTURE (AND ITS PRICE)  [8:50 – 13:30]
-  // ────────────────────────────────────────────────────────────────────────────
-  {
-    id: "tech",
-    title: "Gap three \u2014 the technical architecture",
-    beats: [
-      {
-        vo: "First, the ground rules changed. The One Big Beautiful Bill Act, signed July 4th, 2025, set the federal estate, gift, and generation-skipping transfer exemption at fifteen million dollars per person \u2014 thirty million per married couple \u2014 starting in 2026, indexed for inflation from 2027, with no sunset.",
-        pauseAfter: 600,
-        scene: P("statCards", "te-obbba", {
-          cards: [
-            { big: "$15M", label: "federal exemption \xB7 per person, 2026", tag: "OBBBA \xB7 signed Jul 4, 2025", tone: "gold" },
-            { big: "$30M", label: "per married couple \xB7 indexed from 2027 \xB7 no sunset", tone: "neutral" }
-          ],
-          source: "OBBBA (July 4, 2025) \xB7 IRS 2026 figures"
-        })
-      },
-      {
-        vo: "The top federal rate remains forty percent above the exemption. The annual gift exclusion is nineteen thousand dollars per recipient in 2026.",
-        pauseAfter: 600,
-        scene: P("statCards", "te-obbba", {
-          cards: [
-            { big: "40%", label: "top federal rate \u2014 above the exemption", tone: "down" },
-            { big: "$19K", label: "annual gift exclusion \xB7 per recipient, 2026", tone: "neutral" }
-          ],
-          source: "OBBBA (July 4, 2025) \xB7 IRS 2026 figures"
-        })
-      },
-      {
-        vo: "Two consequences follow, and they pull in opposite directions.",
-        pauseAfter: 600,
-        scene: P("host", "te-two", {
-          gesture: "count1",
-          kicker: "POST-2025 PLANNING",
-          headline: "Two consequences,",
-          sub: "and they pull in opposite directions"
-        })
-      },
-      {
-        vo: "Consequence one: for families under thirty million, federal estate tax pressure has genuinely eased. Bernstein observed estate planning activity rising after the law \u2014 twenty percent of respondents reviewed their plan because of it \u2014 but the strategic center of gravity has shifted from transfer taxes to income taxes. Specifically: basis.",
-        pauseAfter: 600,
-        scene: P("host", "te-consequence1", {
-          kicker: "CONSEQUENCE ONE",
-          headline: "The center of gravity moves:",
-          sub: "transfer taxes \u2192 income taxes. Specifically: basis."
-        })
-      },
-      {
-        vo: "Under Section 1014 of the tax code, assets held until death receive a step-up in cost basis to fair market value. The capital gain that accrued over your lifetime is, for income tax purposes, erased.",
-        pauseAfter: 600,
-        scene: P("statCards", "te-1014", {
-          cards: [
-            { big: "\xA71014", label: "step-up in basis at death \u2014 the lifetime gain is erased for income tax", tone: "gold" }
-          ],
-          source: "IRC \xA71014"
-        })
-      },
-      {
-        vo: "Which creates the central trade-off of post-2025 planning: Gift an appreciated asset into an irrevocable trust today, and you remove future appreciation from your estate \u2014 but the heirs generally inherit your original cost basis.",
-        pauseAfter: 600,
-        scene: P("balanceScale", "te-scale", {
-          side: "left",
-          headline: "Gift now",
-          sub: "freeze the value \xB7 remove growth from the estate \xB7 heirs keep your low basis"
-        })
-      },
-      {
-        vo: "Hold a low-basis asset until death, and the gain disappears. For a family with, say, decades-old concentrated stock, gifting the wrong asset into the wrong trust can trade a tax they no longer owe for a tax their children will absolutely owe.",
-        pauseAfter: 550,
-        scene: P("balanceScale", "te-scale", {
-          side: "right",
-          headline: "Hold until death",
-          sub: "keep the step-up \xB7 the gain is erased \xB7 but you stay in the taxable estate"
-        })
-      },
-      {
-        vo: "That is what an unfinished technical plan looks like in 2026: structures built for the pre-2025 war.",
-        pauseAfter: 700,
-        voStyle: "reveal",
-        dropOut: true,
-        scene: P("bigText", "te-war", {
-          lines: ["Structures built for the pre-2025 war \u2014", "that is an unfinished technical plan."]
-        })
-      },
-      {
-        vo: "Consequence two: \u201Cpermanent\u201D in tax law means \u201Cuntil Congress says otherwise.\u201D Proposals to cut the exemption back to three-and-a-half million with rates up to sixty-five percent are live in the Senate.",
-        pauseAfter: 550,
-        scene: P("statCards", "te-rollback", {
-          cards: [
-            { big: "$3.5M", label: "proposed rollback exemption \u2014 live in the Senate", tone: "down" },
-            { big: "65%", label: "proposed top rate \u2014 up from 40%", tone: "down" }
-          ],
-          source: "For the 99.5% Act / Sanders proposals \u2014 proposed, not law"
-        })
-      },
-      {
-        vo: "I\u2019m not predicting they pass \u2014 the probability is genuinely uncertain. But a plan that only works under today\u2019s law is not a finished plan. It\u2019s a bet.",
-        pauseAfter: 650,
-        voStyle: "reveal",
-        dropOut: true,
-        scene: P("bigText", "te-bet", {
-          lines: ["A plan that only works under today\u2019s law", "is not a finished plan.", "It is a bet."]
-        })
-      },
-      {
-        vo: "And the federal exemption is not the only tax. Twelve states and DC levy their own estate taxes. Oregon\u2019s exemption is one million dollars. Massachusetts: two million. New York applies a cliff \u2014 exceed the exemption by five percent and the entire estate is taxed, not just the excess.",
-        pauseAfter: 600,
-        scene: P("stateMap", "te-map", {
-          states: [
-            { code: "OR", label: "OR \xB7 $1M exemption", tone: "down" },
-            { code: "MA", label: "MA \xB7 $2M", tone: "down" },
-            { code: "NY", label: "NY \xB7 5% cliff \u2014 the entire estate is taxed", tone: "down" },
-            { code: "WA", label: "WA \xB7 own estate tax", tone: "down" }
-          ],
-          caption: "12 states + DC levy their own estate tax",
-          source: "Tax Foundation \xB7 Estate and Inheritance Taxes by State (2026)"
-        })
-      },
-      {
-        vo: "A thirty-million-dollar family in Manhattan has a very different problem than the same family in Miami. If your plan doesn\u2019t name your state\u2019s regime, it\u2019s unfinished.",
-        pauseAfter: 600,
-        scene: P("host", "te-regime", {
-          kicker: "STATE LAW DOES NOT FOLLOW FEDERAL LAW",
-          headline: "Manhattan \u2260 Miami",
-          sub: "if the plan doesn\u2019t name your state\u2019s regime, it\u2019s unfinished"
-        })
-      },
-      {
-        vo: "Now the toolkit \u2014 three structures, each with its real price.",
-        pauseAfter: 550,
-        scene: P("host", "te-toolkit", {
-          stage: "shelf",
-          entrance: "walk",
-          gesture: "count1",
-          kicker: "THE TOOLKIT",
-          headline: "Three structures,",
-          sub: "each with its real price"
-        })
-      },
-      {
-        vo: "The SLAT \u2014 Spousal Lifetime Access Trust. One spouse gifts assets into an irrevocable trust for the benefit of the other spouse and descendants. You use the lifetime exemption, freeze the value, remove future growth from the estate \u2014 and the beneficiary spouse keeps indirect access. It\u2019s the workhorse of married UHNW planning.",
-        pauseAfter: 600,
-        scene: P("trioColumns", "te-tools", {
-          col: 0,
-          what: "One spouse gifts into an irrevocable trust; the beneficiary spouse keeps indirect access. The workhorse of married UHNW planning."
-        })
-      },
-      {
-        vo: "The price, and there are three. First: no step-up in basis on the gifted assets \u2014 the trade-off we just covered. Second: divorce or the premature death of the beneficiary spouse can sever your access to the money entirely. You have made an irrevocable gift to a trust built around a marriage. Marriages end; mortality is certain.",
-        pauseAfter: 600,
-        scene: P("trioColumns", "te-tools", { col: 0, price: true })
-      },
-      {
-        vo: "Third: if both spouses create mirror-image SLATs for each other, the IRS can invoke the reciprocal trust doctrine \u2014 a 1969 Supreme Court case, Estate of Grace \u2014 and uncross the trusts, pulling both back into the estates. Competent drafting differentiates trustees, terms, and funding dates. But if your two SLATs were signed on the same day with identical terms, ask your attorney about that this week.",
-        pauseAfter: 600,
-        scene: P("quoteCard", "te-grace", {
-          kicker: "RECIPROCAL TRUST DOCTRINE",
-          lines: ["Mirror-image SLATs can be uncrossed \u2014", "both pulled back into the estates.", "Drafting must differentiate trustees, terms, funding."],
-          icon: "quote",
-          source: "United States v. Estate of Grace, 395 U.S. 316 (1969)"
-        })
-      },
-      {
-        vo: "The GRAT \u2014 Grantor Retained Annuity Trust. You transfer an asset, take back annuity payments for a fixed term, and whatever grows above an IRS-assumed interest rate passes to your heirs gift-tax-free. It\u2019s a bet on outperformance, and the hurdle is the Section 7520 rate \u2014 which, as of November 2026, sits at six point two percent.",
-        pauseAfter: 600,
-        scene: P("trioColumns", "te-tools", {
-          col: 1,
-          what: "Transfer an asset, take back annuity payments; growth above the \xA77520 rate passes gift-tax-free.",
-          chip: { big: "6.2%", label: "\xA77520 hurdle \xB7 November 2026" }
-        })
-      },
-      {
-        vo: "The price. If the asset doesn\u2019t beat the hurdle, the GRAT returns everything to you and you\u2019ve paid setup costs for nothing \u2014 a failed GRAT is a zero, not a catastrophe, which is the honest upside. But if you die during the term, the assets snap back into your taxable estate and the strategy is defeated. And the remainder that passes to heirs carries no step-up.",
-        pauseAfter: 600,
-        scene: P("trioColumns", "te-tools", { col: 1, price: true })
-      },
-      {
-        vo: "In a six-percent-rate environment, a GRAT on an index fund is a weak bet; a GRAT on a pre-IPO position or a rapidly appreciating private business is where the math can work. Practitioners also debate whether GRATs are being overused at all \u2014 the National Association of Estate Planners has published exactly that challenge. Structure follows the asset, not the fashion.",
-        pauseAfter: 600,
-        scene: P("host", "te-gratnote", {
-          kicker: "THE HONEST READ",
-          headline: "Structure follows the asset,",
-          sub: "not the fashion \u2014 NAEPC has published exactly that challenge"
-        })
-      },
-      {
-        vo: "The DAPT \u2014 Domestic Asset Protection Trust. An irrevocable trust in a state like Alaska, Nevada, South Dakota, or Wyoming that lets you be a discretionary beneficiary while shielding assets from future creditors. For physicians, executives, and business owners with liability exposure, it\u2019s genuinely useful \u2014 proactively, before any claim exists.",
-        pauseAfter: 600,
-        scene: P("trioColumns", "te-tools", {
-          col: 2,
-          what: "An irrevocable trust (AK \xB7 NV \xB7 SD \xB7 WY) where you stay a discretionary beneficiary, shielded from future creditors \u2014 proactively."
-        })
-      },
-      {
-        vo: "The price: a DAPT is only as strong as the court that respects it. In In re Huber, a 2013 case, a Washington bankruptcy court applied Washington law, disregarded the debtor\u2019s Alaska trust, and voided the transfers. A DAPT is a deterrent and a negotiating position \u2014 not a force field.",
-        pauseAfter: 600,
-        scene: P("trioColumns", "te-tools", { col: 2, price: true })
-      },
-      {
-        vo: "And transfers made after a claim arises can be attacked as fraudulent conveyances. If someone sells you a DAPT as bulletproof, they\u2019re selling, not advising.",
-        pauseAfter: 550,
-        scene: P("host", "te-daptprice", {
-          gesture: "shrug",
-          kicker: "THE HONEST READ",
-          headline: "Not a force field \u2014",
-          sub: "a deterrent and a negotiating position"
-        })
-      },
-      {
-        vo: "Notice the pattern across all three tools: every structure buys protection with a trade-off \u2014 basis, access, mortality, or jurisdictional risk.",
-        pauseAfter: 550,
-        scene: P("trioColumns", "te-tools", { summary: true })
-      },
-      {
-        vo: "The unfinished plan collects structures. The finished plan prices them. And none of this is do-it-yourself \u2014 this is precisely the territory where a qualified estate attorney earns their fee, several times over.",
-        pauseAfter: 700,
-        voStyle: "reveal",
-        dropOut: true,
-        scene: P("bigText", "te-price", {
-          lines: ["The unfinished plan collects structures.", "The finished plan prices them."]
-        })
-      }
-    ]
-  },
-  // ────────────────────────────────────────────────────────────────────────────
-  // ACT V — THE REVIEW RHYTHM  [13:30 – 14:20]
-  // ────────────────────────────────────────────────────────────────────────────
-  {
-    id: "rhythm",
-    title: "The review rhythm",
-    beats: [
-      {
-        vo: "Quick, because the data answers it cleanly. How often should a plan be reviewed?",
-        pauseAfter: 500,
-        scene: P("host", "re-lead", {
-          stage: "shelf",
-          entrance: "walk",
-          gesture: "present",
-          kicker: "ACT V \xB7 MAINTENANCE",
-          headline: "How often is \u201Cdone\u201D?"
-        })
-      },
-      {
-        vo: "BNY: more than half of respondents had not reviewed their plan with an advisor in the past year; about a quarter hadn\u2019t updated it in three years or more.",
-        pauseAfter: 550,
-        scene: P("barsCompare", "re-bny", {
-          title: "The review gap \xB7 BNY 2026",
-          bars: [
-            { label: "had NOT reviewed with an advisor in the past year", value: 52, big: ">50%", tone: "down" },
-            { label: "hadn\u2019t updated the plan in 3+ years", value: 24, big: "~25%", tone: "down" }
-          ],
-          yMax: 100,
-          source: "BNY Wealth \u2014 Wealth in Motion (2026)"
-        })
-      },
-      {
-        vo: "Bernstein\u2019s more confident cohort: fifty-three percent reviewed within the past year, nearly ninety percent within five. And the most common trigger for review wasn\u2019t death, divorce, or a tax change \u2014 it was simply the routine planning cycle. Forty-one percent. A calendar entry.",
-        pauseAfter: 600,
-        scene: P("barsCompare", "re-bernstein", {
-          title: "The confident cohort\u2019s rhythm \xB7 Bernstein",
-          bars: [
-            { label: "reviewed within the past year", value: 53, tone: "gold" },
-            { label: "reviewed within five years", value: 90, tone: "gold" },
-            { label: "the #1 review trigger: the routine planning cycle", value: 41, tag: "A CALENDAR ENTRY", tone: "neutral" }
-          ],
-          yMax: 100,
-          source: "Bernstein (Jul 2026)"
-        })
-      },
-      {
-        vo: "The professional standard that emerges: review annually with your advisory team, and immediately on any trigger event \u2014 a birth, death, marriage, divorce, sale of a business, a move between states, or a change in tax law.",
-        pauseAfter: 550,
-        scene: P("host", "re-standard", {
-          kicker: "THE PROFESSIONAL STANDARD",
-          headline: "Annually \u2014 and on every trigger event",
-          sub: "birth \xB7 death \xB7 marriage \xB7 divorce \xB7 a sale \xB7 a move \xB7 a law change"
-        })
-      },
-      {
-        vo: "A plan is not a monument. It\u2019s software. It ships updates.",
-        pauseAfter: 700,
-        voStyle: "reveal",
-        dropOut: true,
-        scene: P("stampCard", "re-software", {
-          stamp: "IT SHIPS UPDATES",
-          tone: "gold",
-          sub: "a plan is not a monument \u2014 it is software"
-        })
-      }
-    ]
-  },
-  // ────────────────────────────────────────────────────────────────────────────
-  // ACT VI — THE SCORECARD (SAVE THIS SEGMENT)  [14:20 – 16:10]
-  // ────────────────────────────────────────────────────────────────────────────
-  {
-    id: "score",
-    title: "The five-layer scorecard",
-    beats: [
-      {
-        vo: "So here is the five-layer test. This is the save-worthy part of the video \u2014 run your own plan against it, or better, run it with your attorney. A plan is finished when all five layers are true:",
-        pauseAfter: 600,
-        scene: P("scorecard", "sc-five", { focus: -1 })
-      },
-      {
-        vo: "Layer one \u2014 Documents. Will, powers of attorney, healthcare directives, and the right trusts \u2014 current, signed, and funded. Remember: forty-four percent titling completion in the BNY data. An unfunded trust is an empty container.",
-        pauseAfter: 550,
-        scene: P("scorecard", "sc-five", { focus: 0 })
-      },
-      {
-        vo: "Layer two \u2014 People. Every heir who will receive significant assets has had real, staged exposure to financial decisions before the transfer. Not a surprise. An apprenticeship.",
-        pauseAfter: 550,
-        scene: P("scorecard", "sc-five", { focus: 1 })
-      },
-      {
-        vo: "Layer three \u2014 Governance. Someone can name who decides what after you\u2019re gone: trustees, successors, the family council if you have one, and a dispute mechanism that isn\u2019t \u201Clitigate.\u201D",
-        pauseAfter: 550,
-        scene: P("scorecard", "sc-five", { focus: 2 })
-      },
-      {
-        vo: "Layer four \u2014 Tax architecture. Every structure is priced against its trade-off: basis step-up versus estate inclusion, your state\u2019s estate tax, flexibility provisions \u2014 powers of appointment, decanting authority \u2014 so the plan can adapt when the law changes. Because it will.",
-        pauseAfter: 550,
-        scene: P("scorecard", "sc-five", { focus: 3 })
-      },
-      {
-        vo: "Layer five \u2014 Rhythm. A review happened in the last twelve months, and the next one is already on the calendar.",
-        pauseAfter: 550,
-        scene: P("scorecard", "sc-five", { focus: 4 })
-      },
-      {
-        vo: "If you scored five for five, you are statistically rare \u2014 and you should verify that with counsel rather than take a YouTube video\u2019s word for it, including this one.",
-        pauseAfter: 550,
-        scene: P("host", "sc-fivefive", {
-          kicker: "AFTER THE SCORECARD",
-          headline: "Five for five? Verify it \u2014",
-          sub: "with counsel, not with a YouTube video. Including this one."
-        })
-      },
-      {
-        vo: "If you scored three or four, you now know the name of your gap, which means it\u2019s a solvable problem. And if the honest score is lower \u2014 you\u2019re not behind. You\u2019re in the majority of BNY\u2019s five hundred and one. The difference between you and them, as of the next ten minutes, is that you know.",
-        pauseAfter: 700,
-        scene: P("host", "sc-know", {
-          gesture: "warm",
-          kicker: "THE POINT",
-          headline: "Now you know the name of your gap.",
-          sub: "a named gap is a solvable problem"
-        })
-      }
-    ]
-  },
-  // ────────────────────────────────────────────────────────────────────────────
-  // CLOSE + CTA  [16:10 – 17:00]
-  // ────────────────────────────────────────────────────────────────────────────
-  {
-    id: "close",
-    title: "Kept by removing ambiguity",
-    beats: [
-      {
-        vo: "Let\u2019s return to where we started. Sixty-seven percent confident; fifty-three percent unfinished.",
-        pauseAfter: 550,
-        scene: P("twinNumbers", "cl-reprise", { phase: "reprise" })
-      },
-      {
-        vo: "The gap between those numbers is not closed by another document. It\u2019s closed by preparing people, installing governance, pricing your structures honestly, and reviewing on a rhythm.",
-        pauseAfter: 550,
-        scene: P("host", "cl-bridge", {
-          gesture: "present",
-          kicker: "THE CLOSING ARGUMENT",
-          headline: "Not closed by another document \u2014",
-          sub: "people \xB7 governance \xB7 priced structures \xB7 rhythm"
-        })
-      },
-      {
-        vo: "Wealth is created by taking risk. It is kept by removing ambiguity.",
-        pauseAfter: 800,
-        voStyle: "reveal",
-        dropOut: true,
-        scene: P("bigText", "cl-kept", {
-          lines: ["Wealth is created by taking risk.", "It is kept by removing ambiguity."]
-        })
-      },
-      {
-        vo: "Three things before you go.",
-        pauseAfter: 500,
-        // U13 (§P2 — THE RHYTHM LAW): the takeaways preview was the third
-        // typography-led beat in a row (bigText → takeaways → takeaways)
-        // and the longest figure-less stretch of the close. The film's own
-        // rail line becomes the host's headline — he walks in and SAYS the
-        // three takeaways are coming; the focused cards keep their beats.
-        scene: P("host", "cl-three", {
-          kicker: "THE CLOSE",
-          headline: "Three things before you go."
-        })
-      },
-      {
-        vo: "One \u2014 save this video and run the five-layer scorecard with your estate attorney. Everything discussed here is educational; your facts, your state, and your family are unique, and the execution requires qualified legal counsel.",
-        pauseAfter: 550,
-        scene: P("takeaways", "cl-three", {
-          focus: 0,
-          title: "Run the scorecard with your attorney",
-          points: ["save this video", "your facts, your state, your family are unique", "the execution requires qualified legal counsel"]
-        })
-      },
-      {
-        vo: "Two \u2014 in the comments, tell me which layer your family is weakest on: documents, people, governance, tax architecture, or rhythm. I read them, and the patterns in your answers shape what I research next.",
-        pauseAfter: 550,
-        scene: P("commentPrompt", "cl-ask", {
-          question: "Which layer is your family weakest on?",
-          sub: "documents \xB7 people \xB7 governance \xB7 tax architecture \xB7 rhythm"
-        })
-      },
-      {
-        vo: "Three \u2014 if you know a family with a beautiful binder and no operating system, send them this video. It\u2019s a more useful gift than most things money buys.",
-        pauseAfter: 550,
-        scene: P("takeaways", "cl-three", {
-          focus: 2,
-          title: "Send it to the family with the binder",
-          points: ["a beautiful binder and no operating system", "a more useful gift than most things money buys"]
-        })
-      },
-      {
-        vo: "And if this is the level of research you want applied to the money questions that actually matter at the top of the market \u2014 sourced, both sides, no hype \u2014 subscribe. That\u2019s the standard every video on this channel is held to.",
-        pauseAfter: 500,
-        scene: P("host", "cl-sub", {
-          stage: "desk",
-          gesture: "close",
-          expression: "warm",
-          kicker: "THE STANDARD",
-          headline: "Sourced. Both sides. No hype.",
-          sub: "that is the standard every video on this channel is held to"
-        })
-      },
-      {
-        vo: "Every source is linked in the description \u2014 including the full BNY and Bernstein reports, the CFA Institute analysis, and every case cited.",
-        pauseAfter: 400,
-        scene: P("endScreen", "cl-end", {})
-      }
-    ]
-  }
-];
-
-// src/lib/engine/scene-props.ts
-var PROP_DRAWS = /* @__PURE__ */ new Set();
-function notePropDraw(prop) {
-  PROP_DRAWS.add(prop);
-}
-function resetPropDraws() {
-  PROP_DRAWS.clear();
-}
-var PROP_USAGE = [];
-function resetPropLedger() {
-  PROP_USAGE.length = 0;
-}
-
 // src/lib/engine/stickman-v2.ts
 var D2R2 = Math.PI / 180;
 var INK_CONTOUR = "#20262F";
 var SCARF_MAIN = "#B3463E";
 var SCARF_DEEP = "#8C3530";
+var SHOW_FOB = false;
+var SHOW_MONOGRAM = false;
 var FIG_BB = { on: false, minX: 0, maxX: 0, minY: 0, maxY: 0 };
 function bbReset() {
   FIG_BB.on = true;
@@ -3788,7 +4611,7 @@ function bbTouch(x, y, pad = 0) {
   if (y - pad < FIG_BB.minY) FIG_BB.minY = y - pad;
   if (y + pad > FIG_BB.maxY) FIG_BB.maxY = y + pad;
 }
-var OUTFIT = { tee: "#2E3A54", vest: "#C9A25E", trouser: "#1B2434" };
+var OUTFIT = { tee: "#3A4458", vest: "#C9A25E", trouser: "#1B2434" };
 var lerp2 = (a, b, t) => a + (b - a) * t;
 function armIk(sx, sy, tx, ty, lenU, lenL, bend) {
   const dx = tx - sx;
@@ -3869,7 +4692,7 @@ function visemeAt(t, wordTimes, words) {
 }
 function drawMouthV2(ctx, eyeDX, smile, talk, jawX = 1, col = "#20262F", bigFace = false, viseme = "X") {
   jawX = Math.min(jawX, 1.25);
-  const wFloor = bigFace ? 16 : 13;
+  const wFloor = bigFace ? 19 : 15;
   const mouthCavity = (cx, cy, rw, rh) => {
     ctx.fillStyle = "rgba(28,22,16,0.32)";
     ctx.beginPath();
@@ -3881,6 +4704,7 @@ function drawMouthV2(ctx, eyeDX, smile, talk, jawX = 1, col = "#20262F", bigFace
     ctx.fill();
   };
   const mx = eyeDX * 0.6;
+  const MY = 17;
   ctx.lineCap = "round";
   ctx.strokeStyle = col;
   if (viseme !== "X" && talk > 0.15) {
@@ -3890,8 +4714,8 @@ function drawMouthV2(ctx, eyeDX, smile, talk, jawX = 1, col = "#20262F", bigFace
       case "A":
         ctx.lineWidth = 5;
         ctx.beginPath();
-        ctx.moveTo(mx - w * 0.7, 15);
-        ctx.lineTo(mx + w * 0.7, 15);
+        ctx.moveTo(mx - w * 0.7, MY);
+        ctx.lineTo(mx + w * 0.7, MY);
         ctx.stroke();
         return;
       case "C":
@@ -3901,12 +4725,12 @@ function drawMouthV2(ctx, eyeDX, smile, talk, jawX = 1, col = "#20262F", bigFace
         const rh = h * (viseme === "H" ? 1.05 : 0.8) * jawX;
         ctx.fillStyle = col;
         ctx.beginPath();
-        ctx.ellipse(mx, 15, rw, rh, 0, 0, Math.PI * 2);
+        ctx.ellipse(mx, MY, rw, rh, 0, 0, Math.PI * 2);
         ctx.fill();
-        mouthCavity(mx, 15, rw, rh);
+        mouthCavity(mx, MY, rw, rh);
         ctx.fillStyle = "#FDFCF8";
         ctx.beginPath();
-        ctx.ellipse(mx, 15 - rh * 0.32, rw * 0.55, rh * 0.22, 0, 0, Math.PI * 2);
+        ctx.ellipse(mx, MY - rh * 0.32, rw * 0.55, rh * 0.22, 0, 0, Math.PI * 2);
         ctx.fill();
         return;
       }
@@ -3917,13 +4741,13 @@ function drawMouthV2(ctx, eyeDX, smile, talk, jawX = 1, col = "#20262F", bigFace
         const rh = h * (viseme === "E" ? 1.06 : 0.5) * jawX;
         ctx.fillStyle = col;
         ctx.beginPath();
-        ctx.ellipse(mx, 15, rw, rh, 0, 0, Math.PI * 2);
+        ctx.ellipse(mx, MY, rw, rh, 0, 0, Math.PI * 2);
         ctx.fill();
         if (viseme === "E") {
-          mouthCavity(mx, 15, rw, rh);
+          mouthCavity(mx, MY, rw, rh);
           ctx.fillStyle = "#FDFCF8";
           ctx.beginPath();
-          ctx.ellipse(mx, 15 - rh * 0.35, rw * 0.55, rh * 0.2, 0, 0, Math.PI * 2);
+          ctx.ellipse(mx, MY - rh * 0.35, rw * 0.55, rh * 0.2, 0, 0, Math.PI * 2);
           ctx.fill();
         }
         return;
@@ -3938,11 +4762,11 @@ function drawMouthV2(ctx, eyeDX, smile, talk, jawX = 1, col = "#20262F", bigFace
       default: {
         ctx.fillStyle = col;
         ctx.beginPath();
-        ctx.ellipse(mx, 15, w * 0.75, h * 0.4 * jawX, 0, 0, Math.PI * 2);
+        ctx.ellipse(mx, MY, w * 0.75, h * 0.4 * jawX, 0, 0, Math.PI * 2);
         ctx.fill();
         if (viseme === "G" && bigFace) {
           ctx.fillStyle = "#FDFCF8";
-          ctx.fillRect(mx - w * 0.55, 13.8, w * 1.1, 2.5);
+          ctx.fillRect(mx - w * 0.55, 15.8, w * 1.1, 2.5);
         }
         return;
       }
@@ -3952,21 +4776,21 @@ function drawMouthV2(ctx, eyeDX, smile, talk, jawX = 1, col = "#20262F", bigFace
     const w = Math.min(wFloor + 1, 7 + (talk - 0.85) * 6);
     ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.ellipse(mx, 15, w, w * 0.85 * jawX, 0, 0, Math.PI * 2);
+    ctx.ellipse(mx, MY, w, w * 0.85 * jawX, 0, 0, Math.PI * 2);
     ctx.fill();
-    mouthCavity(mx, 15, w, w * 0.85 * jawX);
+    mouthCavity(mx, MY, w, w * 0.85 * jawX);
     ctx.fillStyle = "#FDFCF8";
     ctx.beginPath();
-    ctx.ellipse(mx, 15 - w * 0.38 * jawX, w * 0.5, w * 0.18 * jawX, 0, 0, Math.PI * 2);
+    ctx.ellipse(mx, MY - w * 0.38 * jawX, w * 0.5, w * 0.18 * jawX, 0, 0, Math.PI * 2);
     ctx.fill();
   } else if (talk > 0.55) {
     const w = Math.max(wFloor, 7.5 + talk * 3);
     const h = (4.5 + (talk - 0.55) * 9) * jawX;
     ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.ellipse(mx, 15, w, h, 0, 0, Math.PI * 2);
+    ctx.ellipse(mx, MY, w, h, 0, 0, Math.PI * 2);
     ctx.fill();
-    mouthCavity(mx, 15, w, h);
+    mouthCavity(mx, MY, w, h);
     ctx.fillStyle = "#FDFCF8";
     ctx.beginPath();
     ctx.ellipse(mx, 15 - h * 0.42, w * 0.55, h * 0.26, 0, 0, Math.PI * 2);
@@ -3976,9 +4800,9 @@ function drawMouthV2(ctx, eyeDX, smile, talk, jawX = 1, col = "#20262F", bigFace
     const h = (3 + talk * 5.5) * jawX;
     ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.ellipse(mx, 15, w, h, 0, 0, Math.PI * 2);
+    ctx.ellipse(mx, MY, w, h, 0, 0, Math.PI * 2);
     ctx.fill();
-    mouthCavity(mx, 15, w, h);
+    mouthCavity(mx, MY, w, h);
     ctx.fillStyle = "#FDFCF8";
     ctx.beginPath();
     ctx.ellipse(mx, 15 - h * 0.45, w * 0.55, h * 0.26, 0, 0, Math.PI * 2);
@@ -3986,17 +4810,17 @@ function drawMouthV2(ctx, eyeDX, smile, talk, jawX = 1, col = "#20262F", bigFace
   } else if (smile > 0.05) {
     ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.moveTo(-9 + mx, 13);
-    ctx.quadraticCurveTo(mx, 14 + smile * 11, 9 + mx, 13);
-    ctx.quadraticCurveTo(mx, 16.5 + smile * 3, -9 + mx, 13);
+    ctx.moveTo(-9 + mx, 15);
+    ctx.quadraticCurveTo(mx, 16 + smile * 11, 9 + mx, 15);
+    ctx.quadraticCurveTo(mx, 18.5 + smile * 3, -9 + mx, 15);
     ctx.closePath();
     ctx.fill();
   } else {
     ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.moveTo(-8.5 + mx, 13.6);
-    ctx.quadraticCurveTo(mx, 16.2, 8.5 + mx, 13.6);
-    ctx.quadraticCurveTo(mx, 17.6, -8.5 + mx, 13.6);
+    ctx.moveTo(-8.5 + mx, 15.6);
+    ctx.quadraticCurveTo(mx, 18.2, 8.5 + mx, 15.6);
+    ctx.quadraticCurveTo(mx, 19.6, -8.5 + mx, 15.6);
     ctx.closePath();
     ctx.fill();
   }
@@ -4162,7 +4986,7 @@ function rrSub(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y, x + w, y, rr);
   ctx.closePath();
 }
-function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0, grip = 1) {
+function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0, grip = 1, contour = true) {
   const HAND_SCALE = 0.62;
   s *= HAND_SCALE;
   const a = forearmAngle * D2R2;
@@ -4225,9 +5049,11 @@ function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0,
     ctx.rotate(a);
     ctx.beginPath();
     roundRect(ctx, -s * 0.42, -s * 0.34, s * 0.56, s * 0.7, s * 0.26);
-    ctx.strokeStyle = INK_CONTOUR;
-    ctx.lineWidth = 4.2 / rigScale;
-    ctx.stroke();
+    if (contour) {
+      ctx.strokeStyle = INK_CONTOUR;
+      ctx.lineWidth = 4.2 / rigScale;
+      ctx.stroke();
+    }
     ctx.restore();
     taper(
       ctx,
@@ -4294,9 +5120,11 @@ function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0,
     ctx.rotate(a);
     ctx.beginPath();
     roundRect(ctx, -s * 0.62, -s * 0.44, s * 0.84, s * 0.9, s * 0.4);
-    ctx.strokeStyle = INK_CONTOUR;
-    ctx.lineWidth = 4.2 / rigScale;
-    ctx.stroke();
+    if (contour) {
+      ctx.strokeStyle = INK_CONTOUR;
+      ctx.lineWidth = 4.2 / rigScale;
+      ctx.stroke();
+    }
     ctx.restore();
     return;
   }
@@ -4311,9 +5139,11 @@ function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0,
     ctx.beginPath();
     roundRect(ctx, -hs * 0.52, -hs * 0.4, hs * 1.04, hs * 0.82, hs * 0.32);
     ctx.fill();
-    ctx.strokeStyle = INK_CONTOUR;
-    ctx.lineWidth = 4.2 / rigScale;
-    ctx.stroke();
+    if (contour) {
+      ctx.strokeStyle = INK_CONTOUR;
+      ctx.lineWidth = 4.2 / rigScale;
+      ctx.stroke();
+    }
     ctx.restore();
     ctx.beginPath();
     const fingerN = rigScale < 1.6 ? 3 : 4;
@@ -4359,9 +5189,11 @@ function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0,
       }
     }
     ctx.fill();
-    ctx.strokeStyle = INK_CONTOUR;
-    ctx.lineWidth = 4.2 / rigScale;
-    ctx.stroke();
+    if (contour) {
+      ctx.strokeStyle = INK_CONTOUR;
+      ctx.lineWidth = 4.2 / rigScale;
+      ctx.stroke();
+    }
     ctx.restore();
     taper(
       ctx,
@@ -4464,8 +5296,8 @@ function scarfTail(ctx, x0, y0, wave, colTop, colUnder, t = 0, seed = 0, walkMul
     x: x0 + Math.sin(ti / 700 + seed) * 7 * walkMul,
     y: y0 + Math.sin(ti / 240 + seed * 2) * 3 * talkMul + (walkMul > 1 ? Math.sin(ti / 140) * 2.5 : 0)
   });
-  const rl = Math.hypot(14, 5);
-  const [fp, tp] = followChain(t, seed, anchor, { x: -14 / rl, y: 5 / rl }, 17, 14, -2e-4, 11e-4, 0.86);
+  const rl = Math.hypot(14, -5);
+  const [fp, tp] = followChain(t, seed, anchor, { x: -14 / rl, y: -5 / rl }, 14, 10, -2e-4, 9e-4, 0.86);
   const fxp = fp.x, fyp = fp.y;
   const ex = tp.x, ey = tp.y;
   taper(ctx, x0, y0, fxp, fyp, 8.5, 6, colUnder);
@@ -4702,7 +5534,7 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     const farHand = limb2(ctx, neckX - 4 + Math.sin(shT) * -4, neckY + 3 + Math.sin(shT) * 9 - (pose.shoulderDrop ?? 0) * 0.6, farAU, farAL, U_ARM, L_ARM, IKr.armFar[0], IKr.armFar[1], IKr.armFar[2], farInk, 0, 0.92);
     farHandRef = farHand;
     bbTouch(farHand.ex, farHand.ey, 18);
-    handGlyph(ctx, farHand.ex, farHand.ey, farAL, 15, farInk, scale, pose.lHand, grip);
+    handGlyph(ctx, farHand.ex, farHand.ey, farAL, 15, farInk, scale, pose.lHand, grip, 1, false);
     shoeWedge(farFoot, farInk, pose.lToe ?? 0);
     ctx.restore();
   }
@@ -4765,26 +5597,6 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
       }
     }
   }
-  if (r.scarf !== false && !prof && scale >= 0.9) {
-    const talkEnv0 = r.talk ?? 0;
-    scarfTail(
-      ctx,
-      neckX - 3,
-      neckY + 2,
-      0,
-      SCARF_MAIN,
-      SCARF_DEEP,
-      // A5 FIX (100-JUDGE PANEL REPORT §2.1 — THE SCARF FLICK): the tail's
-      // anchor register now carries the accent strikes — on every gesture
-      // smear the cloth flicks visibly (the follow-through the report
-      // prescribes), so the brand's one cloth element answers the body's
-      // emphasis beats instead of riding only the ambient clocks.
-      t,
-      seed,
-      r.walkPhase !== void 0 ? 1.6 : 1,
-      1 + talkEnv0 * 1.2 + (r.smear ?? 0) * 2.5
-    );
-  }
   {
     const tx0 = 0, ty0 = pelvisY + 4, tx1 = neckX, ty1 = neckY;
     const tdx = tx1 - tx0, tdy = ty1 - ty0;
@@ -4797,7 +5609,7 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     const rY = (h, w) => ty0 + tdy * h + tny * w;
     const lX = (h, w) => tdx * h - tnx * w;
     const lY = (h, w) => ty0 + tdy * h - tny * w;
-    const torsoMass = prof ? ink : worker ? "#8E8266" : OUTFIT.vest;
+    const torsoMass = prof ? ink : worker ? "#8E8266" : OUTFIT.tee;
     ctx.fillStyle = torsoMass;
     ctx.beginPath();
     ctx.moveTo(rX(0, wH), rY(0, wH));
@@ -4816,18 +5628,18 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     if (!prof && !worker) {
       ctx.fillStyle = OUTFIT.vest;
       ctx.beginPath();
-      ctx.moveTo(rX(0.28, wW * 0.9), rY(0.28, wW * 0.9));
-      ctx.quadraticCurveTo(rX(0.62, wW * 0.96), rY(0.62, wW * 0.96), rX(0.75, wC * 0.82), rY(0.75, wC * 0.82));
-      ctx.quadraticCurveTo(rX(0.9, wC * 0.8), rY(0.9, wC * 0.8), rX(0.98, wS * 0.78), rY(0.98, wS * 0.78));
-      ctx.lineTo(lX(0.98, wS * 0.78), lY(0.98, wS * 0.78));
-      ctx.quadraticCurveTo(lX(0.9, wC * 0.8), lY(0.9, wC * 0.8), lX(0.75, wC * 0.82), lY(0.75, wC * 0.82));
-      ctx.quadraticCurveTo(lX(0.62, wW * 0.96), lY(0.62, wW * 0.96), lX(0.28, wW * 0.9), lY(0.28, wW * 0.9));
+      ctx.moveTo(rX(0.34, wW * 0.9), rY(0.34, wW * 0.9));
+      ctx.quadraticCurveTo(rX(0.58, wW * 0.96), rY(0.58, wW * 0.96), rX(0.7, wC * 0.82), rY(0.7, wC * 0.82));
+      ctx.quadraticCurveTo(rX(0.76, wC * 0.8), rY(0.76, wC * 0.8), rX(0.8, wS * 0.78), rY(0.8, wS * 0.78));
+      ctx.lineTo(lX(0.8, wS * 0.78), lY(0.8, wS * 0.78));
+      ctx.quadraticCurveTo(lX(0.76, wC * 0.8), lY(0.76, wC * 0.8), lX(0.7, wC * 0.82), lY(0.7, wC * 0.82));
+      ctx.quadraticCurveTo(lX(0.58, wW * 0.96), lY(0.58, wW * 0.96), lX(0.34, wW * 0.9), lY(0.34, wW * 0.9));
       ctx.closePath();
       ctx.fill();
       ctx.strokeStyle = ink;
       ctx.lineWidth = 2.6;
       ctx.stroke();
-      if (String(r.subjectGroup ?? "").startsWith("te-") && scale >= 1) {
+      if (SHOW_FOB && String(r.subjectGroup ?? "").startsWith("te-") && scale >= 1) {
         const chainX0 = lX(0.86, wC * 0.58), chainY0 = lY(0.86, wC * 0.58);
         const watchX = lX(0.99, wC * 0.66), watchY = lY(0.99, wC * 0.66) + 2.5;
         ctx.strokeStyle = rgba(PALETTE.goldDisplay, 0.95);
@@ -4849,7 +5661,7 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
         ctx.lineTo(watchX + 1.4, watchY - 4.4);
         ctx.stroke();
       }
-      if (scale >= 2.2) {
+      if (SHOW_MONOGRAM && scale >= 2.2) {
         const kx = rX(0.74, 0), ky = rY(0.74, 0);
         const u = 4.2;
         ctx.strokeStyle = rgba(OUTFIT.tee, 0.85);
@@ -4868,23 +5680,50 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
       }
       ctx.fillStyle = OUTFIT.tee;
       ctx.beginPath();
-      ctx.moveTo(rX(0.97, wS * 0.34), rY(0.97, wS * 0.34));
-      ctx.lineTo(rX(0.62, 0), rY(0.62, 0));
-      ctx.lineTo(lX(0.97, wS * 0.34), lY(0.97, wS * 0.34));
+      ctx.moveTo(rX(0.78, wS * 0.3), rY(0.78, wS * 0.3));
+      ctx.lineTo(rX(0.55, 0), rY(0.55, 0));
+      ctx.lineTo(lX(0.78, wS * 0.3), lY(0.78, wS * 0.3));
       ctx.closePath();
       ctx.fill();
     }
-    ctx.fillStyle = prof || worker ? torsoMass : OUTFIT.vest;
+    ctx.fillStyle = torsoMass;
     ctx.beginPath();
     ctx.arc(rX(0.92, wS * 0.6), rY(0.92, wS * 0.6), wS * 0.45, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
     ctx.arc(lX(0.92, wS * 0.6), lY(0.92, wS * 0.6), wS * 0.45, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = prof || worker ? torsoMass : OUTFIT.trouser;
-    ctx.beginPath();
-    ctx.ellipse(tx0 + tdx * 0.08, ty0 + tdy * 0.08, wH * 1.1, wH * 0.45, Math.atan2(tdx, -tdy), 0, Math.PI * 2);
-    ctx.fill();
+    if (!prof && !worker) {
+      const thigh = (sgn) => {
+        const cxm = sgn * wH * 0.52;
+        const hT = 0.02, hB = -0.52;
+        const wT = wH * 0.46, wB = wH * 0.3;
+        ctx.beginPath();
+        ctx.moveTo(tx0 + tdx * hT + tnx * (cxm - wT), ty0 + tdy * hT + tny * (cxm - wT));
+        ctx.lineTo(tx0 + tdx * hT + tnx * (cxm + wT), ty0 + tdy * hT + tny * (cxm + wT));
+        ctx.lineTo(tx0 + tdx * hB + tnx * (cxm + wB), ty0 + tdy * hB + tny * (cxm + wB));
+        ctx.lineTo(tx0 + tdx * hB + tnx * (cxm - wB), ty0 + tdy * hB + tny * (cxm - wB));
+        ctx.closePath();
+        ctx.fillStyle = OUTFIT.trouser;
+        ctx.fill();
+        ctx.strokeStyle = rgba(PALETTE.shadow, 0.55);
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      };
+      thigh(1);
+      thigh(-1);
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(lX(0.02, wH * 0.94), lY(0.02, wH * 0.94));
+      ctx.lineTo(rX(0.02, wH * 0.94), rY(0.02, wH * 0.94));
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = torsoMass;
+      ctx.beginPath();
+      ctx.ellipse(tx0 + tdx * 0.08, ty0 + tdy * 0.08, wH * 1.1, wH * 0.45, Math.atan2(tdx, -tdy), 0, Math.PI * 2);
+      ctx.fill();
+    }
     if (!prof) {
       ctx.strokeStyle = ink;
       ctx.lineWidth = 3;
@@ -4893,7 +5732,7 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
       ctx.lineTo(rX(0.045, wH * 0.86), rY(0.045, wH * 0.86));
       ctx.stroke();
     }
-    if (!prof && !worker && scale >= 1) {
+    if (SHOW_FOB && !prof && !worker && scale >= 1) {
       const chX0 = lX(0.62, wW * 0.62), chY0 = lY(0.62, wW * 0.62);
       const chX1 = lX(0.16, wW * 0.3), chY1 = lY(0.16, wW * 0.3);
       ctx.strokeStyle = PALETTE.gold;
@@ -4911,6 +5750,23 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
       ctx.lineWidth = 2.2 / scale;
       ctx.stroke();
     }
+  }
+  if (r.scarf !== false && !prof && scale >= 0.9) {
+    const talkEnv0 = r.talk ?? 0;
+    scarfTail(
+      ctx,
+      neckX - 3,
+      neckY + 2,
+      0,
+      SCARF_MAIN,
+      SCARF_DEEP,
+      // A5: the tail's anchor register carries the accent strikes — the
+      // cloth answers the body's emphasis beats (the follow-through layer).
+      t,
+      seed,
+      r.walkPhase !== void 0 ? 1.6 : 1,
+      1 + talkEnv0 * 1.2 + (r.smear ?? 0) * 2.5
+    );
   }
   if (r.scarf !== false && prof) {
     const bandY = pelvisY - TORSO * 0.55;
@@ -4935,21 +5791,51 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     taper(ctx, neckX + 4, neckY + 1, neckX + 13, neckY + 13, 7, 3.5, ink);
   }
   if (r.scarf !== false) {
-    ctx.fillStyle = SCARF_MAIN;
+    const swy = Math.sin(t / 760 + seed * 1.3) * 0.14 + (r.walkPhase !== void 0 ? Math.sin(t / 150) * 0.2 : 0);
+    const kx = neckX + Math.sin(0.5 + swy * 0.5) * 20;
+    const ky = neckY + 22;
+    const tx = kx + Math.sin(0.8 + swy) * 19;
+    const ty = ky + 19;
+    const tailSeg = (x0, y0, x1, y1, w0, w1, col) => {
+      ctx.strokeStyle = col;
+      ctx.lineCap = "round";
+      ctx.lineWidth = w0;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      const mx2 = (x0 + x1) / 2 + w0 * 0.2, my2 = (y0 + y1) / 2;
+      ctx.quadraticCurveTo(mx2, my2, x1, y1);
+      ctx.stroke();
+      ctx.lineWidth = w1;
+      ctx.beginPath();
+      ctx.moveTo(mx2, my2);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+    };
+    tailSeg(neckX, neckY + 6, kx, ky, 9, 6, rgba(SCARF_DEEP, 0.95));
+    tailSeg(kx, ky, tx, ty, 6, 3.2, rgba(SCARF_DEEP, 0.95));
+    tailSeg(neckX, neckY + 4, kx, ky - 1.5, 8, 5.5, SCARF_MAIN);
+    tailSeg(kx, ky - 1.5, tx, ty - 1.5, 5.5, 3, SCARF_MAIN);
+    ctx.strokeStyle = rgba(SCARF_DEEP, 0.85);
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.ellipse(neckX, neckY + 10, 10, 6.5, leanR * 0.6, 0, Math.PI * 2);
+    ctx.moveTo(kx - 3, ky - 2);
+    ctx.lineTo(kx + 3, ky + 1);
+    ctx.stroke();
+    ctx.fillStyle = SCARF_MAIN;
+    roundRect(ctx, neckX - 13, neckY + 1, 26, 12, 6);
     ctx.fill();
     ctx.strokeStyle = SCARF_DEEP;
     ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.ellipse(neckX, neckY + 10, 10, 6.5, leanR * 0.6, 0, Math.PI * 2);
+    roundRect(ctx, neckX - 13, neckY + 1, 26, 12, 6);
     ctx.stroke();
     ctx.fillStyle = SCARF_MAIN;
-    roundRect(ctx, neckX - 10, neckY + 1, 20, 9, 4.5);
+    ctx.beginPath();
+    ctx.ellipse(neckX, neckY + 12, 15, 9.5, leanR * 0.6, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = SCARF_DEEP;
-    ctx.lineWidth = 2;
-    roundRect(ctx, neckX - 10, neckY + 1, 20, 9, 4.5);
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.ellipse(neckX, neckY + 12, 15, 9.5, leanR * 0.6, 0, Math.PI * 2);
     ctx.stroke();
   }
   const surpriseT = clamp01(((pose.browRaise ?? 0) - 0.55) / 0.45);
@@ -5210,39 +6096,29 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     ctx.translate(hand.ex + 10, hand.ey - 26);
     ctx.rotate(-0.12 + Math.sin(t / 900 + seed) * 0.02);
     ctx.fillStyle = PALETTE.card;
-    roundRect(ctx, -4, -30, 52, 64, 7);
+    roundRect(ctx, -4, -34, 64, 82, 8);
     ctx.fill();
     ctx.strokeStyle = ink;
     ctx.lineWidth = 3;
-    roundRect(ctx, -4, -30, 52, 64, 7);
+    roundRect(ctx, -4, -34, 64, 82, 8);
     ctx.stroke();
     ctx.fillStyle = PALETTE.gold;
-    roundRect(ctx, 4, -20, 36, 14, 4);
+    roundRect(ctx, 4, -24, 46, 16, 4);
     ctx.fill();
     if (r.holdCardData) {
-      ctx.font = "700 13px Inter, sans-serif";
-      let vSize = 13;
-      while (vSize > 8 && ctx.measureText(r.holdCardData.value).width > 40) {
+      ctx.font = "800 24px Inter, sans-serif";
+      let vSize = 24;
+      while (vSize > 14 && ctx.measureText(r.holdCardData.value).width > 52) {
         vSize -= 1;
-        ctx.font = `700 ${vSize}px Inter, sans-serif`;
+        ctx.font = `800 ${vSize}px Inter, sans-serif`;
       }
-      ctx.fillStyle = PALETTE.ink;
+      ctx.fillStyle = PALETTE.goldDisplay;
       ctx.textAlign = "left";
-      ctx.fillText(r.holdCardData.value, 4, 9);
-      ctx.font = "600 6.5px Inter, sans-serif";
-      ctx.fillStyle = rgba(PALETTE.inkSoft, 0.9);
-      const lab = r.holdCardData.label.length > 20 ? r.holdCardData.label.slice(0, 19) + "..." : r.holdCardData.label;
-      ctx.fillText(lab, 4, 22);
-    } else {
-      ctx.fillStyle = rgba(PALETTE.inkSoft, 0.75);
-      roundRect(ctx, 4, 2, 30, 5, 2.5);
-      ctx.fill();
-      roundRect(ctx, 4, 12, 24, 5, 2.5);
-      ctx.fill();
+      ctx.fillText(r.holdCardData.value, 6, 20);
     }
     ctx.restore();
     ctx.fillStyle = ink;
-    roundRect(ctx, hand.ex + 2, hand.ey - 34, 12, 30, 5);
+    roundRect(ctx, hand.ex + 2, hand.ey - 38, 12, 34, 5);
     ctx.fill();
   }
   if (r.prop === "coinStack") {
@@ -5410,22 +6286,18 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     ctx.stroke();
   }
   if (!worker) {
-    const tuftAnchor = (ti) => ({
-      x: -1 + Math.sin(ti / 460 + seed) * (r.talk ?? 0) * 1.2,
-      y: -26 + Math.sin(ti / 300 + seed * 1.7) * ((r.talk ?? 0) * 1.4 + (r.walkPhase !== void 0 ? 0.9 : 0))
-    });
-    const [tn1r, tn2r] = followChain(t, seed, tuftAnchor, { x: -0.1, y: -0.995 }, 10, 8, 0, 6e-4, 0.9);
-    const tn1 = { x: tn1r.x, y: Math.min(tn1r.y, -22) };
-    const tn2 = { x: Math.max(Math.min(tn2r.x, 6), -14), y: Math.min(tn2r.y, -17) };
     const cr = scale < 1.5 ? 1.32 : 1;
-    ctx.fillStyle = inkDark;
+    ctx.strokeStyle = inkDark;
+    ctx.lineWidth = 3.4 * cr;
+    ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(-13 * cr, -26 * cr);
-    ctx.quadraticCurveTo(tn1.x * cr, tn1.y * cr, tn2.x * cr, tn2.y * cr);
-    ctx.quadraticCurveTo(tn2.x * 0.35 * cr, tn2.y * 0.55 * cr, -4 * cr, -30 * cr);
-    ctx.quadraticCurveTo(-10 * cr, -33 * cr, -13 * cr, -26 * cr);
-    ctx.closePath();
-    ctx.fill();
+    ctx.moveTo(-10 * cr, -27 * cr);
+    ctx.quadraticCurveTo(-2 * cr, -42 * cr, 9 * cr, -36 * cr);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(9 * cr, -36 * cr);
+    ctx.quadraticCurveTo(12 * cr, -30 * cr, 7 * cr, -27.5 * cr);
+    ctx.stroke();
   }
   if (worker) {
     ctx.save();
@@ -5603,7 +6475,7 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
   }
   if (ivory) {
     ctx.strokeStyle = rgba(inkDark, 0.9);
-    ctx.lineWidth = Math.max(1, featureFloor(3.4));
+    ctx.lineWidth = Math.max(1, featureFloor(4.2));
     ctx.lineCap = "round";
     const gR = lensR;
     ctx.beginPath();
@@ -5682,792 +6554,134 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
   }
 }
 
-// src/lib/engine/scene-context.ts
-var DEDUP_THRESHOLD = 0.6;
-var headlineWords = [];
-var normWord = (w) => w.toLowerCase().replace(/[^a-z0-9%]/g, "");
-function resetHeadlineDedup() {
-  headlineWords = [];
+// src/lib/engine/pivots.ts
+function estSentenceMs(text) {
+  const words = text.split(/\s+/).filter(Boolean);
+  let t = 0;
+  for (const w of words) t += Math.min(650, 180 + w.length * 38) + 45;
+  return Math.max(900, Math.round(t));
 }
-function declareOnScreenHeadline(text) {
-  const words = text.split(/\s+/).map(normWord).filter(Boolean);
-  if (words.length) headlineWords = words;
-}
-function captionDuplicatesHeadline(windowWords) {
-  if (!headlineWords.length || !windowWords.length) return false;
-  const ws = windowWords.map(normWord).filter(Boolean);
-  if (!ws.length) return false;
-  const head = new Set(headlineWords);
-  let hits = 0;
-  for (const w of ws) if (head.has(w)) hits++;
-  return hits / ws.length >= DEDUP_THRESHOLD;
-}
-var REACTIONS = {
-  // The AURUM reaction beats — three held-camera pushes per film, keyed by
-  // sceneKey. The pivots sit on each frame's hero mass (the colliding
-  // numerals, the statement block, the closing line), so the close-up
-  // frames the IDEA, not just a face.
-  "co-open": { atFrac: 0.55, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.paradox, px: 960, py: 540 },
-  "pe-close": { atFrac: 0.35, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.fund, px: 960, py: 470 },
-  "cl-kept": { atFrac: 0.35, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.three, px: 960, py: 500 },
-  // U10 (§P1 — MAKE THE MOUTH EARN ITS LIP-SYNC): the film's five payoff
-  // beats get the reaction close-up (faceScale 1.35 + the DOF veil the
-  // director already hangs on rP) — the collide had the grammar; the
-  // 1014 stamp, the scale, the price line and the scorecard join it.
-  // Lip-sync that cannot be seen is spent effort; these beats frame the
-  // face so it reads.
-  "te-1014": { atFrac: 0.42, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.fund, px: 960, py: 490 },
-  "te-scale": { atFrac: 0.48, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.paradox, px: 960, py: 500 },
-  "te-tools": { atFrac: 0.52, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.fund, px: 960, py: 480 },
-  "sc-five": { atFrac: 0.4, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.three, px: 960, py: 470 }
-};
-function reactionAt(sceneKey, gt, d) {
-  const spec = REACTIONS[sceneKey];
-  if (!spec) return 0;
-  const dur = Math.min(spec.durMs, Math.max(900, d * 0.3));
-  let start = Math.max(1400, d * spec.atFrac);
-  start = Math.min(start, Math.max(800, d - dur - 250));
-  return window4(gt, start, start + 320, start + dur - 320, start + dur);
-}
-
-// src/lib/engine/textfx.ts
-function drawCaptions(ctx, W, H, tMs, lines, style) {
-  if (style.mode === "off" || !lines.length) return;
-  let active = null;
-  for (const l of lines) {
-    if (tMs >= l.start - 120 && tMs <= l.end + 260) active = l;
-  }
-  if (!active) return;
-  const words = active.words;
-  const maxRows = Math.max(1, Math.min(2, style.maxRows ?? 2));
-  const maxWords = Math.max(3, style.maxWords ?? 6);
-  const fontSize = 46;
-  const maxW = Math.min(W - 460, W * 0.66);
-  setFont(ctx, fontSize, 700, FONT_UI);
-  const spaceW = ctx.measureText(" ").width;
-  let lastSpoken = -1;
-  for (let i = 0; i < words.length; i++) {
-    if (tMs >= words[i].t) lastSpoken = i;
-  }
-  const len = words.length;
-  let winStart = len <= maxWords ? 0 : Math.max(0, Math.min(lastSpoken - 2, len - maxWords));
-  let winEnd = Math.min(len, winStart + maxWords);
-  if (lastSpoken >= 0 && winEnd <= lastSpoken) {
-    winStart = Math.max(0, lastSpoken - 1);
-    winEnd = Math.min(len, winStart + maxWords);
-  }
-  const continued = winStart > 0;
-  const MARK_W = 0;
-  const ellW = continued ? MARK_W : 0;
-  let trails = winEnd < len;
-  let trlW = trails ? MARK_W : 0;
-  let winWords = words.slice(winStart, winEnd);
-  const measure = (ws) => ws.reduce((n, wd) => n + ctx.measureText(wd.w).width + spaceW, 0) - (ws.length ? spaceW : 0);
-  let rows = [];
-  if (maxRows === 1) {
-    while (winWords.length && measure(winWords) + ellW + trlW > maxW && winWords.length > Math.min(3, lastSpoken - winStart + 1)) {
-      winWords = winWords.slice(0, -1);
-    }
-    if (winWords.length < winEnd - winStart) trails = true;
-    if (winWords.length) rows = [winWords];
-  } else {
-    const total = measure(winWords);
-    if (total + ellW + trlW <= maxW) {
-      rows = [winWords];
-    } else {
-      const breaks = [];
-      winWords.forEach((wd, i) => {
-        if (i < winWords.length - 1 && /[,;:.!?—–”)%]$/.test(wd.w)) breaks.push(i + 1);
-      });
-      let best = -1;
-      let bestScore = Infinity;
-      for (const b of breaks) {
-        const w1 = measure(winWords.slice(0, b));
-        const w2 = total - w1 - spaceW;
-        if (w1 + ellW <= maxW && w2 + trlW <= maxW) {
-          const score = Math.abs(w1 - total / 2);
-          if (score < bestScore) {
-            bestScore = score;
-            best = b;
-          }
-        }
-      }
-      if (best > 0) {
-        rows = [winWords.slice(0, best), winWords.slice(best)];
-      } else {
-        const r0 = [];
-        const r1 = [];
-        let rw = ellW;
-        let cur = 0;
-        let placed = 0;
-        for (const wd of winWords) {
-          const ww = ctx.measureText(wd.w).width;
-          if (rw + ww > maxW && (cur === 0 ? r0.length : r1.length) > 0) {
-            if (cur === 1) break;
-            cur = 1;
-          }
-          (cur === 0 ? r0 : r1).push(wd);
-          placed++;
-          rw = (cur === 0 ? measure(r0) : measure(r1)) + (cur === 0 ? ellW : 0);
-        }
-        if (placed < winWords.length) trails = true;
-        rows = [r0, r1].filter((r) => r.length);
-      }
-    }
-  }
-  if (!rows.length) return;
-  trlW = trails ? MARK_W : 0;
-  if (style.dedup && captionDuplicatesHeadline(rows.flat().map((wd) => wd.w))) return;
-  const rowH = fontSize + 22;
-  const totalH = rows.length * rowH + 24;
-  const baseY = style.baseY ?? H - 128;
-  const widest = Math.max(
-    ...rows.map((r, i) => measure(r) + (i === 0 ? ellW : 0) + (i === rows.length - 1 ? trlW : 0))
-  );
-  const fadeIn = clamp01((tMs - (active.start - 120)) / 120);
-  const fadeOut = 1 - clamp01((tMs - active.end) / 260);
-  const fade = Math.min(fadeIn, fadeOut);
-  const enterMs = tMs - (active.start - 120);
-  const enterE = springTo(0, 1, Math.min(Math.max(enterMs, 0), 420), 200, 24);
-  const enterDy = (1 - enterE) * 14;
-  registerPill(W / 2 - widest / 2 - 34, baseY - totalH + 4, widest + 68, totalH);
-  ctx.save();
-  const px = W / 2 - widest / 2 - 34;
-  const py = baseY - totalH + 4;
-  ctx.globalAlpha = fade;
-  ctx.translate(0, enterDy);
-  ctx.fillStyle = rgba(PALETTE.shadow, 0.38);
-  roundRect(ctx, px - 4, py, widest + 68, totalH, 18);
-  ctx.fill();
-  ctx.fillStyle = "rgba(13,18,28,0.72)";
-  roundRect(ctx, px, py, widest + 68, totalH, 18);
-  ctx.fill();
-  ctx.lineWidth = 1.8;
-  ctx.strokeStyle = rgba(PALETTE.gold, 0.42);
-  roundRect(ctx, px, py, widest + 68, totalH, 18);
-  ctx.stroke();
-  ctx.fillStyle = rgba(PALETTE.gold, 0.55);
-  roundRect(ctx, px + 3, py + 24, 7, Math.max(10, totalH - 48), 3.5);
-  ctx.fill();
-  ctx.fillStyle = PALETTE.goldDisplay;
-  roundRect(ctx, px + 3, py + 24, 7, Math.max(10, (totalH - 48) * 0.42), 3.5);
-  ctx.fill();
-  ctx.restore();
-  ctx.save();
-  ctx.globalAlpha = fade;
-  ctx.translate(0, enterDy);
-  ctx.textBaseline = "middle";
-  setFont(ctx, fontSize, 700, FONT_UI);
-  rows.forEach((row, ri) => {
-    const last = ri === rows.length - 1;
-    const rowW = measure(row) + (ri === 0 ? ellW : 0) + (last ? trlW : 0);
-    let x = W / 2 - rowW / 2;
-    const y = py + 22 + ri * rowH + fontSize / 2;
-    for (const w of row) {
-      const spoken = tMs >= w.t;
-      const activeW = spoken && tMs <= w.t + w.d + 90;
-      const since = tMs - w.t;
-      const punch = activeW && since >= 0 && since < 260;
-      if (punch) {
-        const k = 1 + 0.06 * Math.sin(clamp01(since / 260) * Math.PI);
-        const ww = ctx.measureText(w.w).width;
-        ctx.save();
-        ctx.translate(x + ww / 2, y);
-        ctx.scale(k, k);
-        ctx.fillStyle = PALETTE.goldInk;
-        ctx.fillText(w.w, -ww / 2, 0);
-        ctx.restore();
-      } else {
-        ctx.fillStyle = spoken ? PALETTE.ink : rgba("#98A2B4", 0.92);
-        ctx.fillText(w.w, x, y);
-      }
-      if (style.mode === "karaoke" && activeW) {
-        const ww = ctx.measureText(w.w).width;
-        const sweep = clamp01((tMs - w.t) / Math.max(w.d, 80));
-        ctx.fillStyle = PALETTE.goldDisplay;
-        roundRect(ctx, x - 2, y + fontSize * 0.6, (ww + 4) * easeOutQuad(sweep), 8, 4);
-        ctx.fill();
-      }
-      x += ctx.measureText(w.w).width + spaceW;
-    }
-  });
-  ctx.restore();
-}
-function drawChapterCard(ctx, W, H, t, dur, index, title2, progress, totalChapters = 10, tone = "up") {
-  const p = clamp01(t / Math.min(dur, 500));
-  const out = clamp01((t - (dur - 300)) / 300);
-  const a = Math.min(1, p * 1.4) * (1 - easeInOutSine(out));
-  ctx.save();
-  ctx.globalAlpha = a;
-  const base2 = ctx.createLinearGradient(0, 0, 0, H);
-  base2.addColorStop(0, PALETTE.bgTop);
-  base2.addColorStop(1, PALETTE.bgBottom);
-  ctx.fillStyle = base2;
-  ctx.fillRect(0, 0, W, H);
-  ctx.save();
-  ctx.globalCompositeOperation = "screen";
-  const toneMain = tone === "down" ? PALETTE.down : tone === "gold" ? PALETTE.gold : tone === "neutral" ? "#5A6C8C" : PALETTE.up;
-  glowBlob(ctx, W * 0.82, H * 0.16, W * 0.5, toneMain, 0.17);
-  glowBlob(ctx, W * 0.1, H * 0.9, W * 0.42, "#3E4E6E", 0.12);
-  ctx.restore();
-  drawStageWorld(ctx, W, H, t);
-  ctx.save();
-  ctx.globalAlpha = a * 0.88 * easeOutCubic(clamp01(t / 400));
-  setFont(ctx, 460, 700, FONT_DISPLAY);
-  ctx.textAlign = "center";
-  ctx.textBaseline = "alphabetic";
-  ctx.fillStyle = PALETTE.goldNumeral;
-  ctx.fillText(String(index).padStart(2, "0"), W / 2, H * 0.335);
-  ctx.restore();
-  {
-    const capTop = H * 0.335 - 460 * 0.73;
-    if (capTop < 12) {
-      throw new Error("chapterCard: ghost numeral cap enters the top crop-safe area (B6 regression)");
-    }
-  }
-  ctx.save();
-  ctx.globalAlpha = a * 0.5;
-  drawEmblem3D(ctx, W * 0.76, H * 0.44, 250, 0.4 + 0.6 * easeOutCubic(clamp01(t / 700)), t, false);
-  ctx.restore();
-  chapterAccent(ctx, W, H, t, tone);
-  {
-    const total2 = 8;
-    const mapY = H * 0.8;
-    setFont(ctx, 40, 700, FONT_DISPLAY);
-    ctx.textAlign = "center";
-    ctx.textBaseline = "alphabetic";
-    for (let i = 1; i <= total2; i++) {
-      const mx = W * (0.5 + (i - (total2 + 1) / 2) * 0.088);
-      const cur = i === index;
-      const mapA = easeOutCubic(clamp01((t - 400 - i * 40) / 320));
-      ctx.globalAlpha = a * mapA;
-      ctx.fillStyle = cur ? PALETTE.goldNumeral : rgba(PALETTE.ink, 0.3);
-      ctx.fillText(String(i).padStart(2, "0"), mx, mapY);
-      if (i < total2) {
-        ctx.strokeStyle = rgba(PALETTE.ink, 0.16);
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(mx + 46, mapY - 13);
-        ctx.lineTo(mx + W * 0.088 - 46, mapY - 13);
-        ctx.stroke();
-      }
-    }
-  }
-  const cw = 120 + 480 * easeOutCubic(p);
-  ctx.strokeStyle = PALETTE.gold;
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.moveTo(W / 2 - cw / 2, H * 0.44);
-  ctx.lineTo(W / 2 + cw / 2, H * 0.44);
-  ctx.stroke();
-  setFont(ctx, 30, 600);
-  ctx.fillStyle = PALETTE.goldInk;
-  ctx.textAlign = "center";
-  const kicker2 = `CHAPTER ${String(index).padStart(2, "0")}`;
-  const kw = ctx.measureText(kicker2).width;
-  ctx.fillText(kicker2, W / 2, H * 0.485);
-  const kY = H * 0.485;
-  for (const side of [-1, 1]) {
-    const kx = W / 2 + side * (kw / 2 + 40);
-    ctx.save();
-    ctx.fillStyle = PALETTE.gold;
-    const u = 13;
-    ctx.fillRect(kx - 2.5, kY - u, 5, u * 2);
-    ctx.fillRect(kx - 7, kY - u - 3, 14, 4);
-    ctx.fillRect(kx - 8, kY + u, 16, 4);
-    ctx.restore();
-  }
-  setFont(ctx, 62, 700, FONT_DISPLAY);
-  ctx.fillStyle = PALETTE.ink;
-  const size = fitShrink(ctx, title2, W - 400, 62, FONT_DISPLAY);
-  void size;
-  ctx.fillText(title2, W / 2, H * 0.56);
-  const total = Math.max(2, totalChapters);
-  const dotR = 9;
-  const gap = 32;
-  const startX = W / 2 - (total - 1) * gap / 2;
-  const dotY = H * 0.63;
-  if (total > 1) {
-    ctx.strokeStyle = rgba(PALETTE.grid, 0.55);
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(startX, dotY);
-    ctx.lineTo(startX + (total - 1) * gap, dotY);
-    ctx.stroke();
-    const activeX = startX + (index - 1) * gap;
-    const fillP = easeOutCubic(clamp01((t - 900) / 600));
-    ctx.strokeStyle = PALETTE.gold;
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.moveTo(startX, dotY);
-    ctx.lineTo(startX + (activeX - startX) * fillP, dotY);
-    ctx.stroke();
-  }
-  for (let i = 0; i < total; i++) {
-    const filled = i / (total - 1) <= progress;
-    const active = i === index - 1;
-    const x = startX + i * gap;
-    if (active) {
-      ctx.beginPath();
-      ctx.arc(x, dotY, dotR + 6, 0, Math.PI * 2);
-      ctx.strokeStyle = rgba(PALETTE.gold, 0.65);
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-    }
-    ctx.beginPath();
-    ctx.arc(x, dotY, active ? dotR + 3 : filled ? dotR : dotR * 0.62, 0, Math.PI * 2);
-    ctx.fillStyle = filled ? active ? PALETTE.goldDeep : PALETTE.gold : rgba(PALETTE.grid, 0.6);
-    ctx.fill();
-  }
-  {
-    ctx.save();
-    ctx.globalAlpha = a * 0.2 * easeOutCubic(clamp01((t - 150) / 600));
-    ctx.strokeStyle = PALETTE.gold;
-    ctx.lineWidth = 3.5;
-    ctx.lineCap = "round";
-    const kS = H * 0.4;
-    const kx = W * 0.3, ky = H * 0.46;
-    ctx.beginPath();
-    ctx.rect(kx - kS * 0.14, ky - kS, kS * 0.28, kS * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.rect(kx - kS * 0.2, ky - kS - kS * 0.09, kS * 0.4, kS * 0.09);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.rect(kx - kS * 0.22, ky + kS, kS * 0.44, kS * 0.08);
-    ctx.stroke();
-    ctx.restore();
-  }
-  {
-    const sy = H * 0.78;
-    ctx.save();
-    ctx.globalAlpha = a;
-    const wp = clamp01(t / 700);
-    const px = 196;
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.45);
-    ctx.lineWidth = 6;
-    ctx.lineCap = "round";
-    ctx.globalAlpha = a * wp;
-    ctx.beginPath();
-    ctx.moveTo(px, sy + 6);
-    ctx.lineTo(px, sy - 148);
-    ctx.stroke();
-    ctx.save();
-    ctx.translate(px, sy - 148);
-    ctx.rotate(-0.05);
-    setFont(ctx, 26, 700);
-    const label = `CH. ${String(index).padStart(2, "0")}`;
-    const bw = ctx.measureText(label).width + 92;
-    ctx.fillStyle = PALETTE.goldWash;
-    roundRect(ctx, -14, -46, bw, 56, 12);
-    ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = PALETTE.gold;
-    roundRect(ctx, -14, -46, bw, 56, 12);
-    ctx.stroke();
-    ctx.fillStyle = PALETTE.goldInk;
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillText(label, 0, -17);
-    ctx.strokeStyle = PALETTE.goldInk;
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(bw - 62, -18);
-    ctx.lineTo(bw - 42, -18);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(bw - 50, -27);
-    ctx.lineTo(bw - 38, -18);
-    ctx.lineTo(bw - 50, -9);
-    ctx.stroke();
-    ctx.restore();
-    const arrivePose = Stickman.poseAt(t, { gesture: "pointR", speaking: false, seed: 3 });
-    const w = walkIn(t, -90, 150, 1250, arrivePose, 0.55, 3);
-    drawStickmanV2(ctx, w.x, sy + 58, 0.55, t, { pose: w.pose, alpha: a, look: 0.9, scarf: true }, 3);
-    ctx.restore();
-  }
-  ctx.restore();
-}
-function fitShrink(ctx, text, maxW, size, family) {
-  let s = size;
-  setFont(ctx, s, 700, family);
-  while (ctx.measureText(text).width > maxW && s > 30) {
-    s -= 2;
-    setFont(ctx, s, 700, family);
-  }
-  return s;
-}
-function drawWatermark(ctx, W, channelName, alpha = 0.85) {
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.translate(58, 52);
-  ctx.fillStyle = PALETTE.gold;
-  ctx.fillRect(-2.5, -14, 5, 28);
-  ctx.fillRect(-9, -17, 18, 5);
-  ctx.fillRect(-10, 13, 20, 5);
-  setFont(ctx, TYPE_FLOOR, 600);
-  ctx.fillStyle = rgba(PALETTE.ink, 0.92);
-  ctx.textAlign = "left";
-  const wn = channelName.toUpperCase();
-  ctx.fillText(wn, 24, 8);
-  const tw = ctx.measureText(wn).width;
-  ctx.restore();
-  registerFixed("watermark", 40, 30, Math.max(240, 42 + tw), 46);
-  void W;
-}
-function drawChapterLabel(ctx, W, label, t, showFor = 4200) {
-  if (t > showFor) return;
-  const aIn = clamp01(t / 400);
-  const aOut = 1 - clamp01((t - (showFor - 500)) / 500);
-  const a = aIn * aOut;
-  if (a <= 0) return;
-  ctx.save();
-  ctx.globalAlpha = a * 0.9;
-  setFont(ctx, TYPE_FLOOR, 600);
-  const tw = ctx.measureText(label).width;
-  const x = W - 96 - tw - 40;
-  ctx.fillStyle = "rgba(13,18,28,0.85)";
-  roundRect(ctx, x, 44, tw + 44, 44, 22);
-  ctx.fill();
-  ctx.lineWidth = 1.8;
-  ctx.strokeStyle = rgba(PALETTE.gold, 0.4);
-  roundRect(ctx, x, 44, tw + 44, 44, 22);
-  ctx.stroke();
-  ctx.fillStyle = PALETTE.inkSoft;
-  ctx.textAlign = "left";
-  ctx.fillText(label, x + 22, 73);
-  ctx.restore();
-}
-function drawProgressBar(ctx, W, H, progress, chapterFracs) {
-  const y = H - 8;
-  ctx.save();
-  ctx.fillStyle = rgba("#8B95A8", 0.35);
-  roundRect(ctx, 0, y, W, 8, 0);
-  ctx.fill();
-  ctx.fillStyle = PALETTE.goldDisplay;
-  roundRect(ctx, 0, y, W * clamp01(progress), 8, 0);
-  ctx.fill();
-  for (const f of chapterFracs) {
-    ctx.fillStyle = rgba(PALETTE.goldDisplay, 0.9);
-    ctx.beginPath();
-    ctx.arc(f * W, y + 4, 3.4, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-// src/lib/engine/analytics-data.json
-var analytics_data_default = {
-  video: {
-    videoId: "",
-    publishedAt: "",
-    fetchedAt: ""
-  },
-  beats: {},
-  thumbnails: [
-    {
-      variant: 0,
-      label: "A",
-      hypothesis: 'The teal K + rocket chart + "FEELING BROKE?" \u2014 identity-first: the chart proves the story before the click.'
-    },
-    {
-      variant: 1,
-      label: "B",
-      hypothesis: "Gold K on the split field \u2014 warmth-first: the brand color carries the emotion the words don't have to."
-    },
-    {
-      variant: 2,
-      label: "C",
-      hypothesis: '"STILL BROKE?" stacked headline \u2014 question-first: skips the visual metaphor and goes straight at the viewer.'
-    }
-  ]
-};
-
-// src/lib/engine/analytics.ts
-var data = analytics_data_default;
-function beatKey(chapterId, beatIndex) {
-  return `${chapterId}-${beatIndex}`;
-}
-function beatRetention(chapterId, beatIndex) {
-  return data.beats[beatKey(chapterId, beatIndex)];
-}
-
-// src/lib/engine/timeline.ts
-var SENTENCE_GAP = 110;
-var BEAT_LEAD_IN = 70;
-var CHAPTER_CARD_DUR = 1800;
-var CHAPTER_CARD_COST = 900;
-var END_SCREEN_HOLD = 6500;
-function gapAfter(sentence) {
-  const s = sentence.replace(/[""''\u201d\u2019]+$/u, "").trim();
-  let gap = 110;
-  if (/[.!?]/.test(s.slice(-2))) {
-    gap += 260;
-  } else if (/[,;:\u2014\u2013]/.test(s.slice(-2))) {
-    gap += 90;
-  }
-  if (/[.!?]$/.test(s) && /\b(twist|stark|paradox|record|ever|know|behind|hanging|flip)\b/i.test(s)) {
-    gap += 240;
-  }
-  return gap;
-}
-function buildTimeline(manifest, fps) {
-  const beats = [];
-  const chapterCards = [];
-  const captionLines = [];
-  const voIntervals = [];
-  let now = 0;
-  SCRIPT.forEach((chapter, ci) => {
-    const startOfChapter = now;
-    if (ci > 0) {
-      chapterCards.push({
-        startMs: now,
-        endMs: now + CHAPTER_CARD_DUR,
-        index: ci,
-        title: chapter.title,
-        chapter: ci
-      });
-      now += CHAPTER_CARD_COST;
-    }
-    chapter.beats.forEach((beat, bi) => {
-      const sentences = [];
-      const chunks = beat.vo.split(/\n/).map((sx) => sx.trim()).filter(Boolean);
-      const prefix = `${ci}-${bi}-`;
-      const sentIdxs = [];
-      let k = 0;
-      while (manifest.lines[`${prefix}${k}`]) {
-        sentIdxs.push(k);
-        k++;
-      }
-      let local = BEAT_LEAD_IN;
-      let lastGap = SENTENCE_GAP;
-      for (const si of sentIdxs) {
-        const entry = manifest.lines[`${prefix}${si}`];
-        sentences.push({
-          lineId: `${prefix}${si}`,
-          startMs: now + local,
-          audioDurMs: entry.durationMs,
-          words: entry.words,
-          text: ""
-        });
-        const gap = chunks[si] !== void 0 ? gapAfter(chunks[si]) : SENTENCE_GAP;
-        lastGap = gap;
-        local += entry.durationMs + gap;
-      }
-      const speakDur = Math.max(0, local - BEAT_LEAD_IN - lastGap);
-      const pause = beat.pauseAfter ?? 350;
-      const isEndScreen = beat.scene.type === "endScreen";
-      const beatDur = BEAT_LEAD_IN + speakDur + pause + (isEndScreen ? END_SCREEN_HOLD : 0);
-      beats.push({
-        chapter: ci,
-        chapterTitle: chapter.title,
-        beatIndex: bi,
-        beat,
-        startMs: now,
-        endMs: now + beatDur,
-        sentences,
-        speakStartMs: BEAT_LEAD_IN,
-        speakEndMs: BEAT_LEAD_IN + speakDur,
-        // v6 (audit P2-3): measured retention rides on the beat, so the
-        // studio (and any render-time tooling) can see where viewers left
-        retention: beatRetention(chapter.id, bi)
-      });
-      if (sentences.length) {
-        voIntervals.push({ start: now + BEAT_LEAD_IN, end: now + BEAT_LEAD_IN + speakDur });
-        for (const s of sentences) {
-          captionLines.push({
-            start: s.startMs,
-            end: s.startMs + s.audioDurMs,
-            words: s.words.map((w) => ({ t: s.startMs + w.t, d: w.d, w: w.w }))
-          });
-        }
-      }
-      now += beatDur;
+var SENT_GAP_MS = 340;
+var STATIC_BUDGET_MS = 8200;
+var STAY_TRIGGER_MS = 6500;
+var MIN_SEG_MS = 2600;
+var BLOCK_COUNT = 3;
+var plan = /* @__PURE__ */ new Map();
+var SENTENCES = [];
+SCRIPT.forEach((chapter, ci) => {
+  chapter.beats.forEach((beat, bi) => {
+    splitSentences(beat.vo).map((s) => s.trim()).filter(Boolean).forEach((text, si) => {
+      SENTENCES.push({ id: `${ci}-${bi}-${si}`, text });
     });
   });
-  const chapters = SCRIPT.map((c, ci) => {
-    const first = beats.find((b) => b.chapter === ci);
-    const lastBeats = beats.filter((b) => b.chapter === ci);
-    const last = lastBeats[lastBeats.length - 1];
-    return { index: ci, title: c.title, startMs: first.startMs, endMs: last.endMs };
-  });
-  const durationMs = Math.ceil(now + 400);
-  const cutTimes = [];
-  for (let i = 0; i < beats.length; i++) {
-    const prevKey = i > 0 ? beats[i - 1].beat.scene.sceneKey : null;
-    if (beats[i].beat.scene.sceneKey !== prevKey && beats[i].startMs > 0) {
-      cutTimes.push(beats[i].startMs);
-    }
-  }
-  const dataDingTimes = [];
-  for (const b of beats) {
-    if (["statCards", "recessionGauge", "barsCompare"].includes(b.beat.scene.type)) {
-      dataDingTimes.push(b.startMs + 1400);
-    }
-  }
-  const silenceWindows = [];
-  for (const b of beats) {
-    if (b.beat.dropOut) {
-      const silenceDur = Math.min(1400, Math.max(400, (b.speakEndMs - b.speakStartMs) * 0.35));
-      const payoffStart = b.startMs + b.speakStartMs;
-      silenceWindows.push({ start: Math.max(0, payoffStart - silenceDur), end: payoffStart });
-    }
-  }
-  return {
-    durationMs,
-    fps,
-    totalFrames: Math.ceil(durationMs / 1e3 * fps),
-    beats,
-    chapterCards,
-    chapters,
-    captionLines,
-    voIntervals,
-    cutTimes,
-    dataDingTimes,
-    silenceWindows
+});
+(function buildPlan() {
+  const hashBlock = (id) => Math.floor(hashStr(id) * BLOCK_COUNT) % BLOCK_COUNT;
+  const pickAlt = (salt, from) => {
+    const p = (from + 1 + Math.floor(hashStr(salt) * 2) % 2) % BLOCK_COUNT;
+    return p === from ? (from + 1) % BLOCK_COUNT : p;
   };
-}
-function beatAt(tl, tMs) {
-  const beats = tl.beats;
-  let lo = 0;
-  let hi = beats.length - 1;
-  while (lo <= hi) {
-    const mid = lo + hi >> 1;
-    const b = beats[mid];
-    if (tMs < b.startMs) hi = mid - 1;
-    else if (tMs >= b.endMs) lo = mid + 1;
-    else return b;
-  }
-  return beats.length ? beats[Math.min(beats.length - 1, Math.max(0, lo))] : null;
-}
-function chapterAt(tl, tMs) {
-  let c = 0;
-  for (const ch of tl.chapters) {
-    if (tMs >= ch.startMs) c = ch.index;
-  }
-  return c;
-}
-function youtubeChapters(tl) {
-  return tl.chapters.map((c) => {
-    const s = Math.floor(c.startMs / 1e3);
-    const m = Math.floor(s / 60);
-    const sec = String(s % 60).padStart(2, "0");
-    return `${m}:${sec} ${c.title.replace(/[""]/g, '"')}`;
-  }).join("\n");
-}
-
-// src/lib/engine/scale-law.ts
-var STICK_BASE_HEIGHT = 258;
-function figureHeightPx(rig) {
-  return STICK_BASE_HEIGHT * rig;
-}
-var REGISTRY = [];
-function registerFigure(sceneKey, label, tier, rig, frameH, contact) {
-  REGISTRY.push({
-    sceneKey,
-    label,
-    tier,
-    heightPx: Math.round(figureHeightPx(rig)),
-    pctOfH: Math.round(figureHeightPx(rig) / frameH * 1e3) / 10,
-    contact
-  });
-}
-function resetFigureRegistry() {
-  REGISTRY.length = 0;
-}
-
-// src/lib/engine/charts.ts
-function pieChart(ctx, opts) {
-  const { cx, cy, r, slices, p, t } = opts;
-  const total = slices.reduce((n, s) => n + s.value, 0);
-  const sweep = easeInOutCubic(clamp01(p / 0.6)) * Math.PI * 2;
-  let a0 = -Math.PI / 2;
-  const gap = 0.028;
-  slices.forEach((s, i) => {
-    const frac = s.value / total;
-    const a1 = a0 + frac * Math.PI * 2;
-    const drawA1 = Math.min(a1, a0 + frac * sweep);
-    const appeared = clamp01((p - 0.08 * i) / 0.4);
-    if (appeared > 0 && drawA1 > a0 + 1e-3) {
-      const toneObj = TONE(s.tone);
-      const tone = toneObj.main;
-      const isHi = !!s.tone && s.tone !== "muted";
-      const pop = 1 + (isHi ? easeOutBack(appeared) * 0.028 : 0);
-      const rr = r * pop * (0.94 + 0.06 * easeOutQuad(appeared));
-      ctx.save();
-      ctx.fillStyle = isHi ? toneObj.vivid ?? tone : rgba(PALETTE.sage, 0.92);
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.arc(cx, cy, rr, a0 + gap, drawA1 - gap);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = rgba(PALETTE.ink, 0.9);
-      ctx.lineWidth = 2.5;
-      ctx.lineJoin = "round";
-      ctx.stroke();
-      ctx.restore();
+  const scheduleMoves = (id, est, beforeMs, fromIdx) => {
+    const avail1 = Math.max(MIN_SEG_MS, STATIC_BUDGET_MS - beforeMs - SENT_GAP_MS);
+    let K = 0;
+    while (K < 3 && est / (K + 1) > Math.min(avail1, STATIC_BUDGET_MS)) K++;
+    if (K === 0) return [];
+    const segs = K + 1;
+    const weights = [];
+    let wSum = 0;
+    for (let i = 0; i < segs; i++) {
+      const w = 0.75 + hashStr(id + ":seg" + i) * 0.5;
+      weights.push(w);
+      wSum += w;
     }
-    a0 = a1;
-  });
-  if (opts.donut) {
-    ctx.fillStyle = PALETTE.bgTop;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r * 0.62, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = PALETTE.cardBorder;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r * 0.62, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  if (opts.centerBig && p > 0.55) {
-    const ap = clamp01((p - 0.55) / 0.3);
-    ctx.save();
-    ctx.globalAlpha = ap;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    setFont(ctx, Math.round(r * 0.52), 700);
-    ctx.fillStyle = PALETTE.ink;
-    ctx.fillText(opts.centerBig, cx, cy - 6);
-    setFont(ctx, Math.round(r * 0.13), 600);
-    ctx.fillStyle = PALETTE.inkSoft;
-    ctx.fillText("of the whole", cx, cy + r * 0.26);
-    ctx.restore();
-  }
-  void t;
-}
-function wrapText(ctx, text, maxW, size, weight = 400) {
-  setFont(ctx, size, weight);
-  const words = text.split(" ");
-  const lines = [];
-  let cur = "";
-  for (const w of words) {
-    const test = cur ? cur + " " + w : w;
-    if (ctx.measureText(test).width > maxW && cur) {
-      lines.push(cur);
-      cur = w;
+    const ats = [];
+    let acc = 0;
+    for (let i = 0; i < K; i++) {
+      acc += est * weights[i] / wSum;
+      ats.push(acc);
+    }
+    if (ats.length) {
+      ats[0] = Math.min(ats[0], avail1 - 200);
+      for (let i = 1; i < ats.length; i++) {
+        ats[i] = Math.min(Math.max(ats[i], ats[i - 1] + MIN_SEG_MS), est - MIN_SEG_MS * (ats.length - i));
+      }
+      for (let i = 0; i < ats.length; i++) {
+        ats[i] = Math.round(Math.max(MIN_SEG_MS, Math.min(est - MIN_SEG_MS, ats[i])));
+      }
+      ats.sort((a, b) => a - b);
+    }
+    const moves = [];
+    let from = fromIdx;
+    ats.forEach((at, i) => {
+      const idx = pickAlt(id + ":mv" + i, from);
+      moves.push({ at, from, idx });
+      from = idx;
+    });
+    return moves;
+  };
+  let cur = 0;
+  let staticMs = 0;
+  SENTENCES.forEach(({ id, text }, i) => {
+    const est = estSentenceMs(text);
+    const gate = hashStr(id + ":blk") < 0.5;
+    const target = hashBlock(id);
+    let startIdx;
+    let beforeMs;
+    let moves = [];
+    if (i === 0) {
+      startIdx = target;
+      beforeMs = 0;
+      staticMs = est;
+    } else if (target !== cur && gate) {
+      startIdx = target;
+      beforeMs = 0;
+      cur = startIdx;
+      staticMs = est;
     } else {
-      cur = test;
+      startIdx = cur;
+      beforeMs = staticMs;
+      const projected = staticMs + SENT_GAP_MS + est;
+      const canSplit = beforeMs + SENT_GAP_MS + MIN_SEG_MS <= STATIC_BUDGET_MS;
+      if (projected > STAY_TRIGGER_MS && canSplit) {
+        moves = scheduleMoves(id, est, beforeMs, startIdx);
+        cur = moves.length ? moves[moves.length - 1].idx : startIdx;
+        staticMs = moves.length ? est - moves[moves.length - 1].at : est;
+      } else if (projected > STATIC_BUDGET_MS) {
+        startIdx = pickAlt(id + ":force", cur);
+        beforeMs = 0;
+        cur = startIdx;
+        staticMs = est;
+      } else {
+        staticMs = projected;
+      }
     }
-  }
-  if (cur) lines.push(cur);
-  return lines;
+    if (!moves.length && est > STATIC_BUDGET_MS) {
+      moves = scheduleMoves(id, est, beforeMs, startIdx);
+      cur = moves.length ? moves[moves.length - 1].idx : startIdx;
+      staticMs = moves.length ? est - moves[moves.length - 1].at : est;
+    }
+    const restIdx = moves.length ? moves[moves.length - 1].idx : startIdx;
+    plan.set(id, { startIdx, restIdx, moves });
+  });
+})();
+function stageStartIdx(id) {
+  if (!id) return -1;
+  const e = plan.get(id);
+  return e ? e.startIdx : -1;
 }
-function sourceTag(ctx, W, source, y, alpha = 1) {
-  if (!source) return;
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.globalAlpha = alpha;
-  setFont(ctx, TYPE_FLOOR, 400);
-  ctx.fillStyle = PALETTE.inkFaint;
-  ctx.textAlign = "right";
-  const txt = `Source: ${source}`;
-  const tw = ctx.measureText(txt).width;
-  ctx.fillText(txt, W - 110, y);
-  registerFixed(`sourceTag:${source.slice(0, 14)}`, W - 130 - tw, y - 26, tw + 40, 38);
-  registerText(`sourceTag:${source.slice(0, 14)}`, W - 130 - tw, y - 26, tw + 40, 38, true);
-  ctx.restore();
+function stageMoves(id) {
+  if (!id) return [];
+  const e = plan.get(id);
+  return e ? e.moves : [];
 }
+var CHAPTER_OPENER_SCENES = new Set(
+  SCRIPT.slice(1).map((ch) => ch.beats[0].scene.sceneKey)
+);
+var PIVOT_LINES = new Set(
+  SENTENCES.filter(({ text }) => /\bparadox/i.test(text) || /^(but\b|and yet\b|except\b|wait\b|here's\b|here is\b)/i.test(text)).map(
+    ({ id }) => id
+  )
+);
 
 // src/lib/engine/scenes-text.ts
 function stewardText(g, x, opts = {}) {
@@ -6486,26 +6700,45 @@ function stewardText(g, x, opts = {}) {
     words: wordTexts,
     pointBias: look >= 0 ? "right" : "left"
   });
+  const arrived = opts.seat ? blendPose(POSES.sitBack, pose, 0.45) : pose;
+  const effWalkFrom = opts.walkFrom ?? (opts.entrance === "hurry" ? x - 320 : void 0);
+  const effWalkMs = opts.walkMs ?? (opts.entrance === "hurry" ? 700 : void 0);
   let ex = x;
   let walkPhase;
-  let p2 = pose;
+  let p2 = arrived;
   let settleSquash2 = 0;
-  if (opts.walkFrom !== void 0 && opts.walkFrom !== x) {
-    const walkMs = opts.walkMs ?? 900;
+  if (effWalkFrom !== void 0 && effWalkFrom !== x) {
+    const walkMs = effWalkMs ?? 900;
     const walkT = clamp01(beatT / walkMs);
     const e = easeOutCubic(walkT);
-    ex = opts.walkFrom + (x - opts.walkFrom) * e;
+    ex = effWalkFrom + (x - effWalkFrom) * e;
     walkPhase = e * 1.7;
     if (beatT < walkMs) {
       p2 = Stickman.walkPose(walkPhase % 1, 1);
     } else {
       const sp = clamp01((beatT - walkMs) / 700);
-      p2 = blendPose(Stickman.walkPose(walkPhase % 1, 1), pose, easeInOutSine(sp));
+      p2 = blendPose(Stickman.walkPose(walkPhase % 1, 1), arrived, easeInOutSine(sp));
       p2 = { ...p2, rootY: (p2.rootY ?? 0) - Math.sin(sp * Math.PI) * 5 };
       settleSquash2 = Math.sin(sp * Math.PI);
     }
   }
   logEvent(g.t - 20, g.t + 1350, speaking ? "steward-talk" : "steward-hold");
+  if (opts.seat) {
+    const perchY = groundY - 58 * scale;
+    ctx.save();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.3);
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(ex - 120 * scale * 0.62, perchY);
+    ctx.lineTo(ex + 120 * scale * 0.62, perchY);
+    ctx.moveTo(ex - 100 * scale * 0.62, perchY);
+    ctx.lineTo(ex - 100 * scale * 0.62, perchY + 26 * scale * 0.62);
+    ctx.moveTo(ex + 100 * scale * 0.62, perchY);
+    ctx.lineTo(ex + 100 * scale * 0.62, perchY + 26 * scale * 0.62);
+    ctx.stroke();
+    ctx.restore();
+  }
   subjectHalo(ctx, ex, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.38);
   ctx.save();
   if (settleSquash2 > 0) {
@@ -6530,7 +6763,7 @@ function stewardText(g, x, opts = {}) {
     pointAt: opts.pointAt,
     contact: opts.contact
   }, 5);
-  if (settleSquash2 > 0) ctx.restore();
+  ctx.restore();
 }
 function fitTitleBlock(ctx, text, maxW, maxH, size, weight, family, floor = 34) {
   let s = size;
@@ -6562,7 +6795,7 @@ function bigTextScene(g) {
     let fs = base2;
     setFont(ctx, fs, 800, FONT_DISPLAY);
     const maxW = W * 0.72;
-    while (ctx.measureText(ln).width > maxW && fs > 44) {
+    while (ctx.measureText(ln).width > maxW && fs > 52) {
       fs -= 2;
       setFont(ctx, fs, 800, FONT_DISPLAY);
     }
@@ -6608,6 +6841,8 @@ function bigTextScene(g) {
     scale: 1.45,
     groundY: H * 0.72,
     look: 0.72,
+    gesture: s.gesture ?? void 0,
+    entrance: s.entrance ?? void 0,
     pointAt: {
       x: centerX - 560,
       y: yOf(n - 1) - size * 0.8,
@@ -6675,13 +6910,21 @@ function stampCardScene(g) {
     }
   }
   declareOnScreenHeadline(stamp);
-  stewardText(g, cx - pw / 2 - 130, {
+  const SUB_LEFT = W * 0.58 - (sub ? (() => {
+    setFont(ctx, 44, 500, FONT_UI);
+    return ctx.measureText(String(sub)).width / 2;
+  })() : 0);
+  const stewardMark = Math.min(cx - pw / 2 - 130, SUB_LEFT - 190);
+  stewardText(g, stewardMark, {
     scale: 1.45,
     groundY: H * 0.72,
     look: 0.72,
-    walkFrom: W * 0.1,
+    // U3: the beat's gesture rides through (pe-myth2 = facepalm — the
+    // dismay body, not a presenting smile, on the myth-debunk beat).
+    gesture: s.gesture ?? void 0,
+    walkFrom: Math.max(W * 0.06, stewardMark - W * 0.16),
     walkMs: 950,
-    pointAt: { x: cx - pw / 2 + 6, y: cy + ph / 2 - 40, w: pw - 12, h: ph * 0.6, touch: true, hand: "point" }
+    pointAt: { x: Math.min(cx - pw / 2 + 6, stewardMark + 320), y: cy + ph / 2 - 40, w: pw - 12, h: ph * 0.6, touch: true, hand: "point" }
   });
 }
 function quoteCardScene(g) {
@@ -6804,6 +7047,8 @@ function quoteCardScene(g) {
     scale: 1.45,
     groundY: H * 0.72,
     look: 0.72,
+    gesture: s.gesture ?? void 0,
+    entrance: s.entrance ?? void 0,
     pointAt: { x: W * 0.275, y: by, w: 70, h: bh, hand: "point" }
   });
 }
@@ -6828,7 +7073,7 @@ function scorecardScene(g) {
     chip(ctx, "SCREENSHOT THIS", W * 0.775, H * 0.112, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.55) });
   }
   ctx.restore();
-  const rowH = focus >= 0 ? 100 : 96;
+  const rowH = focus >= 0 ? 108 : 104;
   const rowGap = 8;
   const topY = H * 0.165;
   const lw = W * 0.62;
@@ -6866,10 +7111,10 @@ function scorecardScene(g) {
     ctx.textAlign = "left";
     ctx.fillText(layer.name, lx + 128, y + (active ? 46 : 48));
     registerText(`layer:${i}`, lx, y, lw, rowH);
-    setFont(ctx, 30, 400, FONT_UI);
+    setFont(ctx, 34, 400, FONT_UI);
     ctx.fillStyle = PALETTE.inkSoft;
-    const ds = wrapText(ctx, layer.desc, lw - 420, 30, 400);
-    ds.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, lx + 128, y + (active ? 80 : 78) + li * 34));
+    const ds = wrapText(ctx, layer.desc, lw - 420, 34, 400);
+    ds.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, lx + 128, y + (active ? 80 : 78) + li * 36));
     if (passed) {
       ctx.save();
       ctx.globalAlpha = clamp01((t - 200 - i * 200 - 400) / 380);
@@ -6915,6 +7160,10 @@ function scorecardScene(g) {
       scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,
+      // U3 design note: the perch reads on the INTRO beat only — combined
+      // with the focused row's touch-solve it read as a crouch, so the
+      // focused rows keep the standing touch grammar.
+      seat: false,
       pointAt: { x: lx, y: topY + focus * (rowH + rowGap), w: lw, h: rowH, touch: true, hand: "point" }
     });
   } else {
@@ -6922,6 +7171,7 @@ function scorecardScene(g) {
       scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,
+      seat: s.seat ?? false,
       pointAt: { x: lx, y: topY, w: lw, h: 5 * (rowH + rowGap), hand: "point" }
     });
   }
@@ -6945,6 +7195,10 @@ function drawSteward(g, side, opts = {}) {
   const scale = opts.scale ?? HOST_SCALE;
   const faceBoost = opts.faceScale ?? (reactionAt(g.beat.scene.sceneKey, t, g.d) > 0.2 ? 1.35 : 1.2);
   let x = HOST_X(W, side) + (opts.xShift ?? 0);
+  const blkIdx = opts.blockWalk ? stageStartIdx(g.sentenceId) : -1;
+  const mv = opts.blockWalk ? stageMoves(g.sentenceId).find((m) => (g.sentenceT ?? 0) >= m.at) : void 0;
+  const blockX = blkIdx >= 0 || mv ? x + ((mv ? mv.idx : blkIdx) - 1) * W * 0.05 : x;
+  const prevBlockX = mv ? x + (mv.from - 1) * W * 0.05 : blockX;
   let pose;
   let walkPhase;
   const enterMs = opts.entrance === "walk" ? opts.walkMs ?? 1100 : 0;
@@ -6968,6 +7222,19 @@ function drawSteward(g, side, opts = {}) {
   } else {
     pose = arrivedPose;
   }
+  if (opts.blockWalk && mv && blockX !== prevBlockX && (g.sentenceT ?? 0) > 600) {
+    const ct = (g.sentenceT ?? 0) - Math.max(600, mv.at);
+    if (ct >= 0 && ct < 760) {
+      const w = walkIn(ct, prevBlockX, blockX, 700, arrivedPose, scale, seed);
+      x = w.x;
+      pose = w.pose;
+      walkPhase = w.phase;
+    } else {
+      x = blockX;
+    }
+  } else if (opts.blockWalk && (blkIdx >= 0 || mv) && !(mv && blockX !== prevBlockX)) {
+    x = blockX;
+  }
   let settleSquash2 = 0;
   {
     const settleP = enterMs > 0 ? clamp01((beatT - enterMs) / 700) : 1;
@@ -6983,14 +7250,35 @@ function drawSteward(g, side, opts = {}) {
     }
   }
   const exitP = camState.exitCharP;
+  let exitFade = 1;
   if (exitP > 0) {
-    x += exitP * (side === "left" ? 460 : -460);
+    const halfBody = 78 * scale;
+    const rawX = x + exitP * (side === "left" ? 460 : -460);
+    const minX = halfBody + 6, maxX = W - halfBody - 6;
+    x = Math.max(minX, Math.min(maxX, rawX));
     walkPhase = (walkPhase ?? 0) + exitP * 2.4;
     pose = Stickman.walkPose((walkPhase ?? 0) % 1, 1);
+    exitFade = exitP > 0.82 ? clamp01(1 - (exitP - 0.82) / 0.18) : 1;
+  }
+  if (walkPhase === void 0 && exitP === 0 && g.sentenceT !== void 0) {
+    const st5 = g.sentenceT;
+    if (st5 < 160) {
+      const e5 = easeInOutSine(clamp01(st5 / 160));
+      pose = { ...pose, lean: (pose.lean ?? 0) - 6 * e5, rAU: (pose.rAU ?? 0) - 10 * e5, rootY: (pose.rootY ?? 0) + 3 * e5, headTilt: (pose.headTilt ?? 0) + 2.5 * e5 };
+    } else if (st5 < 500) {
+      const k5 = (st5 - 160) / 340;
+      const over5 = k5 < 0.55 ? easeOutCubic(k5 / 0.55) * 1.22 : 1.22 - 0.22 * easeInOutSine(clamp01((k5 - 0.55) / 0.45));
+      pose = { ...pose, lean: (pose.lean ?? 0) + 5 * over5, rAU: (pose.rAU ?? 0) + 16 * over5, rAL: (pose.rAL ?? 0) + 12 * over5, rootY: (pose.rootY ?? 0) - 2.5 * over5, headTilt: (pose.headTilt ?? 0) - 3.5 * over5 };
+    } else if (st5 < 920) {
+      const dt5 = st5 - 500;
+      const s5 = Math.sin(dt5 / 420 * Math.PI) * Math.exp(-dt5 / 210);
+      pose = { ...pose, lean: (pose.lean ?? 0) - 3.5 * s5, headTilt: (pose.headTilt ?? 0) + 2.2 * s5, rootY: (pose.rootY ?? 0) + 1.6 * s5 };
+    }
   }
   logEvent(g.t - 20, g.t + 1350, speaking ? "host-talk" : "host-hold");
   subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.38);
   ctx.save();
+  if (exitFade < 1) ctx.globalAlpha = exitFade;
   if (settleSquash2 > 0) {
     ctx.translate(x, groundY);
     ctx.scale(1 + 0.045 * settleSquash2, 1 - 0.055 * settleSquash2);
@@ -7010,9 +7298,10 @@ function drawSteward(g, side, opts = {}) {
     hostBody: true,
     subject: true,
     figureTag: "steward",
-    subjectGroup: g.beat.scene.sceneKey
+    subjectGroup: g.beat.scene.sceneKey,
+    ...opts.pointAt ? { pointAt: opts.pointAt } : {}
   }, seed);
-  if (settleSquash2 > 0) ctx.restore();
+  ctx.restore();
   registerFigure(g.beat.scene.sceneKey, "steward", "subject", scale, H, false);
 }
 function kicker(ctx, text, x, y, t, alpha = 1) {
@@ -7029,8 +7318,30 @@ function kicker(ctx, text, x, y, t, alpha = 1) {
   ctx.restore();
   return tx + ctx.measureText(text.toUpperCase()).width;
 }
+function wrapBalanced(ctx, text, maxW, size, weight) {
+  const lines = wrapText(ctx, text, maxW, size, weight);
+  if (lines.length !== 2) return lines;
+  const words = text.split(/\s+/).filter(Boolean);
+  setFont(ctx, size, weight, FONT_DISPLAY);
+  let best = lines;
+  let bestD = Infinity;
+  for (let k = 1; k < words.length; k++) {
+    const a = words.slice(0, k).join(" ");
+    const b = words.slice(k).join(" ");
+    const wa = ctx.measureText(a).width;
+    const wb = ctx.measureText(b).width;
+    if (wa <= maxW && wb <= maxW) {
+      const d = Math.abs(wa - wb);
+      if (d < bestD) {
+        bestD = d;
+        best = [a, b];
+      }
+    }
+  }
+  return best;
+}
 function serifHeadline(ctx, text, x, y, maxW, size, p) {
-  const lines = wrapText(ctx, text, maxW, size, 700);
+  const lines = wrapBalanced(ctx, text, maxW, size, 700);
   const lh = size * 1.14;
   const shown = Math.max(1, Math.round(lines.length * clamp01(p * 1.6)));
   let yy = y;
@@ -7054,15 +7365,17 @@ function hostScene(g) {
   const { ctx, W, H, t, s } = g;
   bg2(g);
   const side = "left";
+  const colX = W * 0.42;
+  const colW = W * 0.52;
+  const headY = H * 0.3;
   drawSteward(g, side, {
     gesture: s.gesture ?? "present",
     expression: s.expression ?? void 0,
     entrance: s.entrance ?? "walk",
-    walkMs: s.walkMs ?? void 0
+    walkMs: s.walkMs ?? void 0,
+    pointAt: { x: colX, y: headY - 60, w: colW, h: 280, hand: "point", enforce: true },
+    blockWalk: true
   });
-  const colX = W * 0.42;
-  const colW = W * 0.52;
-  const headY = H * 0.3;
   if (s.kicker) {
     kicker(ctx, String(s.kicker), colX, headY - 64, t, slideUp(t, 560, 24).a);
   }
@@ -7099,14 +7412,14 @@ function hostScene(g) {
     ctx.strokeStyle = rgba(PALETTE.gold, 0.16);
     ctx.lineWidth = 3;
     ctx.lineCap = "round";
-    const dy = H * 0.86, dx0 = W * 0.06, dw = W * 0.26;
+    const dy = H * 0.955, dx0 = W * 0.06, dw = W * 0.26;
     ctx.beginPath();
     ctx.moveTo(dx0, dy);
     ctx.lineTo(dx0 + dw, dy);
     ctx.moveTo(dx0 + dw * 0.1, dy);
-    ctx.lineTo(dx0 + dw * 0.1, dy + H * 0.05);
+    ctx.lineTo(dx0 + dw * 0.1, dy + H * 0.03);
     ctx.moveTo(dx0 + dw * 0.9, dy);
-    ctx.lineTo(dx0 + dw * 0.9, dy + H * 0.05);
+    ctx.lineTo(dx0 + dw * 0.9, dy + H * 0.03);
     ctx.stroke();
     ctx.fillStyle = rgba("#3A4763", 0.5);
     roundRect(ctx, dx0 + dw * 0.34, dy - 26, dw * 0.3, 26, 4);
@@ -7139,6 +7452,10 @@ function hostScene(g) {
     ctx.restore();
   }
 }
+var labelDebug = [];
+function resetLabelDebug() {
+  labelDebug.length = 0;
+}
 function twinNumbersScene(g) {
   const { ctx, W, H, t, s, beatT, speaking, wordTimes, wordTexts } = g;
   bg2(g, { furniture: false });
@@ -7148,20 +7465,34 @@ function twinNumbersScene(g) {
   const noteB = { big: "53%", label: "admit the plan is unfinished", tone: "down" };
   const corner = String(s.cornerNote ?? "");
   if (corner && phase === "intro") {
-    const ia = clamp01(t / 500);
-    ctx.save();
-    ctx.globalAlpha = ia;
-    setFont(ctx, 34, 600, FONT_UI);
-    ctx.fillStyle = PALETTE.inkSoft;
-    ctx.textAlign = "center";
-    ctx.fillText(corner, W * 0.575, H * 0.615);
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.35);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(W * 0.575 - 330, H * 0.645);
-    ctx.lineTo(W * 0.575 + 330, H * 0.645);
-    ctx.stroke();
-    ctx.restore();
+    const ia = clamp01((t - 2600) / 500);
+    if (ia > 0) {
+      ctx.save();
+      ctx.globalAlpha = ia;
+      const noteX = W * 0.075;
+      const noteW = W * 0.28;
+      const segs = corner.split(" \xB7 ").map((x) => x.trim()).filter(Boolean);
+      const lineA = segs.slice(0, Math.ceil(segs.length / 2)).join(" \xB7 ");
+      const lineB = segs.slice(Math.ceil(segs.length / 2)).join(" \xB7 ");
+      const noteLines = lineB ? [lineA, lineB] : [lineA];
+      let ns = 34;
+      setFont(ctx, ns, 600, FONT_UI);
+      while (ns > 28 && noteLines.some((ln) => ctx.measureText(ln).width > noteW)) {
+        ns -= 1;
+        setFont(ctx, ns, 600, FONT_UI);
+      }
+      ctx.fillStyle = PALETTE.inkSoft;
+      ctx.textAlign = "left";
+      noteLines.forEach((ln, li) => ctx.fillText(ln, noteX, H * 0.245 + li * (ns + 12)));
+      registerText("twin:note", noteX, H * 0.245 - ns, noteW, noteLines.length * (ns + 12));
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.35);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(noteX, H * 0.245 + noteLines.length * (ns + 12) + 8);
+      ctx.lineTo(noteX + noteW * 0.92, H * 0.245 + noteLines.length * (ns + 12) + 8);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
   const numeral = (n, x, showAt, big = 218, maxLabelW = 460) => {
     const a = clamp01((t - showAt) / 420);
@@ -7178,8 +7509,16 @@ function twinNumbersScene(g) {
     registerText(`twin:${n.big}`, x - big, cy - big * 0.2, big * 2, big * 0.9);
     setFont(ctx, 36, 600, FONT_UI);
     ctx.fillStyle = PALETTE.inkSoft;
-    const labelLines = wrapText(ctx, n.label, maxLabelW, 36, 600).slice(0, 2);
-    labelLines.forEach((ln, li) => ctx.fillText(ln, 0, big * 0.34 + 66 + li * 44));
+    const labelCap = Math.max(180, maxLabelW * 2);
+    let fs = 36;
+    let labelLines = wrapText(ctx, n.label, labelCap, fs, 600);
+    while (fs > 24 && labelLines.length > 2) {
+      fs -= 2;
+      setFont(ctx, fs, 600, FONT_UI);
+      labelLines = wrapText(ctx, n.label, labelCap, fs, 600);
+    }
+    labelLines.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, 0, big * 0.34 + 66 + li * (fs + 10)));
+    labelDebug.push({ key: n.label, lines: labelLines.slice(0, 2).map(String), size: fs });
     ctx.restore();
     if (t - showAt < 900 && t - showAt > 0) {
       impactRing(ctx, x, cy, t, showAt, 210, 1, n.tone === "gold" ? PALETTE.gold : PALETTE.down);
@@ -7189,10 +7528,10 @@ function twinNumbersScene(g) {
   let ax = W * 0.435, bx = W * 0.715;
   let aAt = -1, bAt = -1;
   if (phase === "intro") {
-    ax = W * 0.395;
-    bx = W * 0.645;
-    aAt = 1200;
-    bAt = 2e3;
+    ax = W * 0.44;
+    bx = W * 0.72;
+    aAt = 400;
+    bAt = 1e3;
   }
   if (phase === "beside") {
     aAt = 200;
@@ -7228,9 +7567,9 @@ function twinNumbersScene(g) {
     numeral(noteA, ax, aAt, 218, labelBound);
     if (bAt !== -1) numeral(noteB, bx, bAt, 218, labelBound);
   }
-  if (phase === "intro" && t > 800) {
-    const wx = lerp(-140, W * 0.26, easeOutCubic(clamp01((t - 800) / 1700)));
-    const w = walkIn(t - 800, -140, wx, 1700, Stickman.poseAt(t, { gesture: "present", seed: 5 }), 1.4, 5);
+  if (phase === "intro" && t > 1200) {
+    const wx = lerp(-140, W * 0.235, easeOutCubic(clamp01((t - 1200) / 1700)));
+    const w = walkIn(t - 1200, -140, wx, 1700, Stickman.poseAt(t, { gesture: "present", seed: 5 }), 1.4, 5);
     subjectHalo(ctx, wx, H * 0.7 - 130 * 1.4 * 0.6, 300 * 1.4 * 0.62, 0.38);
     logEvent(g.t - 20, g.t + 1350, "steward-walk");
     drawStickmanV2(ctx, wx, H * 0.7, 1.4, t, {
@@ -7276,18 +7615,18 @@ function twinNumbersScene(g) {
       ...phase !== "collide" && aAt !== -1 ? { pointAt: { x: ax - 190, y: cy - 110, w: 380, h: 220, touch: true, hand: "point" } } : {}
     }, 5);
   }
-  if (phase === "collide" && t > 900) {
-    const a = clamp01((t - 900) / 400);
+  if (phase === "collide" && t > 600) {
+    const a = clamp01((t - 600) / 400);
     ctx.save();
     ctx.globalAlpha = a;
     ctx.textAlign = "center";
     setFont(ctx, 66, 800, FONT_DISPLAY);
     ctx.fillStyle = PALETTE.inkDeep;
-    ctx.fillText("Confident.", W * 0.575, H * 0.685);
+    ctx.fillText("Confident.", W * 0.575, H * 0.675);
     ctx.fillStyle = PALETTE.goldDisplay;
-    ctx.fillText("And unfinished.", W * 0.575, H * 0.685 + 74);
+    ctx.fillText("And unfinished.", W * 0.575, H * 0.675 + 56);
     ctx.restore();
-    if (t < 1500) microShake(t, 900);
+    if (t < 1200) microShake(t, 600);
   }
   if (phase === "verdict") {
     const a = clamp01((t - 300) / 500);
@@ -7473,7 +7812,7 @@ function commentPromptScene(g) {
     subLines.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, W * 0.115, H * 0.27 + lines.length * 86 + 30 + li * 42));
     ctx.restore();
   }
-  const bx = W * 0.575, bw = 440, bh = 108;
+  const bx = W * 0.545, bw = 400, bh = 108;
   BUBBLES.forEach((b, i) => {
     const bt2 = t - 700 - i * 380;
     if (bt2 <= 0) return;
@@ -7501,7 +7840,7 @@ function commentPromptScene(g) {
     ctx.fill();
     ctx.restore();
   });
-  drawSteward(g, "right", { gesture: "pointL", entrance: "none", scale: 1.7, look: -0.6, xShift: W * 0.055 });
+  drawSteward(g, "right", { gesture: "pointL", entrance: "none", scale: 1.7, look: -0.6, xShift: W * 0.085 });
 }
 var FILM_CHAPTERS = [
   "The confidence paradox",
@@ -7555,7 +7894,7 @@ function endScreenScene(g) {
   ctx.restore();
   const sa = clamp01((t - 700) / 450);
   {
-    const stX = W * 0.545, stY = H * 0.215;
+    const stX = W * 0.545, stY = H * 0.196;
     const stampA = clamp01((t - 800) / 500);
     if (stampA > 0) {
       ctx.save();
@@ -7590,7 +7929,7 @@ function endScreenScene(g) {
   if (sa > 0) {
     ctx.save();
     ctx.globalAlpha = sa;
-    const sx = W * 0.065, sy = H * 0.78, sw = W * 0.46, sh = 92;
+    const sx = W * 0.065, sy = H * 0.735, sw = W * 0.46, sh = 84;
     card(ctx, sx, sy, sw, sh, { r: 18 });
     ctx.fillStyle = rgba(PALETTE.gold, 0.2);
     ctx.beginPath();
@@ -7628,6 +7967,33 @@ function endScreenScene(g) {
       ctx.restore();
     }
   }
+}
+
+// src/lib/engine/upgrades.ts
+var D2R3 = Math.PI / 180;
+function semanticTone(tone) {
+  switch (tone) {
+    case "gold":
+      return { main: PALETTE.gold, vivid: PALETTE.goldDisplay, soft: PALETTE.goldWash };
+    case "down":
+      return { main: PALETTE.down, vivid: PALETTE.downVivid, soft: PALETTE.downSoft };
+    case "up":
+      return { main: PALETTE.up, vivid: PALETTE.upVivid, soft: PALETTE.upSoft };
+    case "muted":
+    case "neutral":
+    default:
+      return { main: "#55627B", vivid: "#8B95A8", soft: "#2A3549" };
+  }
+}
+function noveltyBeats(groupDur, seed) {
+  const h = hashStr(seed);
+  const out = [];
+  if (groupDur < 4200) return out;
+  if (groupDur >= 4200) out.push({ at: groupDur * 0.3, kind: "verb-swap" });
+  if (groupDur >= 7e3) out.push({ at: groupDur * 0.52, kind: h < 0.5 ? "prop" : "accent-swap" });
+  if (groupDur >= 10500) out.push({ at: groupDur * 0.66, kind: "take" });
+  if (groupDur >= 12e3) out.push({ at: groupDur * 0.82, kind: "reframe" });
+  return out;
 }
 
 // src/lib/engine/scenes-data.ts
@@ -7678,8 +8044,10 @@ function steward(g, x, opts = {}) {
   const scale = opts.scale ?? 1.7;
   const groundY = opts.groundY ?? H * 0.68;
   const look = opts.look ?? 0.72;
-  const pose = Stickman.poseAt(beatT, {
-    gesture: opts.gesture ?? "present",
+  const explicitGesture = opts.gesture;
+  const wantsRotation = !explicitGesture || explicitGesture === "present";
+  let pose = Stickman.poseAt(beatT, {
+    gesture: explicitGesture ?? "present",
     speaking,
     seed,
     sentenceId: g.sentenceId,
@@ -7691,14 +8059,58 @@ function steward(g, x, opts = {}) {
     // pointing slots aim at the hero object, never into dead space.
     pointBias: look >= 0 ? "right" : "left"
   });
+  if (wantsRotation) {
+    const nbsA = noveltyBeats(g.d, String(g.beat.scene.sceneKey));
+    const swaps = nbsA.filter((nb) => nb.kind === "verb-swap" && g.t >= nb.at).length;
+    if (swaps > 0) {
+      const rot = ["present", "thumbUp", "shrug"];
+      const alt = Stickman.poseAt(beatT, {
+        gesture: rot[Math.min(swaps, rot.length - 1)],
+        speaking,
+        seed: seed + swaps,
+        sentenceId: g.sentenceId,
+        prevSentenceId: g.prevSentenceId,
+        sentenceT: g.sentenceT,
+        wordTimes,
+        words: wordTexts,
+        pointBias: look >= 0 ? "right" : "left"
+      });
+      pose = blendPose(pose, alt, 0.8);
+      const firstAt = nbsA.find((nb) => nb.kind === "verb-swap")?.at ?? -1;
+      const since = g.t - firstAt;
+      if (since >= 0 && since < 700) {
+        pose = {
+          ...pose,
+          lean: (pose.lean ?? 0) + 8 * Math.sin(Math.PI * (since / 700)),
+          browRaise: (pose.browRaise ?? 0) + 0.3
+        };
+      }
+    }
+  }
+  {
+    const tgt5 = opts.contact ?? (opts.pointAt ? { x: opts.pointAt.x + (opts.pointAt.w ?? 0) / 2, y: opts.pointAt.y + (opts.pointAt.h ?? 0) / 2 } : void 0);
+    if (tgt5) {
+      const shX5 = x + 4 * scale;
+      const shY5 = groundY - 180 * scale;
+      const dx5 = (tgt5.x - shX5) * (look >= 0 ? 1 : -1);
+      const dy5 = tgt5.y - shY5;
+      const bearing5 = Math.atan2(dx5, Math.max(40, Math.abs(dy5) + 120)) / (Math.PI / 180);
+      const yaw5 = Math.max(-14, Math.min(14, bearing5 * 0.5));
+      pose = { ...pose, headYaw: (pose.headYaw ?? 0) + yaw5, lean: (pose.lean ?? 0) + yaw5 * 0.35 };
+    }
+  }
   const exitP = camState.exitCharP;
   let ex = x;
   let walkPhase;
   let p2 = pose;
+  let exitFade = 1;
   if (exitP > 0) {
-    ex += exitP * 420;
+    const halfBody = 78 * scale;
+    const rawX = ex + exitP * 420;
+    ex = Math.max(halfBody + 6, Math.min(W - halfBody - 6, rawX));
     walkPhase = exitP * 2.2;
     p2 = Stickman.walkPose(walkPhase % 1, 1);
+    exitFade = exitP > 0.82 ? clamp01(1 - (exitP - 0.82) / 0.18) : 1;
   }
   let contactDeferred = false;
   if (opts.walkFrom !== void 0 && opts.walkFrom !== x) {
@@ -7719,6 +8131,8 @@ function steward(g, x, opts = {}) {
     }
   }
   subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.38);
+  if (exitFade < 1) ctx.save();
+  if (exitFade < 1) ctx.globalAlpha = exitFade;
   drawStickmanV2(ctx, ex, groundY, scale, t, {
     pose: p2,
     walkPhase,
@@ -7738,6 +8152,7 @@ function steward(g, x, opts = {}) {
     prop: opts.prop,
     holdCardData: opts.holdCardData
   }, seed);
+  if (exitFade < 1) ctx.restore();
   registerFigure(g.beat.scene.sceneKey, "steward-side", "subject", scale, H, false);
 }
 function statCardsScene(g) {
@@ -7752,7 +8167,37 @@ function statCardsScene(g) {
   const cy = H * 0.36;
   const ch = 380;
   const vSeed = Math.abs([...String(g.beat.scene.sceneKey ?? "st")].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
-  const variant = n === 2 ? ["diag", "bridge", "hero"][vSeed % 3] : "hero";
+  const HOLD_KEYS = /* @__PURE__ */ new Set(["da-card", "pe-methods", "te-1014"]);
+  const beatSeed = Math.abs([...String(g.beat.scene.sceneKey ?? "st") + "|" + String(g.beat.vo ?? "").slice(0, 32)].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
+  const VARIANT_ORDER = ["diag", "ledger", "bridge", "hero"];
+  let variant = n === 2 ? VARIANT_ORDER[beatSeed % 4] : "hero";
+  if (HOLD_KEYS.has(String(g.beat.scene.sceneKey ?? "")) && variant === "ledger") variant = "hero";
+  {
+    let prevSame = false;
+    let prevVariantPicked = null;
+    outer: for (const ch2 of SCRIPT) {
+      for (let bi = 0; bi < ch2.beats.length; bi++) {
+        const b = ch2.beats[bi];
+        if (b === g.beat) {
+          for (let pj = bi - 1; pj >= 0; pj--) {
+            if (String(ch2.beats[pj].scene?.sceneKey) === String(g.beat.scene.sceneKey)) {
+              prevSame = true;
+              const pvSeed = Math.abs([...String(g.beat.scene.sceneKey) + "|" + String(ch2.beats[pj].vo ?? "").slice(0, 32)].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
+              const pn = ch2.beats[pj].scene.cards?.length ?? 0;
+              prevVariantPicked = pn === 2 ? VARIANT_ORDER[pvSeed % 4] : "hero";
+              break outer;
+            }
+            break;
+          }
+          break outer;
+        }
+      }
+    }
+    if (prevSame && prevVariantPicked === variant) {
+      variant = VARIANT_ORDER[(VARIANT_ORDER.indexOf(variant) + 1) % 4];
+      if (HOLD_KEYS.has(String(g.beat.scene.sceneKey ?? "")) && variant === "ledger") variant = "hero";
+    }
+  }
   const heroCy = variant === "hero" ? H * 0.32 : cy;
   const heroCh = variant === "hero" ? 420 : ch;
   const cardX = (i) => x0 + i * (heroW + gap) - (variant === "diag" ? i * 26 : 0);
@@ -7775,6 +8220,57 @@ function statCardsScene(g) {
       ctx.fillText(num, x, y);
     }
   };
+  if (variant === "ledger" && n === 2) {
+    const rowW = W * 0.62, rowH = 210, rowX = x0 - 60, rowY0 = H * 0.3;
+    cards.forEach((c, i) => {
+      const st = stagger(t, i, 260, 680);
+      if (st <= 0) return;
+      const ry = rowY0 + i * (rowH + 46);
+      const sup = slideUp(t - i * 260, 680, 42);
+      ctx.save();
+      ctx.globalAlpha = sup.a;
+      ctx.translate(0, sup.dy);
+      card(ctx, rowX, ry, rowW, rowH, { r: 26 });
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(rowX + 300, ry + 30);
+      ctx.lineTo(rowX + 300, ry + rowH - 30);
+      ctx.stroke();
+      const numA = clamp01((t - 300 - i * 260) / 520);
+      const num = /^\d+$/.test(c.big) ? fmtCountUp(parseInt(c.big, 10), numA, {}) : c.big;
+      setFont(ctx, 118, 800, FONT_DISPLAY);
+      let numSz = 118;
+      while (numSz > 64 && ctx.measureText(num).width > 216) {
+        numSz -= 6;
+        setFont(ctx, numSz, 800, FONT_DISPLAY);
+      }
+      drawNum(
+        num,
+        rowX + 60,
+        ry + rowH / 2 + numSz * 0.42,
+        numSz,
+        c.tone === "down" ? PALETTE.downVivid : c.tone === "gold" ? PALETTE.goldDisplay : PALETTE.inkDeep,
+        "left"
+      );
+      registerText(`ledgerBig:${i}`, rowX + 56, ry + 26, 232, 132);
+      setFont(ctx, 40, 500, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      const ls = wrapText(ctx, c.label, rowW - 400, 40, 500);
+      ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, rowX + 340, ry + 76 + li * 50));
+      if (c.tag) chip(ctx, c.tag.toUpperCase(), rowX + 340, ry + rowH - 66, { size: 28, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45) });
+      ctx.restore();
+    });
+    steward(g, x0 - 150, {
+      scale: 1.7,
+      gesture: "present",
+      look: 0.72,
+      groundY: H * 0.72,
+      pointAt: { x: rowX, y: rowY0, w: 300, h: rowH, hand: "point" }
+    });
+    if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
+    return;
+  }
   cards.forEach((c, i) => {
     const st = stagger(t, i, 220, 680);
     if (st <= 0) return;
@@ -7798,6 +8294,7 @@ function statCardsScene(g) {
     const numA = clamp01((t - 260 - i * 220) / 520);
     const num = /^\d+$/.test(c.big) ? fmtCountUp(parseInt(c.big, 10), numA, {}) : c.big;
     const bigSize = isHeroPlate ? c.big.length > 5 ? 170 : 218 : c.big.length > 5 ? 110 : 150;
+    let heroLabelRows = 0;
     if (!isAnno) {
       drawNum(
         num,
@@ -7808,10 +8305,11 @@ function statCardsScene(g) {
         "left"
       );
       registerText(`statBig:${i}`, 44, 44, heroW - 88, bigSize * 1.15);
-      setFont(ctx, 36, 500, FONT_UI);
+      setFont(ctx, 40, 500, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
-      const ls = wrapText(ctx, c.label, heroW - 88, 36, 500);
-      ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, 44, 44 + bigSize + 58 + li * 46));
+      const ls = wrapText(ctx, c.label, heroW - 88, 40, 500);
+      heroLabelRows = ls.slice(0, 3).length;
+      ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, 44, 44 + bigSize + 72 + li * 48));
     } else {
       const noteA = clamp01((t - 500 - i * 220) / 520);
       ctx.save();
@@ -7833,16 +8331,17 @@ function statCardsScene(g) {
         c.tone === "down" ? PALETTE.downVivid : c.tone === "gold" ? PALETTE.goldDisplay : PALETTE.inkDeep,
         "left"
       );
-      setFont(ctx, 30, 500, FONT_UI);
+      setFont(ctx, 34, 500, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
-      const nls = wrapText(ctx, c.label, 360, 30, 500);
-      nls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, 0, 44 + 96 + li * 38));
+      const nls = wrapText(ctx, c.label, 360, 34, 500);
+      nls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, 0, 44 + 96 + li * 40));
       if (c.tag) chip(ctx, c.tag.toUpperCase(), 0, 44 + 96 + nls.slice(0, 3).length * 38 + 16, { size: 26, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45) });
       ctx.restore();
     }
     if (c.tag && !isAnno) {
       const ta = clamp01((t - 800 - i * 220) / 420);
-      if (ta > 0) chip(ctx, c.tag.toUpperCase(), 44, heroCh - 78, { size: 28, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45), alpha: ta });
+      const tagY = Math.min(heroCh - 64, 44 + bigSize + 72 + heroLabelRows * 48 + 18);
+      if (ta > 0) chip(ctx, c.tag.toUpperCase(), 44, tagY, { size: 28, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45), alpha: ta });
     }
     ctx.restore();
     const landT = 420 + i * 220;
@@ -7885,16 +8384,21 @@ function statCardsScene(g) {
     ctx.restore();
   }
   if (n > 0) {
-    const HOLD_KEYS = /* @__PURE__ */ new Set(["da-card", "pe-methods", "te-1014"]);
     const holdIt = HOLD_KEYS.has(String(g.beat.scene.sceneKey ?? ""));
     steward(g, x0 - 150, {
       scale: 1.7,
-      gesture: "present",
+      gesture: s.gesture ?? "present",
       look: 0.72,
       groundY: H * 0.72,
-      contact: holdIt ? void 0 : { x: x0 + 10, y: heroCy + heroCh * 0.58, hand: "fist" },
-      prop: holdIt ? "holdCard" : void 0,
-      holdCardData: holdIt ? { value: cards[0].big, label: cards[0].label } : void 0
+      prop: holdIt && cards.length > 1 ? "holdCard" : void 0,
+      // B10/U11 (THE HELD CARD IS A SECOND FACT, NEVER AN ECHO): the held
+      // card shows the beat's SECOND number (the marginal annotation) —
+      // the shipped cards[0] hold duplicated the hero plate behind him
+      // ("1014" held in front of "1014", panel-confirmed). On single-card
+      // beats (te-1014) the hold retires to the plain plate grip — the
+      // hero numeral is the only fact, and the figure grips its edge.
+      holdCardData: holdIt && cards.length > 1 ? { value: cards[1].big, label: cards[1].label } : void 0,
+      contact: holdIt && cards.length > 1 ? void 0 : { x: x0 + 10, y: heroCy + heroCh * 0.58, hand: "fist" }
     });
   }
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
@@ -7911,15 +8415,20 @@ function barsCompareScene(g) {
   if (s.title) title(g, String(s.title), x0, H * 0.165);
   bars.forEach((b, i) => {
     const bt = t - 500 - i * 320;
-    if (bt <= 0) return;
+    if (t - 260 - i * 320 <= 0) return;
     const p = clamp01(bt / 900);
     const y = topY + i * rowH;
     ctx.fillStyle = rgba(PALETTE.track, 0.36);
     roundRect(ctx, x0, y, chartW, 34, 15);
     ctx.fill();
+    setFont(ctx, 38, 500, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    ctx.textAlign = "left";
+    ctx.fillText(b.label, x0 + 4, y - 12);
+    if (bt <= 0) return;
     const growE = easeOutQuad(p);
     const bw = Math.max(8, b.value / yMax * chartW * growE);
-    const col = b.tone === "down" ? PALETTE.downVivid : b.tone === "gold" ? PALETTE.gold : PALETTE.upVivid;
+    const col = semanticTone(b.tone).vivid;
     const grad = ctx.createLinearGradient(x0, 0, x0 + bw, 0);
     grad.addColorStop(0, hexLerp(col, PALETTE.bgTop, 0.35));
     grad.addColorStop(1, col);
@@ -7948,10 +8457,6 @@ function barsCompareScene(g) {
       chip(ctx, b.tag, x0 + chartW - 300, y - 6, { size: 26, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.4) });
       ctx.restore();
     }
-    setFont(ctx, 32, 500, FONT_UI);
-    ctx.fillStyle = PALETTE.inkSoft;
-    ctx.textAlign = "left";
-    ctx.fillText(b.label, x0 + 4, y - 12);
     const landT = 500 + i * 320 + 480;
     if (t - landT > 0 && t - landT < 500) {
       microShake(t, landT, 5);
@@ -7993,48 +8498,54 @@ function splitNumbersScene(g) {
       if (sup.a <= 0) return;
       const x = i === 0 ? px1 : px2;
       ctx.save();
-      ctx.globalAlpha = sup.a * (isPunch ? 0.35 : 1);
+      ctx.globalAlpha = sup.a * (isPunch ? 0.22 : 1);
       ctx.translate(0, sup.dy);
       card(ctx, x, py, panelW, panelH, { r: 30, glow: st.tone === "gold" ? rgba(PALETTE.gold, 0.12) : void 0 });
-      setFont(ctx, 128, 800, FONT_DISPLAY);
-      ctx.textAlign = "center";
-      ctx.fillStyle = st.tone === "down" ? PALETTE.downVivid : st.tone === "gold" ? PALETTE.goldDisplay : PALETTE.inkDeep;
-      ctx.fillText(st.big, x + panelW / 2, py + 190);
-      registerText(`split:${i}`, x + 40, py + 60, panelW - 80, 150);
-      setFont(ctx, 34, 500, FONT_UI);
-      ctx.fillStyle = PALETTE.inkSoft;
-      const ls = wrapText(ctx, st.label, panelW - 100, 34, 500);
-      ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, x + panelW / 2, py + 248 + li * 44));
+      if (!isPunch) {
+        setFont(ctx, 128, 800, FONT_DISPLAY);
+        ctx.textAlign = "center";
+        ctx.fillStyle = st.tone === "down" ? PALETTE.downVivid : st.tone === "gold" ? PALETTE.goldDisplay : PALETTE.inkDeep;
+        ctx.fillText(st.big, x + panelW / 2, py + 190);
+        registerText(`split:${i}`, x + 40, py + 60, panelW - 80, 150);
+        setFont(ctx, 34, 500, FONT_UI);
+        ctx.fillStyle = PALETTE.inkSoft;
+        const ls = wrapText(ctx, st.label, panelW - 100, 34, 500);
+        ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, x + panelW / 2, py + 248 + li * 44));
+      }
       ctx.restore();
-      const landT = 340 + i * 180;
-      if (t - landT > 0 && t - landT < 600) {
-        impactRing(ctx, x + panelW / 2, py + 150, t, landT, 220, 1, st.tone === "down" ? PALETTE.down : PALETTE.gold);
-        sparkles(ctx, x + panelW / 2, py + 150, t, landT, { count: 7, radius: 130 });
+      if (!isPunch) {
+        const landT = 340 + i * 180;
+        if (t - landT > 0 && t - landT < 600) {
+          impactRing(ctx, x + panelW / 2, py + 150, t, landT, 220, 1, st.tone === "down" ? PALETTE.down : PALETTE.gold);
+          sparkles(ctx, x + panelW / 2, py + 150, t, landT, { count: 7, radius: 130 });
+        }
       }
     });
-    const da = clamp01((t - 500) / 400);
-    ctx.save();
-    ctx.globalAlpha = da;
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
-    ctx.lineWidth = 2.5;
-    ctx.setLineDash([2, 10]);
-    ctx.beginPath();
-    ctx.moveTo(midX, py + 30);
-    ctx.lineTo(midX, py + panelH - 30);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.beginPath();
-    ctx.arc(midX, py + panelH / 2, 40, 0, Math.PI * 2);
-    ctx.fillStyle = PALETTE.chipBg;
-    ctx.fill();
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    setFont(ctx, 30, 800, FONT_UI);
-    ctx.fillStyle = PALETTE.goldInk;
-    ctx.textAlign = "center";
-    ctx.fillText("VS", midX, py + panelH / 2 + 11);
-    ctx.restore();
+    if (!isPunch) {
+      const da = clamp01((t - 500) / 400);
+      ctx.save();
+      ctx.globalAlpha = da;
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([2, 10]);
+      ctx.beginPath();
+      ctx.moveTo(midX, py + 30);
+      ctx.lineTo(midX, py + panelH - 30);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(midX, py + panelH / 2, 40, 0, Math.PI * 2);
+      ctx.fillStyle = PALETTE.chipBg;
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      setFont(ctx, 30, 800, FONT_UI);
+      ctx.fillStyle = PALETTE.goldInk;
+      ctx.textAlign = "center";
+      ctx.fillText("VS", midX, py + panelH / 2 + 11);
+      ctx.restore();
+    }
   }
   if (s.cornerNote) {
     const a = clamp01((t - 600) / 400);
@@ -8060,7 +8571,7 @@ function splitNumbersScene(g) {
     const a = clamp01((t - 200) / 450);
     if (a > 0) {
       ctx.save();
-      ctx.globalAlpha = a * 0.55;
+      ctx.globalAlpha = a * 0.3;
       ctx.fillStyle = "rgba(10,14,22,0.72)";
       roundRect(ctx, W * 0.315, H * 0.4, W * 0.37, 170, 22);
       ctx.fill();
@@ -8104,7 +8615,7 @@ function pieChartScene(g) {
     const ly = H * 0.3 + i * 128;
     ctx.save();
     ctx.globalAlpha = la;
-    const col = sl.tone === "gold" ? PALETTE.goldDisplay : sl.tone === "sage" ? PALETTE.sage : sl.tone === "down" ? PALETTE.down : PALETTE.ink;
+    const col = sl.tone === "gold" ? PALETTE.goldDisplay : sl.tone === "sage" ? PALETTE.sage : sl.tone === "down" ? PALETTE.down : "#8B95A8";
     roundRect(ctx, lx, ly - 30, 26, 26, 6);
     ctx.fillStyle = col;
     ctx.fill();
@@ -8115,10 +8626,10 @@ function pieChartScene(g) {
     ctx.fillStyle = PALETTE.inkDeep;
     ctx.textAlign = "left";
     ctx.fillText(`${sl.value}%`, lx + 52, ly + 10);
-    setFont(ctx, 32, 500, FONT_UI);
+    setFont(ctx, 36, 500, FONT_UI);
     ctx.fillStyle = PALETTE.inkSoft;
-    const ls = wrapText(ctx, sl.label, W - 40 - (lx + 230), 32, 500);
-    ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, lx + 230, ly - 8 + li * 40));
+    const ls = wrapText(ctx, sl.label, W - 40 - (lx + 240), 36, 500);
+    ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, lx + 230, ly - 8 + li * 42));
     ctx.restore();
   });
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
@@ -8138,13 +8649,13 @@ function dotGridScene(g) {
   const shown = fmtCountUp(highlight, p, { suffix: "%" });
   const numScale = 1 + (1 - easeOutBack(clamp01((t - 300) / 620))) * 0.03;
   ctx.save();
-  ctx.translate(W * 0.57, H * 0.225);
+  ctx.translate(W * 0.57, H * 0.2);
   ctx.scale(numScale, numScale);
   ctx.fillText(shown, 0, 0);
   ctx.restore();
   setFont(ctx, 44, 500, FONT_UI);
   ctx.fillStyle = PALETTE.inkSoft;
-  ctx.fillText(String(s.caption ?? ""), W * 0.57, H * 0.275);
+  ctx.fillText(String(s.caption ?? ""), W * 0.57, H * 0.262);
   ctx.restore();
   declareOnScreenHeadline(`${shown} ${String(s.caption ?? "")}`);
   {
@@ -8153,7 +8664,7 @@ function dotGridScene(g) {
     const cols = 14;
     const rows = Math.ceil(total / cols);
     const cw = fw / cols, chh = fh / rows;
-    const dotR = Math.min(cw, chh) * 0.3;
+    const dotR = Math.min(cw, chh) * 0.34;
     for (let i = 0; i < total; i++) {
       const col = i % cols, row = Math.floor(i / cols);
       const idx = row * cols + col;
@@ -8164,7 +8675,7 @@ function dotGridScene(g) {
       const isHi = idx < highlight;
       const pulse = isHi ? 1 + 0.14 * Math.sin(t / 300 + idx * 1.7) : 1;
       const r = dotR * (isHi ? 1.9 : 1) * pulse * appear;
-      ctx.fillStyle = isHi ? PALETTE.gold : rgba(PALETTE.inkSoft, 0.75);
+      ctx.fillStyle = isHi ? PALETTE.gold : rgba(PALETTE.inkSoft, 0.92);
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.fill();
@@ -8314,8 +8825,8 @@ function balanceScaleScene(g) {
   const sub = String(s.sub ?? "");
   if (headline) title(g, headline, W * 0.3, H * 0.155, 1100);
   chip(ctx, "SCREENSHOT THIS", W * 0.775, H * 0.112, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.55) });
-  const pivot = { x: W * 0.56, y: H * 0.44 };
-  const armW = W * 0.26;
+  const pivot = { x: W * 0.48, y: H * 0.38 };
+  const armW = W * 0.2;
   const target = side === "left" ? -1 : 1;
   const tilt = springTo(0, target * 0.075, clamp01(t / 900) * 1100, 70, 9);
   const baseY = H * 0.78;
@@ -8375,7 +8886,7 @@ function balanceScaleScene(g) {
     ctx.lineWidth = active ? 8 : 4;
     ctx.stroke();
     const ingot = p.tone === "gold" ? "STEP-UP \xB7 $0 GAIN TAX" : "NO STEP-UP";
-    const iw = p.tone === "gold" ? 306 : 176;
+    const iw = Math.max(240, Math.min(p.tone === "gold" ? 306 : 176, armW * 0.78));
     ctx.fillStyle = "#C9A25E";
     roundRect(ctx, p.x - iw / 2, 64 - 46, iw, 40, 7);
     ctx.fill();
@@ -8390,23 +8901,28 @@ function balanceScaleScene(g) {
     ctx.lineWidth = 2;
     roundRect(ctx, p.x - iw / 2 + 18, 64 - 74, iw - 36, 26, 6);
     ctx.stroke();
-    setFont(ctx, 25, 800, FONT_UI);
+    let ingotFs = 30;
+    setFont(ctx, ingotFs, 800, FONT_UI);
+    while (ingotFs > 22 && ctx.measureText(ingot).width > iw - 20) {
+      ingotFs -= 1;
+      setFont(ctx, ingotFs, 800, FONT_UI);
+    }
     ctx.textAlign = "center";
     ctx.fillStyle = "#20262F";
     ctx.fillText(ingot, p.x, 64 - 18);
-    setFont(ctx, 30, 800, FONT_UI);
+    setFont(ctx, 34, 800, FONT_UI);
     ctx.textAlign = "center";
     ctx.fillStyle = active ? PALETTE.goldDisplay : PALETTE.inkSoft;
-    ctx.fillText(p.label, p.x, 148);
+    ctx.fillText(p.label, p.x - (i === 0 ? -1 : 1) * 170, 148);
     if (active) {
       const pout = i === 0 ? -1 : 1;
       const na = clamp01((t - 500) / 450);
       ctx.save();
       ctx.globalAlpha = na;
-      setFont(ctx, 30, 400, FONT_UI);
+      setFont(ctx, 34, 400, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
-      const ls = wrapText(ctx, p.notes, 480, 30, 400);
-      ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, p.x - pout * 170, 192 + li * 42));
+      const ls = wrapText(ctx, p.notes, 500, 34, 400);
+      ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, p.x - pout * 170, 196 + li * 44));
       ctx.restore();
       impactRing(ctx, p.x, 64, t, 100, 120, 1, PALETTE.gold);
     }
@@ -8418,13 +8934,21 @@ function balanceScaleScene(g) {
     const panX = pivot.x + actPx * cs - 64 * sn;
     const panY = pivot.y + actPx * sn + 64 * cs;
     const out = side === "left" ? -1 : 1;
-    steward(g, panX + out * 205, {
-      scale: 1.7,
-      groundY: H * 0.78,
+    const sScale = 1.25;
+    const halfBody = 78 * sScale;
+    const stanceX = Math.min(W - halfBody - 60, Math.max(halfBody + 60, panX + out * 235));
+    steward(g, stanceX, {
+      scale: sScale,
+      // round-4 FINAL (panel-shipped): ground 0.76H + stance 235px — the
+      // panel verdict: clipping/registration/occlusion all resolved, the
+      // ~30px rim gap "reads as an intentional presenter point" (4/5,
+      // ship-yes). Deeper contact chase fought the 94% reach clamp and the
+      // gesture arm, so the panel-recommended staging ships.
+      groundY: H * 0.76,
       look: side === "left" ? 0.72 : -0.72,
       walkFrom: pivot.x + out * 30,
-      walkMs: 950,
-      contact: { x: panX + out * 80, y: panY + 26, hand: "fist" }
+      walkMs: 1050,
+      contact: { x: panX + out * 95, y: panY + 16, hand: "fist" }
     });
   }
   const sa = clamp01((t - 800) / 450);
@@ -8525,9 +9049,54 @@ function stateMapScene(g) {
       ctx.closePath();
       ctx.fillStyle = "rgba(26,35,52,0.55)";
       ctx.fill();
-      ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = rgba(PALETTE.gold, 1);
+      ctx.lineWidth = 5;
       ctx.stroke();
+      ctx.restore();
+    }
+  }
+  {
+    const a = clamp01((t - 900) / 450);
+    if (a > 0 && states.length) {
+      const mx0 = W * 0.285, mx1 = W * 0.925, my0 = H * 0.245, my1 = H * 0.755;
+      const PINS = {
+        OR: [0.09, 0.4],
+        MA: [0.86, 0.28],
+        NY: [0.83, 0.31],
+        WA: [0.11, 0.26]
+      };
+      const pw2 = W * 0.152, gap2 = W * 0.02;
+      const x02 = W * 0.295;
+      const py2 = H * 0.3, ph2 = H * 0.42;
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.setLineDash([6, 7]);
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.75);
+      ctx.lineWidth = 2.2;
+      states.slice(0, 4).forEach((st, i) => {
+        const pin = PINS[String(st.code)];
+        if (!pin) return;
+        const pxp = x02 + i * (pw2 + gap2) + pw2 / 2;
+        const pyp = py2 + ph2;
+        const gxp = mx0 + pin[0] * (mx1 - mx0);
+        const gyp = my0 + pin[1] * (my1 - my0);
+        ctx.beginPath();
+        ctx.moveTo(pxp, pyp);
+        ctx.lineTo(gxp, gyp);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = rgba(PALETTE.goldDisplay, 0.9);
+        ctx.beginPath();
+        ctx.arc(gxp, gyp, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = rgba(PALETTE.goldDeep, 0.9);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(gxp, gyp, 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([6, 7]);
+      });
+      ctx.setLineDash([]);
       ctx.restore();
     }
   }
@@ -8625,17 +9194,49 @@ function trioColumnsScene(g) {
   const isPrice = s.price === true;
   const isSummary = s.summary === true;
   const chipProp = s.chip;
-  const cw = W * 0.222, gap = W * 0.022;
+  const built = col < 0 ? 3 : col + 1;
+  const gap = 150;
+  const boardW = built === 3 ? W * 0.66 : W * 0.62;
+  const cw = (boardW - (built - 1) * gap) / built;
   const x0 = W * 0.29;
   const topY = H * 0.2;
   const chh = H * 0.58;
+  const trioWalkMs = col === 0 ? 1e3 : 820;
+  const drawTrioSteward = () => {
+    if (col >= 0) {
+      const colX = x0 + col * (cw + gap);
+      const mark = colX - 158;
+      const walkFrom = col === 0 ? Math.max(120, x0 - 260) : x0 + (col - 1) * (cw + gap) - 158;
+      const nbs = noveltyBeats(g.d, String(g.beat.scene.sceneKey));
+      const verbSwaps = nbs.filter((nb) => nb.kind === "verb-swap" && g.t >= nb.at).length;
+      const gestures = ["present", "thumbUp", "shrug"];
+      steward(g, mark, {
+        scale: 1.7,
+        groundY: H * 0.74,
+        look: 0.72,
+        walkFrom,
+        walkMs: trioWalkMs,
+        gesture: gestures[Math.min(verbSwaps, 2)],
+        contact: { x: colX - 6, y: topY + 64, hand: "fist" }
+      });
+    } else {
+      steward(g, x0 - 130, {
+        scale: 1.7,
+        groundY: H * 0.74,
+        look: 0.72,
+        pointAt: { x: x0, y: topY, w: cw * 3 + gap * 2, h: chh, hand: "point" }
+      });
+    }
+  };
+  if (col >= 0 && g.beatT < trioWalkMs) drawTrioSteward();
   TRIO.forEach((tr, i) => {
     const x = x0 + i * (cw + gap);
-    const built = col < 0 ? isSummary || i <= 2 : i <= col;
-    if (!built) return;
+    const built2 = col < 0 ? isSummary || i <= 2 : i <= col;
+    if (!built2) return;
     const active = i === col || isSummary;
-    const delay = 260 + i * 260;
-    const sup = slideUp(t - delay + (col < 0 ? 600 : 0), 640, 36);
+    const prior = i < col;
+    const delay = prior ? 0 : 120 + i * 220;
+    const sup = slideUp(t - delay + (col < 0 ? 600 : 0), prior ? 200 : 640, 36);
     if (sup.a <= 0) return;
     ctx.save();
     ctx.globalAlpha = sup.a;
@@ -8741,25 +9342,7 @@ function trioColumnsScene(g) {
       impactRing(ctx, x + cw / 2, topY + 48, t, delay, 150, 1, PALETTE.gold);
     }
   });
-  if (col >= 0) {
-    const colX = x0 + col * (cw + gap);
-    const walkFrom = col === 0 ? colX - 420 : x0 + (col - 1) * (cw + gap) - 110;
-    steward(g, colX - 110, {
-      scale: 1.7,
-      groundY: H * 0.74,
-      look: 0.72,
-      walkFrom,
-      walkMs: col === 0 ? 1e3 : 820,
-      contact: { x: colX + 8, y: topY + chh * 0.55, hand: "fist" }
-    });
-  } else {
-    steward(g, x0 - 130, {
-      scale: 1.7,
-      groundY: H * 0.74,
-      look: 0.72,
-      pointAt: { x: x0, y: topY, w: cw * 3 + gap * 2, h: chh, hand: "point" }
-    });
-  }
+  if (col < 0 || g.beatT >= trioWalkMs) drawTrioSteward();
   if (chipProp && col === 1) {
     const a = clamp01((t - 900) / 420);
     if (a > 0) {
@@ -8775,6 +9358,14 @@ function trioColumnsScene(g) {
       const afrW = ctx.measureText(afrText).width + 48;
       chip(ctx, afrText, W - afrW - 30, topY - 52, { size: afrSize, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.5) });
       ctx.restore();
+    }
+  }
+  for (const nb of noveltyBeats(g.d, String(g.beat.scene.sceneKey))) {
+    if (nb.kind !== "accent-swap" && nb.kind !== "take") continue;
+    const dt = g.t - nb.at;
+    if (dt > 0 && dt < 420) {
+      const ax = col >= 0 ? x0 + col * (cw + gap) + cw / 2 : x0 + boardW / 2;
+      impactRing(ctx, ax, topY + 60, g.t, g.t - dt, 150, 1, PALETTE.gold);
     }
   }
   if (isSummary) {
@@ -8872,7 +9463,7 @@ function computeGroups(tl) {
       if (gTo <= gFrom) {
         gTo = runEnd;
       }
-      groups.push({ startMs: gFrom, endMs: gTo, beatIdx: i });
+      groups.push({ startMs: gFrom, endMs: gTo, beatIdx: i, resplit: gFrom > runStart + 250 });
       gFrom = gTo;
     }
     i = end + 1;
@@ -8937,7 +9528,7 @@ var HERO_MOVES = {
   7: { scene: "endScreen", move: "pullback", amt: 0.16 }
   // c7 — the wide farewell
 };
-function cameraV2(ctx, gt, groupDur, sceneType, chapterIdx, groupIdx, sceneKey, isFinalGroup = false) {
+function cameraV2(ctx, gt, groupDur, sceneType, chapterIdx, groupIdx, sceneKey, isFinalGroup = false, resplit = false) {
   const p = clamp01(gt / Math.max(1, groupDur));
   const isComparison = sceneType === "splitNumbers" || sceneType === "barsCompare" || sceneType === "trioColumns" || sceneType === "balanceScale" || sceneType === "stateMap";
   const isStat = sceneType === "statCards" || sceneType === "pieChart" || sceneType === "dotGrid" || sceneType === "stackDiagram";
@@ -8964,8 +9555,9 @@ function cameraV2(ctx, gt, groupDur, sceneType, chapterIdx, groupIdx, sceneKey, 
   if (gt < 300) {
     const dir = groupIdx % 2 === 0 ? 1 : -1;
     const whip = 1 - easeOutCubic(clamp01(gt / 300));
-    camX += dir * AMP.whipPx * whip;
-    camY += 4 * whip;
+    const wMul = resplit ? 0.3 : 1;
+    camX += dir * AMP.whipPx * whip * wMul;
+    camY += 4 * whip * wMul;
   }
   const _ = chapterIdx;
   if (sceneType === "chartTwin") {
@@ -9008,7 +9600,7 @@ function cameraV2(ctx, gt, groupDur, sceneType, chapterIdx, groupIdx, sceneKey, 
   let charExit = 0;
   if (groupDur > 1400 && !isFinalGroup) {
     const exitP = clamp01((gt - (groupDur - 420)) / 420);
-    const exitStyle = (groupIdx % 4 + 4) % 4;
+    const exitStyle = resplit ? 2 : (groupIdx % 4 + 4) % 4;
     if (exitP > 0) {
       const e = Math.pow(exitP, 1.5);
       if (exitStyle === 0) {
@@ -9205,7 +9797,8 @@ function drawFrame(ctx, tl, tMs, opts) {
     beat.chapter,
     groupIdx,
     beat.beat.scene.sceneKey,
-    groupIdx === allGroups.length - 1
+    groupIdx === allGroups.length - 1,
+    group.resplit === true
   );
   const punchAmp = beat.beat.scene.type === "bigText" || beat.beat.scene.type === "stampCard" ? HERO.punch : AMP.cutPunch;
   const punch = scalePunch(gt, 200, punchAmp);
@@ -9412,7 +10005,19 @@ function drawFrame(ctx, tl, tMs, opts) {
     if (fadeIn > 0.02) {
       ctx.save();
       ctx.globalAlpha = fadeIn * 0.92;
-      drawK3D(ctx, W / 2, H / 2 - 30, 150, 1, 0, false);
+      drawK3D(ctx, W / 2 - 240, H / 2 - 30, 150, 1, 0, false);
+      ctx.strokeStyle = rgba("#C9A25E", 0.8);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(W / 2 - 120, H / 2 - 58);
+      ctx.lineTo(W / 2 - 120, H / 2 + 68);
+      ctx.stroke();
+      ctx.fillStyle = "#EFE8D8";
+      ctx.font = "700 46px Inter, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText("BEYOND", W / 2 - 84, H / 2 - 34);
+      ctx.fillStyle = "#C9A25E";
+      ctx.fillText("THE DOCUMENT", W / 2 - 84, H / 2 + 22);
       ctx.restore();
     }
   }
@@ -10628,8 +11233,10 @@ function getSharedAudioContext() {
   drawStickmanV2,
   gapAfter,
   handGlyph,
+  labelDebug,
   renderMix,
   resetEventLog,
+  resetLabelDebug,
   splitSentences,
   youtubeChapters
 });
