@@ -326,7 +326,7 @@ function drawMouthV2(
     ctx.fill();
   };
   const mx = eyeDX * 0.6;
-  const MY = 17; // A3: the mouth anchor drops 2 units — the chin zone stops reading as empty
+  const MY = 15; // U-04: raised 2 more units — the rest shapes no longer sit in the chin-shadow zone (the 'mustache' read at hero close-ups); open shapes ride the same anchor so speech never jumps
   ctx.lineCap = 'round';
   ctx.strokeStyle = col;
 
@@ -399,7 +399,7 @@ function drawMouthV2(
           ctx.fill();
           if (viseme === 'G' && bigFace) {
             ctx.fillStyle = '#FDFCF8';
-            ctx.fillRect(mx - w * 0.55, 15.8, w * 1.1, 2.5);
+            ctx.fillRect(mx - w * 0.55, MY - 0.4, w * 1.1, 2.5);
           }
           return;
         }
@@ -436,7 +436,7 @@ function drawMouthV2(
     mouthCavity(mx, MY, w, h);
     ctx.fillStyle = '#FDFCF8';
     ctx.beginPath();
-    ctx.ellipse(mx, 15 - h * 0.42, w * 0.55, h * 0.26, 0, 0, Math.PI * 2);
+    ctx.ellipse(mx, MY - h * 0.42, w * 0.55, h * 0.26, 0, 0, Math.PI * 2);
     ctx.fill();
   } else if (talk > 0.18) {
     // small-open — mid-energy speech: a modest rounded opening (C1: 3+8Δ → 3+5.5Δ)
@@ -449,7 +449,7 @@ function drawMouthV2(
     mouthCavity(mx, MY, w, h);
     ctx.fillStyle = '#FDFCF8';
     ctx.beginPath();
-    ctx.ellipse(mx, 15 - h * 0.45, w * 0.55, h * 0.26, 0, 0, Math.PI * 2);
+    ctx.ellipse(mx, MY - h * 0.45, w * 0.55, h * 0.26, 0, 0, Math.PI * 2);
     ctx.fill();
   } else if (smile > 0.05) {
     // FACE FILL — the rest smile is a FILLED crescent now, not a 5px
@@ -457,9 +457,9 @@ function drawMouthV2(
     // and a thin line was the first thing the feed dissolved.
     ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.moveTo(-9 + mx, 15);
-    ctx.quadraticCurveTo(mx, 16 + smile * 11, 9 + mx, 15);
-    ctx.quadraticCurveTo(mx, 18.5 + smile * 3, -9 + mx, 15);
+    ctx.moveTo(-8 + mx, 13);
+    ctx.quadraticCurveTo(mx, 14 + smile * 9, 8 + mx, 13);
+    ctx.quadraticCurveTo(mx, 16.5 + smile * 3, -8 + mx, 13);
     ctx.closePath();
     ctx.fill();
   } else {
@@ -469,9 +469,9 @@ function drawMouthV2(
     // between sentences.
     ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.moveTo(-8.5 + mx, 15.6);
-    ctx.quadraticCurveTo(mx, 18.2, 8.5 + mx, 15.6);
-    ctx.quadraticCurveTo(mx, 19.6, -8.5 + mx, 15.6);
+    ctx.moveTo(-8.5 + mx, 13.2);
+    ctx.quadraticCurveTo(mx, 15.6, 8.5 + mx, 13.2);
+    ctx.quadraticCurveTo(mx, 16.6, -8.5 + mx, 13.2);
     ctx.closePath();
     ctx.fill();
   }
@@ -2152,11 +2152,18 @@ export function drawStickmanV2(
   const regT = easeInOutSine(clamp01((scale - 1.2) / 1.0));
   const blendTaper = (w: [number, number, number], h: [number, number, number]): [number, number, number] =>
     [w[0] + (h[0] - w[0]) * regT, w[1] + (h[1] - w[1]) * regT, w[2] + (h[2] - w[2]) * regT];
+  // U-04 (audit upgrade 4): at hero rigs (>=2.2) the limb register lifts a
+  // further 35% — the head+glasses mass doubles at the close-up and the old
+  // blended taper left the arms reading as wires under it. Limb mass now
+  // holds as a share of head mass at every camera distance.
+  const heroMul = scale >= 2.2 ? 1.35 : 1;
+  const lift = (t3: [number, number, number]): [number, number, number] =>
+    [t3[0] * heroMul, t3[1] * heroMul, t3[2] * heroMul];
   const IKr = {
-    armNear: blendTaper(INK_WORKING.armNear, INK.armNear),
-    armFar: blendTaper(INK_WORKING.armFar, INK.armFar),
-    legNear: blendTaper(INK_WORKING.legNear, INK.legNear),
-    legFar: blendTaper(INK_WORKING.legFar, INK.legFar),
+    armNear: lift(blendTaper(INK_WORKING.armNear, INK.armNear)),
+    armFar: lift(blendTaper(INK_WORKING.armFar, INK.armFar)),
+    legNear: lift(blendTaper(INK_WORKING.legNear, INK.legNear)),
+    legFar: lift(blendTaper(INK_WORKING.legFar, INK.legFar)),
   };
   if (drawFar) {
     ctx.save();
@@ -2189,7 +2196,14 @@ export function drawStickmanV2(
     // dark tee); every extra warm band on the arms was a fourth gold that
     // blurred the silhouette into "hoodie with a bag" at 1080p and a tan
     // blob at 320px. Ink arms, clean shoulders.
-    handGlyph(ctx, farHand.ex, farHand.ey, farAL, 15, farInk, scale, pose.lHand, grip, 1, false); // V4: the far hand draws bare — no contour ring at the wrist
+    handGlyph(ctx, farHand.ex, farHand.ey, farAL, 15, farInk, scale, pose.lHand, grip,
+      // FL (audit fix — ONE FINISH): the far hand drew bare while the near
+      // hand carried the ink contour — two finishes on one figure, most
+      // visible at hero close-ups. V4's wrist-pocket problem is
+      // scale-dependent (the glyph's own masses cover the contour at hero
+      // size), so the contour fires at hero rigs only and the far hand
+      // stays bare at the working rigs where the pocket read lived.
+      scale >= 2.2);
     // AUDIT-2 / 0.1: the far shoe steps with its limb (farInk) — depth,
     // not a second colour system.
     shoeWedge(farFoot, farInk, pose.lToe ?? 0);
@@ -2617,10 +2631,12 @@ export function drawStickmanV2(
       ctx.lineTo(x1, y1);
       ctx.stroke();
     };
-    tailSeg(neckX, neckY + 6, kx, ky, 9, 6, rgba(SCARF_DEEP, 0.95));
-    tailSeg(kx, ky, tx, ty, 6, 3.2, rgba(SCARF_DEEP, 0.95));
-    tailSeg(neckX, neckY + 4, kx, ky - 1.5, 8, 5.5, SCARF_MAIN);
-    tailSeg(kx, ky - 1.5, tx, ty - 1.5, 5.5, 3, SCARF_MAIN);
+    // U-03 (audit upgrade 3): the kit lifts one more register so the crimson
+    // silhouette survives the 320px twin — knot and tail widths +~15%.
+    tailSeg(neckX, neckY + 6, kx, ky, 10.5, 7, rgba(SCARF_DEEP, 0.95));
+    tailSeg(kx, ky, tx, ty, 7, 3.8, rgba(SCARF_DEEP, 0.95));
+    tailSeg(neckX, neckY + 4, kx, ky - 1.5, 9.2, 6.3, SCARF_MAIN);
+    tailSeg(kx, ky - 1.5, tx, ty - 1.5, 6.3, 3.5, SCARF_MAIN);
     ctx.strokeStyle = rgba(SCARF_DEEP, 0.85);
     ctx.lineWidth = 1.8;
     ctx.beginPath();
@@ -3452,14 +3468,23 @@ export function drawStickmanV2(
     ctx.strokeStyle = inkDark;
     ctx.lineWidth = 3.4 * cr;
     ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-10 * cr, -27 * cr);
-    ctx.quadraticCurveTo(-2 * cr, -42 * cr, 9 * cr, -36 * cr);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(9 * cr, -36 * cr);
-    ctx.quadraticCurveTo(12 * cr, -30 * cr, 7 * cr, -27.5 * cr);
-    ctx.stroke();
+    if (scale >= 2) {
+      // U-04: at hero rigs the two-stroke curl compounded the aged face read
+      // (curl + low mouth = 'old man'); one confident 12-unit arc instead.
+      ctx.beginPath();
+      ctx.moveTo(-8 * cr, -27 * cr);
+      ctx.quadraticCurveTo(0 * cr, -40 * cr, 10 * cr, -34 * cr);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(-10 * cr, -27 * cr);
+      ctx.quadraticCurveTo(-2 * cr, -42 * cr, 9 * cr, -36 * cr);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(9 * cr, -36 * cr);
+      ctx.quadraticCurveTo(12 * cr, -30 * cr, 7 * cr, -27.5 * cr);
+      ctx.stroke();
+    }
   }
   // 100-JUDGE PANEL / Phase 1 item 4 — CAST BY SILHOUETTE (report §6
   // Phase 1): "the worker gets a cap." A flat cap on the crown: the dome

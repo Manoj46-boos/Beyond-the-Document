@@ -222,15 +222,15 @@ export function drawCaptions(
   // hard vanish read on hold-frames as a dropped element ("burned-in
   // captions that are truncated look like render errors"); a dissolve
   // reads as a held breath. Pure function of tMs — scrub-safe.
-  const fadeIn = clamp01((tMs - (active.start - 120)) / 120);
-  const fadeOut = 1 - clamp01((tMs - active.end) / 260);
+  const fadeIn = clamp01((tMs - active.start) / 120);
+  const fadeOut = 1 - clamp01((tMs - active.end) / 120);
   const fade = Math.min(fadeIn, fadeOut);
   // P5 (100-judge audit §13 — THE CAPTION PILL MOVES): the only element on
   // screen for all 35,000 frames entered with alpha only. The pill now
   // slides up 14px on the engine's own soft spring (200/24 — ~7% overshoot)
   // and settles; the exit keeps its dissolve. Pure function of tMs —
   // scrub-safe.
-  const enterMs = tMs - (active.start - 120);
+  const enterMs = tMs - active.start;
   const enterE = springTo(0, 1, Math.min(Math.max(enterMs, 0), 420), 200, 24);
   const enterDy = (1 - enterE) * 14;
   registerPill(W / 2 - widest / 2 - 34, baseY - totalH + 4, widest + 68, totalH);

@@ -6,6 +6,9 @@ export { drawFrame, drawIdleFrame } from '../src/lib/engine/director';
 export { buildTimeline, beatAt, chapterAt, youtubeChapters, gapAfter } from '../src/lib/engine/timeline';
 export { renderMix } from '../src/lib/engine/audio';
 export { SCRIPT } from '../src/lib/engine/script-data';
+export { drawShortFrame, pickShortMoments } from '../src/lib/engine/shorts'; // U-12: the shorts pipeline rides the same bundle
+export { noveltyBeats } from '../src/lib/engine/upgrades'; // U-01/U-06: the layout + pacing gates read the scheduler
+export { collisionGuard, collectViolations } from '../src/lib/engine/collision'; // U-01: the gate reads full violation rects
 export { splitSentences } from '../src/lib/engine/easing';
 export { drawStickmanV2, handGlyph } from '../src/lib/engine/stickman-v2';
 export { POSES } from '../src/lib/engine/stickman';

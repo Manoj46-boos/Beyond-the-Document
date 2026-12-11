@@ -107,6 +107,34 @@ export const TYPE_FLOOR = 40;
 /** The LABEL floor — legends, axis tags, kickers, source tags, chip text. */
 export const LABEL_FLOOR = 34;
 
+/**
+ * U-05 (audit upgrade 5 — SECONDARY-TEXT CONTRAST): field notes never sit
+ * naked on the navy field — a whisper plate (55% ink-navy, rounded) plus
+ * the AA-safe inkSoft register. The feed transcode eats #8B95A8-on-navy at
+ * 30px; the plate + lift survive it. Use for every corner note / annotation
+ * body that draws directly on the field (chips and cards keep their own).
+ */
+export function readableNote(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  size = 30,
+  align: 'left' | 'right' | 'center' = 'left'
+): void {
+  ctx.save();
+  ctx.font = `600 ${size}px Inter, sans-serif`;
+  ctx.textAlign = align;
+  const w = ctx.measureText(text).width;
+  const bx = align === 'left' ? x : align === 'right' ? x - w : x - w / 2;
+  ctx.fillStyle = 'rgba(13,18,28,0.55)';
+  roundRect(ctx, bx - 22, y - size - 10, w + 44, size + 20, 10);
+  ctx.fill();
+  ctx.fillStyle = PALETTE.inkSoft;
+  ctx.fillText(text, x, y);
+  ctx.restore();
+}
+
 /** Dev-mode warning sink for floor violations. */
 export function typeFloorWarn(site: string, size: number): void {
   if (process.env.NODE_ENV !== 'production' && typeof console !== 'undefined') {
@@ -216,10 +244,13 @@ export function card(
   y: number,
   w: number,
   h: number,
-  opts: { r?: number; alpha?: number; border?: boolean; glow?: string; tint?: string; settle?: { t: number; landT: number } } = {}
+  opts: { r?: number; alpha?: number; border?: boolean; glow?: string; tint?: string; settle?: { t: number; landT: number } } & { reg?: { x: number; y: number } } = {}
 ): void {
   const { r = 26, alpha = 1, border = true, glow } = opts;
-  registerRect(`card@${Math.round(x)},${Math.round(y)}`, x, y, w, h);
+  // U-01: callers that draw inside a ctx.translate register the SCREEN rect
+  // (opts.reg) — a local-space rect at (0,0) is a guard false positive.
+  const reg = opts.reg ?? { x, y };
+  registerRect(`card@${Math.round(reg.x)},${Math.round(reg.y)}`, reg.x, reg.y, w, h);
   ctx.save();
   ctx.globalAlpha = alpha;
   if (opts.settle) {
@@ -317,7 +348,7 @@ export function chip(
     alpha?: number;
     iconDot?: string;
     settle?: { t: number; landT: number };
-  } = {}
+  } & { reg?: { x: number; y: number } } = {}
 ): number {
   const {
     size = 32,
@@ -337,12 +368,17 @@ export function chip(
   const dotW = iconDot ? size * 0.9 + 10 : 0;
   const w = tw + padX * 2 + dotW;
   const h = size + padY * 2;
-  registerRect(`chip:${text.slice(0, 14)}`, x, y, w, h);
+  const reg = (opts as { reg?: { x: number; y: number } }).reg ?? { x, y };
+  registerRect(`chip:${text.slice(0, 14)}`, reg.x, reg.y, w, h); // U-01: screen-space hint for transformed draws
   // U7 (Guard 3.0): the chip's text band joins the READING-TEXT registry
   // too — the hand-vs-text pass only checks registerText entries, so the
   // chip class (the trioColumns grip plated "access preserved" with a
   // clean sweep) was invisible to the guard until now.
-  registerText(`chipText:${text.slice(0, 14)}`, x + padX + (iconDot ? size * 0.9 + 10 : 0), y + h / 2 - size * 0.7, tw, size * 1.4);
+  {
+    const ro = (opts as { reg?: { x: number; y: number } }).reg;
+    const ox = ro ? ro.x - x : 0, oy = ro ? ro.y - y : 0;
+    registerText(`chipText:${text.slice(0, 14)}`, x + ox + padX + (iconDot ? size * 0.9 + 10 : 0), y + oy + h / 2 - size * 0.7, tw, size * 1.4);
+  }
   if (opts.settle) {
     const sq = settleSquash(opts.settle.t - opts.settle.landT);
     if (sq.sy !== 1) {
@@ -564,32 +600,15 @@ export function scenePlate(
     ctx.fillRect(0, bandTop, W, H - bandTop);
   }
   // 4. FURNITURE (landscape only, skipped on statement typography frames):
-  //    the coffered WALL PANELS — tall vertical moldings in the upper field,
-  //    each with a champagne edge highlight: the private-office wall.
+  //    BUG-02 (audit fix — ONE WALL SYSTEM): the coffered panels that drew
+  //    here are RETIRED — paintBg already calls drawStageWorld (stage.ts),
+  //    the per-family architecture band, so every frame stacked TWO
+  //    different wall systems with different hashes (ghost panels on wide
+  //    shots). stage.ts owns the walls; scenePlate keeps the glass lift,
+  //    the tone veil, the floor band, and the console + lamp.
   if (H > W) {
     // portrait: architecture-free
   } else if (opts.furniture !== false) {
-    const panelTop = H * 0.10;
-    const panelBottom = H * 0.60;
-    const panels = 5;
-    for (let i = 0; i < panels; i++) {
-      const u = hashPanel(i);
-      const pw = W * (0.075 + hashPanel(i + 40) * 0.045);
-      const px = W * (0.08 + u * 0.84) - pw / 2;
-      // B5 FIX (market review §2.1 — THE STAGE IS A VOID): the wall shipped
-      // at 0.10 alpha — invisible at feed scale. 2x: the coffered office
-      // wall READS on the 320px twin while staying structure, not mass.
-      // U11 (§P1 — MAKE THE ROOM VISIBLE): the furniture hairlines ride the
-      // 0.40-0.55 register the report sets — the wall panels and their
-      // champagne edges are ARCHITECTURE now, visible at the 320 twin.
-      ctx.fillStyle = rgba('#2A3550', 0.42); // R2 (S6): the wall READS at feed scale
-      roundRect(ctx, px, panelTop, pw, panelBottom - panelTop, 8);
-      ctx.fill();
-      ctx.strokeStyle = rgba(PALETTE.gold, 0.60); // R2 (S6): champagne edge visible
-      ctx.lineWidth = 2.2;
-      roundRect(ctx, px, panelTop, pw, panelBottom - panelTop, 8);
-      ctx.stroke();
-    }
     // the console table — a low silhouette on the left floor edge
     const py = H * 0.72, px0 = W * 0.045, pw = W * 0.068;
     ctx.strokeStyle = rgba(PALETTE.gold, 0.50);
@@ -608,12 +627,6 @@ export function scenePlate(
   }
   setRoomFamily(family ?? null);
   ctx.restore();
-}
-
-/** deterministic panel placement (stable across scrubs) */
-function hashPanel(i: number): number {
-  const s = Math.sin(i * 127.1 + 311.7) * 43758.5453;
-  return s - Math.floor(s);
 }
 
 // ── THE ROOM RAIL — fixed screen-space architecture per family ───────────────

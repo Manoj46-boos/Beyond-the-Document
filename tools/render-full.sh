@@ -32,6 +32,9 @@ else
   echo "  cached TTS manifest found — offline render"
 fi
 
+echo "[2.5/4] LAYOUT GATE (U-01): the layout law is enforced at build time"
+node tools/qa-layout-gate.mjs --max 50 || { echo 'LAYOUT GATE FAILED — fix the overlaps above'; exit 1; }
+
 echo "[3/4] rendering the timeline (frame-by-frame, streamed to mp4)"
 if [ "$CHUNKS" -gt 1 ]; then
   echo "  chunked render: $CHUNKS parallel workers"

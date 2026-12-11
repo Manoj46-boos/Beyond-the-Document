@@ -13,6 +13,13 @@ import { registerRect, registerFixed, registerText } from './collision';
 // t), so scrub-safety is preserved.
 import { impactRing, microShake, sparkles } from './effects';
 
+/**
+ * U-13 (audit upgrade 13 — FENCE THE DEAD RENDER PATHS): the line/journey/
+ * twin/gauge systems below served the previous film's scenes. None are in
+ * this film's SCENES registry; they stay (annotation-pipeline deps) but are
+ * fenced so no new call site and no guard camera-envelope references them.
+ * The layout gate (qa-layout-gate.mjs) is the registry of record.
+ */
 export interface Pt {
   x: number;
   y: number;

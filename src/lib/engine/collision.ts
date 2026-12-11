@@ -456,6 +456,14 @@ export function collectViolations(): CollisionViolation[] {
       // through the obstacle loop above; the object keeps every other
       // content check.)
       if (c.cls === 'contact' || g.contactIds.has(c.id)) continue;
+      // U-01 sweep fix: a stickman rect is never CONTENT — it is a figure
+      // (the presenter, a cast member, or the walk ghost). The pass exists
+      // to catch a host body plating CARDS/CHARTS/TEXT; comparing a figure
+      // envelope against another figure rect flagged the same Steward twice
+      // (feet band at the settled anchor vs the contact-shifted body) and
+      // the DESIGNED two-figure beats (the prophecy host + child). Skip all
+      // stickman rects here.
+      if (c.id.startsWith('stickman@')) continue;
       // v10.1: the SAME figure's feet+shadow band (registered by
       // drawStickmanV2) sits inside its full-body envelope by construction —
       // same stickman, not a defect. Skip fully-contained stickman bands.
@@ -502,9 +510,12 @@ export function collectViolations(): CollisionViolation[] {
     if (t.screen) continue;
     for (const c of g.content) {
       if (!c.id.startsWith('card@')) continue;
-      // the text must actually sit INSIDE the card horizontally — a rect
-      // merely passing over a plate edge is some other element's business
+      // the text must actually sit INSIDE the card — horizontally AND
+      // vertically. (U-01 sweep: the horizontal-only check paired row 2's
+      // numeral with row 0's plate on the ledger variant — same column,
+      // 200px apart — and produced a garbage depth-218 pad.)
       if (t.x < c.x - 2 || t.x + t.w > c.x + c.w + 2) continue;
+      if (t.y + t.h <= c.y + 2 || t.y >= c.y + c.h - 2) continue;
       const pad = c.y + c.h - (t.y + t.h);
       if (pad < CARD_TEXT_PAD_BOTTOM - 1) {
         out.push({

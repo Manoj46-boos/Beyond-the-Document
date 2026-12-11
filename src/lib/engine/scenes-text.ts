@@ -239,7 +239,14 @@ export function bigTextScene(g: SceneCtx): void {
     setFont(ctx, sizeI, 800, FONT_DISPLAY);
     ctx.fillStyle = i === n - 1 && n > 1 ? PALETTE.goldDisplay : PALETTE.inkDeep;
     ctx.fillText(ln, 0, 0);
-    registerText(`bigText:${i}`, centerX - W * 0.36, yOf(i) - sizeI, W * 0.72, sizeI * 1.3);
+    // U-01: the guard reads TRUE rects — the registered band was the full
+    // 0.72W column even when the centered line's glyphs ended sooner, so
+    // the steward's cleared point hand registered as overlap. Register the
+    // measured line width instead.
+    {
+      const lw = ctx.measureText(ln).width;
+      registerText(`bigText:${i}`, centerX - lw / 2, yOf(i) - sizeI, lw, sizeI * 1.3);
+    }
     ctx.restore();
   });
   declareOnScreenHeadline(lines.join(' '));
@@ -260,14 +267,19 @@ export function bigTextScene(g: SceneCtx): void {
 
   // B1 — the Steward beside the statement, cleared point at the type block.
   // U3: the beat's gesture/entrance ride through (pe-close = 'hurry').
-  stewardText(g, W * 0.165, {
+  stewardText(g, W * 0.152, { // U-01: cleared the line-2 graze
     scale: 1.45,
     groundY: H * 0.72,
     look: 0.72,
     gesture: (s.gesture as string) ?? undefined,
     entrance: (s.entrance as string) ?? undefined,
     pointAt: {
-      x: centerX - 560,
+      // U-01: the fingertip aims beside the LONGEST line's left edge — a
+      // fixed 560px offset landed the hand ON the wide statement lines.
+      x: Math.min(centerX - 560, centerX - Math.max(...lineSizes.map((fs, i) => {
+        setFont(ctx, fs, 800, FONT_DISPLAY);
+        return ctx.measureText(lines[i]).width / 2;
+      })) - 130),
       y: yOf(n - 1) - size * 0.8,
       w: 1120,
       h: size * 1.4,
@@ -378,7 +390,7 @@ export function stampCardScene(g: SceneCtx): void {
     gesture: (s.gesture as string) ?? undefined,
     walkFrom: Math.max(W * 0.06, stewardMark - W * 0.16),
     walkMs: 950,
-    pointAt: { x: Math.min(cx - pw / 2 + 6, stewardMark + 320), y: cy + ph / 2 - 40, w: pw - 12, h: ph * 0.6, touch: true, hand: 'point' },
+    pointAt: { x: Math.min(cx - pw / 2 - 74, stewardMark + 320), y: cy + ph / 2 - 40, w: pw - 12, h: ph * 0.6, touch: true, hand: 'point' }, // U-01: fingertip beside the stamp text (28px graze at +6)
   });
 }
 
@@ -528,7 +540,7 @@ export function quoteCardScene(g: SceneCtx): void {
 
   // B1 — the Steward beside the quote panel (cleared point at its edge).
   // U3: the beat's gesture/entrance props ride through (hurry = fast stride).
-  stewardText(g, W * 0.165, {
+  stewardText(g, W * 0.152, { // U-01: cleared the line-2 graze
     scale: 1.45,
     groundY: H * 0.72,
     look: 0.72,
@@ -563,7 +575,7 @@ export function scorecardScene(g: SceneCtx): void {
   ctx.fillText('THE FIVE-LAYER TEST', W * 0.285, H * 0.135);
   // the "screenshot this" chip
   if (focus >= 0) {
-    chip(ctx, 'SCREENSHOT THIS', W * 0.775, H * 0.112, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.55) });
+    chip(ctx, 'SCREENSHOT THIS', W * 0.62, H * 0.112, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.55) }); // U-01: 140px right-edge margin (camera-proof)
   }
   ctx.restore();
 
@@ -581,7 +593,7 @@ export function scorecardScene(g: SceneCtx): void {
   // save-frame's rows breathe; all five rows + desc still end above the
   // caption band (178 + 5×116 + 76 = 834 < 906 pill top). Benchmark: the
   // report's R6 law and the film's own D3 caption-guard bound.
-  const rowH = focus >= 0 ? 108 : 104;
+  const rowH = focus >= 0 ? 122 : 118; // U-08: +14px so two 38px desc lines live INSIDE the plate (line 2 no longer prints across the row seam)
   const rowGap = 8;
   const topY = H * 0.165;
   const lw = W * 0.62;
@@ -631,8 +643,8 @@ export function scorecardScene(g: SceneCtx): void {
     setFont(ctx, active ? 40 : 36, 700, FONT_DISPLAY);
     ctx.fillStyle = active ? PALETTE.inkDeep : PALETTE.ink;
     ctx.textAlign = 'left';
-    ctx.fillText(layer.name, lx + 128, y + (active ? 46 : 48));
-    registerText(`layer:${i}`, lx, y, lw, rowH);
+    ctx.fillText(layer.name, lx + 128, y + (active ? 42 : 44));
+    registerText(`layer:${i}`, lx + 8, y, lw - 16, rowH - 14); // U-08: content rect keeps the 14px card-pad law
     // R5 (F26): the 75-second hold gets a content event per row — a gold
     // meter fills as the row passes/activates (0 -> 100%), giving the
     // film's longest single-layout stretch a visible state change every
@@ -643,19 +655,19 @@ export function scorecardScene(g: SceneCtx): void {
       if (meter > 0) {
         ctx.save();
         ctx.fillStyle = rgba(PALETTE.gold, active ? 0.5 : 0.3);
-        roundRect(ctx, lx + 108, y + rowH - 16, (lw - 150) * meter, 7, 4);
+        roundRect(ctx, lx + 108, y + 8, (lw - 170) * meter, 5, 3);
         ctx.fill();
         ctx.restore();
       }
     }
-    // D15 (Frame Audit): desc rides 34px (U8: feed type ladder — the
-    // smallest reading text in the film was this row desc) and the steward
-    // stages at the 1.7 side tier so the person running the test is not
-    // dwarfed by the ledger he is scoring.
-    setFont(ctx, 34, 400, FONT_UI);
+    // U-08 (audit upgrade 8 — THE SAVE-FRAME TYPE LADDER): the row desc
+    // lifts 34 -> 38px and re-lays INSIDE the taller plate (name y+42/44,
+    // desc lines y+74/112, plate bottom y+122) — the previous layout
+    // printed desc line 2 across the seam into the next row's plate.
+    setFont(ctx, 38, 400, FONT_UI);
     ctx.fillStyle = PALETTE.inkSoft;
-    const ds = wrapText(ctx, layer.desc, lw - 420, 34, 400);
-    ds.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, lx + 128, y + (active ? 80 : 78) + li * 36));
+    const ds = wrapText(ctx, layer.desc, lw - 340, 38, 400);
+    ds.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, lx + 128, y + (active ? 74 : 72) + li * 38));
     // the checkmark — layers up to focus
     if (passed) {
       ctx.save();
@@ -705,7 +717,7 @@ export function scorecardScene(g: SceneCtx): void {
   // row — the engine's documented grammar); before the layers build, a
   // cleared point at the ledger.
   if (focus >= 0) {
-    stewardText(g, lx - 155 - (focus % 2 === 1 ? W * 0.035 : 0), { // F26: the steward holds the left third as the ledger shifts
+    stewardText(g, lx - 205 - (focus % 2 === 1 ? W * 0.035 : 0), { // F26: the steward holds the left third as the ledger shifts
       scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,
@@ -718,7 +730,7 @@ export function scorecardScene(g: SceneCtx): void {
       pointAt: { x: lx + 40, y: topY + focus * (rowH + rowGap) + 20, w: 120, h: rowH - 40, touch: true, hand: 'point' },
     });
   } else {
-    stewardText(g, lx - 155, {
+    stewardText(g, lx - 205, {
       scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,

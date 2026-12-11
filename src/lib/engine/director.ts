@@ -716,9 +716,17 @@ export function drawFrame(
   // clean paper — the class dies for every scene and every camera state.
   ctx.fillStyle = PALETTE.bgTop;
   ctx.fillRect(0, 0, W, H);
-  // v9 (report P0-1): per-frame collision-guard reset (no-op unless the
-  // harness enabled it — zero cost in the studio render path)
-  if (collisionGuard.enabled) resetGuard(`t=${Math.round(t)}ms`);
+  // v9 (report P0-1): per-frame collision-guard reset.
+  // U-01 (audit upgrade 1 / BUG-01): the guard is no longer a QA-only tool.
+  // It is ON for every rendered frame (studio WebCodecs, node harness,
+  // Kaggle pipeline): the ten shipped overlap defects all came from a
+  // layout law that was only ever enforced offline. The per-frame cost is
+  // the rect registry + an O(rects × obstacles) pass — well under 2% of a
+  // canvas frame. Production policy: COUNT, never crash — violations ride
+  // the event log (below) and the render-full.sh layout gate fails the
+  // build above threshold, so a regression cannot ship silently again.
+  collisionGuard.enabled = true;
+  resetGuard(`t=${Math.round(t)}ms`);
   // PHASE 1 (100-Judge audit Table 6): the scale-law figure registry and
   // the prop-ledger usage registry reset per frame alongside the guard —
   // the harness asserts THIS frame's stagings and props, never stale ones.
@@ -1251,7 +1259,14 @@ export function drawFrame(
 
   // v9 (P0-1): stash this frame's violations for the harness to read
   // (pill + fixed furniture + frame edges — guard v2, PANEL-10)
-  if (collisionGuard.enabled) collectViolations();
+  if (collisionGuard.enabled) {
+    collectViolations();
+    // U-01: violations ride the event log — the layout gate (qa-layout-gate)
+    // and render-full.sh read them; the studio UI can subscribe the same way.
+    for (const v of collisionGuard.violations.slice(0, 4)) {
+      logEvent(t - 10, t + 30, `layout:${v.kind}:${v.id}@${Math.round(v.depth)}px`);
+    }
+  }
 
   // v8 finishing: grain (film texture, not noise) and a bright vignette.
   // AUDIT-ROUND-2 (fix 25 — GRAIN REGISTER): the one-size 0.85 grain on

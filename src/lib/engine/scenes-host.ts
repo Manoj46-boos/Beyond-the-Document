@@ -415,8 +415,13 @@ export function hostScene(g: SceneCtx): void {
       setFont(ctx, 42, 400, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
       const lines = wrapText(ctx, String(s.sub), colW - 60, 42, 400);
-      lines.forEach((ln, i) => ctx.fillText(ln, colX, headY + 186 + i * 56));
-      registerText('hostSub', colX, headY + 150, colW, lines.length * 56 + 20);
+      lines.forEach((ln, i) => {
+        ctx.fillText(ln, colX, headY + 186 + i * 56);
+        // U-01: register the measured line, not the wrap column — the
+        // reaction camera zoom was flagging the empty column tail.
+        const lw = Math.min(ctx.measureText(ln).width, colW - 60);
+        registerText(`hostSub:${i}`, colX, headY + 164 + i * 56, lw, 52);
+      });
       ctx.restore();
     }
   }
@@ -620,8 +625,11 @@ export function twinNumbersScene(g: SceneCtx): void {
   // a premium set piece ends in a felt event, not an approach.
   if (phase === 'collide') {
     const cp = easeInOutSine(clamp01(t / 1100));
-    ax = lerp(W * 0.435, W * 0.492, cp);
-    bx = lerp(W * 0.715, W * 0.648, cp);
+    // settle targets keep the numerals CLEAR of each other (0.246W between
+    // centers = ~70px of edge air at 218px Playfair); the 360ms apex push
+    // below still kisses them for the contact beat, then they separate.
+    ax = lerp(W * 0.435, W * 0.452, cp);
+    bx = lerp(W * 0.715, W * 0.698, cp);
     aAt = -800; bAt = -800;
     const contactAt = 900;
     if (t > contactAt && t < contactAt + 360) {
@@ -905,7 +913,7 @@ export function takeawaysScene(g: SceneCtx): void {
     entrance: 'walk',
     scale: 1.7,
     look: -0.72,
-    xShift: W * 0.05,
+    xShift: W * 0.095, // U-01: body clears the medallion card (guard: 15px graze at 0.05)
   });
 }
 
@@ -957,6 +965,34 @@ export function commentPromptScene(g: SceneCtx): void {
     ctx.restore();
   }
 
+  // U-09 (audit upgrade 9 — FILL THE MID-FIELD): the five scorecard layers
+  // ride a vertical chip rail down the frame's center (0.50W) between the
+  // question and the reply wall — the same five layers the scorecard owns
+  // (no new assets), staggered on the existing slideUp clock. The ask
+  // frame stops being the emptiest designed frame in the film.
+  const RAIL = ['Documents', 'People', 'Governance', 'Tax architecture', 'Rhythm'];
+  RAIL.forEach((rname, i) => {
+    const rt = t - 420 - i * 160;
+    if (rt <= 0) return;
+    const rs = slideUp(rt, 480, 20);
+    ctx.save();
+    ctx.globalAlpha = rs.a * 0.95;
+    ctx.translate(0, rs.dy);
+    const rw = 250;
+    ctx.fillStyle = 'rgba(26,35,52,0.78)';
+    roundRect(ctx, W * 0.50 - rw / 2, H * 0.26 + i * 92, rw, 66, 33);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.42);
+    ctx.lineWidth = 1.8;
+    roundRect(ctx, W * 0.50 - rw / 2, H * 0.26 + i * 92, rw, 66, 33);
+    ctx.stroke();
+    setFont(ctx, 28, 600, FONT_UI);
+    ctx.fillStyle = PALETTE.goldInk;
+    ctx.textAlign = 'center';
+    ctx.fillText(rname, W * 0.50, H * 0.26 + i * 92 + 42);
+    ctx.restore();
+  });
+
   // the floating reply bubbles — the right column
   // D1 FIX (CHARACTER OVER UI): the column now ENDS at y ≈ 794 — the old
   // 4th bubble reached 868, past the engine's own caption zone — and the
@@ -1006,7 +1042,7 @@ export function commentPromptScene(g: SceneCtx): void {
 
   // F29: the pointL fingertip rested ON the reply wall's second bubble edge —
   // the presenting gesture + a wider shift keeps the arm clear of the pills.
-  drawSteward(g, 'right', { gesture: 'present', entrance: 'none', scale: 1.7, look: -0.6, xShift: W * 0.075 }); // F29: 0.075W — clear of the wall, off the frame edge
+  drawSteward(g, 'right', { gesture: 'present', entrance: 'none', scale: 1.7, look: -0.6, xShift: W * 0.115 }); // U-01: head dome clears the reply wall (guard: 57px graze at 0.075)
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -1097,7 +1133,7 @@ export function endScreenScene(g: SceneCtx): void {
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(stX, stY + 18);
-      ctx.lineTo(stX + W * 0.385, stY + 18);
+      ctx.lineTo(stX + W * 0.30, stY + 18); // U-10: ledger narrows — the far-right column hosts the farewell
       ctx.stroke();
       FILM_CHAPTERS.forEach((cptName, ci) => {
         const la = clamp01((t - 950 - ci * 130) / 380);
@@ -1116,6 +1152,19 @@ export function endScreenScene(g: SceneCtx): void {
       ctx.restore();
     }
   }
+
+  // U-10 (audit upgrade 10 — THE FAREWELL CARRIES OVER): the Steward stays
+  // on his stage at the far right of the freed column, presenting the
+  // watch-next card — the next click inherits the presenter's earned
+  // attention instead of a cold legal-plate layout. Ledger narrowed to
+  // W*0.30 (above) so his 1.45-tier envelope clears every row.
+  drawSteward(g, 'right', {
+    gesture: 'present',
+    entrance: 'none',
+    scale: 1.45,
+    look: -0.72,
+    xShift: W * 0.045,
+  });
 
   if (sa > 0) {
     ctx.save();
