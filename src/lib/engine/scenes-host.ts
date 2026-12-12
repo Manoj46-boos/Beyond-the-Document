@@ -65,6 +65,10 @@ function drawSteward(
     blockWalk?: boolean;
     /** R3 (S13): carry his material — the satchel prop finally ships. */
     satchel?: boolean;
+    /** U-2.7 round-2 (panel): a contact verb on the host path — the
+     *  away-gesture clamp reads it as the aim target (pre-existing TS
+     *  gap: the field was consumed but never declared). */
+    contact?: { x: number; y: number; hand?: 'palm' | 'point' | 'fist' | 'count1' | 'count2' | 'count3'; bend?: 1 | -1; shadow?: boolean; easeAt?: number };
   } = {}
 ): void {
   const { ctx, W, H, t, beatT, speaking, wordTimes, wordTexts, s } = g;
@@ -283,7 +287,7 @@ function wrapBalanced(
   text: string,
   maxW: number,
   size: number,
-  weight: number
+  weight: 300 | 400 | 500 | 600 | 700 | 800 | 900
 ): string[] {
   const lines = wrapText(ctx, text, maxW, size, weight);
   if (lines.length !== 2) return lines;
@@ -342,9 +346,14 @@ export function hostScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   bg(g);
   const side = 'left';
-  // the reading column — V15/U4a: the presenting arm's clearance target
-  const colX = W * 0.42;
-  const colW = W * 0.52;
+  // F01 (visual review — THE TWO-SHOT OVERLAP): in twoShot mode the host
+  // steps right (0.30W) and the column shifts with him — the pair stages
+  // with SEPARATION ≥ the envelopes' sum (prof 0.10W @1.9 behind, host
+  // 0.30W @2.4 front) instead of two bodies printed inside each other.
+  const HOST_STAGINGS = ['standard', 'desk', 'twoShot', 'standard', 'desk', 'twoShot', 'standard', 'standard'];
+  const mode = HOST_STAGINGS[g.chapterIdx % HOST_STAGINGS.length];
+  const colX = W * (mode === 'twoShot' ? 0.44 : 0.42);
+  const colW = W * (mode === 'twoShot' ? 0.50 : 0.52);
   const headY = H * 0.30;
   // R3 (S7 — THE ONE-STAGING FILM): 30% of runtime sat on one left-figure /
   // right-column composition. Each chapter now opens on a DIFFERENT editorial
@@ -353,8 +362,6 @@ export function hostScene(g: SceneCtx): void {
   // never shipped them. Benchmarks: the "second editorial staging" fix from
   // the audit, the cast-variant system the rig already carries, and the
   // per-chapter novelty the retention model requires.
-  const HOST_STAGINGS = ['standard', 'desk', 'twoShot', 'standard', 'desk', 'twoShot', 'standard', 'standard'];
-  const mode = HOST_STAGINGS[g.chapterIdx % HOST_STAGINGS.length];
   const deskMode = mode === 'desk' || s.stage === 'desk';
   const twoShot = mode === 'twoShot' && s.stage !== 'desk'; // R3: shelf furniture + two-shot coexist (reviewer gap: ch2 lost its companion)
   // R3: the TWO-SHOT — the prof (round glasses, wide torso) listens beside
@@ -368,13 +375,17 @@ export function hostScene(g: SceneCtx): void {
   // host in front), the standard two-actor overlap: no text plating (the
   // reading column starts at 0.42W), no gap that reads as two solos.
   if (twoShot) {
-    const p2x = W * 0.315;
+    // F01 (visual review): the prof stages BEHIND the host's left shoulder
+    // at 0.10W / rig 1.9 — the two envelopes no longer intersect (the old
+    // 0.315W @2.2 against the host's 0.215W @2.55 printed one two-headed
+    // body). He listens and reacts to the argument.
+    const p2x = W * 0.10;
     const ground2 = H * 0.665;
-    const profRig = 2.2;
+    const profRig = 1.9;
     const react = reactionAt(g.beat.scene.sceneKey, t, g.d);
     const nodClock = Math.sin(t / 2400 + 1.3) * 0.5 + 0.5;
     const listenPose = blendPose(
-      Stickman.poseAt(t, { gesture: 'crossed', seed: 11 }), // R3 round-2: crossed arms hold the mug LOW — the raised-mug band plated the sub line
+      Stickman.poseAt(t, { gesture: 'crossed', speaking: false, seed: 11 }), // R3 round-2: crossed arms hold the mug LOW — the raised-mug band plated the sub line
       POSES.wry,
       0.35 + 0.45 * nodClock + react * 0.2
     );
@@ -382,7 +393,7 @@ export function hostScene(g: SceneCtx): void {
     subjectHalo(ctx, p2x, ground2 - 130 * profRig * 0.6, 300 * profRig * 0.62, 0.3);
     drawStickmanV2(ctx, p2x, ground2, profRig, t, {
       pose: listenPose,
-      look: -0.55,
+      look: 0.55, // F01: he looks RIGHT, toward the host he is listening to
       scarf: true,
       faceScale: 1.1,
       variant: 'prof',
@@ -404,7 +415,10 @@ export function hostScene(g: SceneCtx): void {
     walkMs: (s.walkMs as number) ?? undefined,
     // desk mode: the steward stands AT the desk edge (a clear shift, not a
     // new silhouette) and carries his material — the satchel ships here too.
-    xShift: deskMode ? W * 0.045 : 0,
+    // F01: in twoShot mode the host steps to 0.30W at a 2.4 rig — the
+    // separated pair the staging law requires.
+    scale: twoShot ? 2.4 : undefined,
+    xShift: twoShot ? W * 0.085 : (deskMode ? W * 0.045 : 0),
     satchel: false, // U-2.4 final (panel): the white board reads as a sticker on every staging — the bag retires; the desk beat keeps the desk silhouette itself
     pointAt: { x: colX, y: headY - 60, w: colW, h: 280, hand: 'point', enforce: true },
     blockWalk: true,
@@ -655,7 +669,14 @@ export function twinNumbersScene(g: SceneCtx): void {
   // positions. Benchmark: the report's "the collide is a near-miss" flaw —
   // a premium set piece ends in a felt event, not an approach.
   if (phase === 'collide') {
-    const cp = easeInOutSine(clamp01(t / 1100));
+    // F16 root cause (round-2 panel + numeric diff): the collide clock ran
+    // on the GROUP time — but the 12s cap re-split opens a new group at 24s,
+    // 3s BEFORE the collide beat — so g.t at the collide beat was ~3.9s:
+    // the convergence snapped instantly, and the contact/shake window
+    // (900..1260ms) fired inside the PREVIOUS beat (phase 'revealB'), where
+    // this branch never runs. The collide clock is now the BEAT clock.
+    const bt = g.beatT;
+    const cp = easeInOutSine(clamp01(bt / 1100));
     // settle targets keep the numerals CLEAR of each other (0.246W between
     // centers = ~70px of edge air at 218px Playfair); the 360ms apex push
     // below still kisses them for the contact beat, then they separate.
@@ -663,14 +684,39 @@ export function twinNumbersScene(g: SceneCtx): void {
     bx = lerp(W * 0.715, W * 0.698, cp);
     aAt = -800; bAt = -800;
     const contactAt = 900;
-    if (t > contactAt && t < contactAt + 360) {
-      const cp2 = easeInOutSine(clamp01((t - contactAt) / 360));
+    if (bt > contactAt && bt < contactAt + 360) {
+      const cp2 = easeInOutSine(clamp01((bt - contactAt) / 360));
       const push = Math.sin(cp2 * Math.PI) * 26; // overlap ~8% of a numeral width at apex
-      ax += push; bx -= push;
+      // F16 + BUG-A (visual review — THE FELT CONTACT): the shipped
+      // microShake(ctx, t, contactAt, 3.2, 260) passed the CANVAS as the
+      // time argument and discarded the returned offsets — the film's
+      // signature collide had NO felt impact. The shake is now called with
+      // the correct signature and its offsets APPLY to both numerals
+      // (decay 260ms, ±5px), so the contact frame physically moves.
+      // F16 iterate (panel): microShake's 60ms window sampled ±5px —
+      // invisible against the convergence ease. The contact shake is now
+      // a real event: ±14px frame-flip, exponential decay over 640ms,
+      // applied to BOTH numerals (pure f(t), scrub-safe).
+      const shAge = bt - contactAt;
+      const shK = shAge >= 0 && shAge < 640 ? Math.exp(-shAge / 220) : 0;
+      const shFrame = Math.floor(bt / 33.33);
+      // proper [0,1) hash — the raw sin-product % 1 was one-sided (the
+      // panel's round-2 measurement caught the shake blending into the
+      // convergence as a constant drift)
+      const shH = (Math.sin(shFrame * 12.9898) * 43758.5453) - Math.floor(Math.sin(shFrame * 12.9898) * 43758.5453);
+      const shDx = shK > 0 ? (shH - 0.5) * 32 * shK : 0;
+      ax += push + shDx;
+      bx -= push + shDx;
+      // F16: the hold carries continuing motion — a slow counter-drift
+      // (±5px, incommensurate periods) so the thesis beat never parks.
+      const driftT = bt - contactAt - 360;
+      if (driftT > 0) {
+        ax += Math.sin(driftT / 1700) * 5;
+        bx -= Math.sin(driftT / 2100 + 1.1) * 5;
+      }
       if (t - contactAt < 640) {
         impactRing(ctx, (ax + bx) / 2, cy, t, contactAt, 320, 1, PALETTE.gold);
         sparkles(ctx, (ax + bx) / 2, cy - 40, t, contactAt, { count: 14, radius: 190 });
-        microShake(ctx, t, contactAt, 3.2, 260);
       }
     }
   }
@@ -691,7 +737,7 @@ export function twinNumbersScene(g: SceneCtx): void {
   // (D1 — the caption never covers feet).
   if (phase === 'intro' && t > 1200) {
     const wx = lerp(-140, W * 0.235, easeOutCubic(clamp01((t - 1200) / 1700)));
-    const w = walkIn(t - 1200, -140, wx, 1700, Stickman.poseAt(t, { gesture: 'present', seed: 5 }), 1.55, 5); // F2: 1.4 -> 1.55 — the left third carries a person
+    const w = walkIn(t - 1200, -140, wx, 1700, Stickman.poseAt(t, { gesture: 'present', speaking: false, seed: 5 }), 1.55, 5); // F2: 1.4 -> 1.55 — the left third carries a person
     subjectHalo(ctx, wx, H * 0.70 - 130 * 1.55 * 0.6, 300 * 1.55 * 0.62, 0.38);
     logEvent(g.t - 20, g.t + 1350, 'steward-walk'); // U15 presence
     drawStickmanV2(ctx, wx, H * 0.70, 1.55, t, {
@@ -752,8 +798,12 @@ export function twinNumbersScene(g: SceneCtx): void {
   // and the gold rule previously stacked within 130px in the lower third.
   if (phase === 'collide' && t > 600) {
     const a = clamp01((t - 600) / 400);
+    // F16/BUG-A: the payoff slam's shake is APPLIED now (the offsets were
+    // computed and discarded before — the verdict line never moved).
+    const slam = { dx: (Math.sin(Math.floor(t / 33.33) * 57.3 + 1.7) * 43758.5453 % 1 - 0.5) * 14 * Math.exp(-Math.max(0, t - 600) / 160), dy: 0 }; // F16: the payoff slam carries a felt ±7px decay
     ctx.save();
     ctx.globalAlpha = a;
+    ctx.translate(slam.dx, slam.dy);
     ctx.textAlign = 'center';
     setFont(ctx, 66, 800, FONT_DISPLAY);
     ctx.fillStyle = PALETTE.inkDeep;
@@ -769,7 +819,6 @@ export function twinNumbersScene(g: SceneCtx): void {
     ctx.fillStyle = PALETTE.goldDisplay;
     ctx.fillText('And unfinished.', W * 0.575, H * 0.675 + 56);
     ctx.restore();
-    if (t < 1200) microShake(t, 600);
   }
   // the verdict statement
   if (phase === 'verdict') {
@@ -945,6 +994,11 @@ export function takeawaysScene(g: SceneCtx): void {
     scale: 1.7,
     look: -0.72,
     xShift: W * 0.095, // U-01: body clears the medallion card (guard: 15px graze at 0.05)
+    // F-fix (visual review — POINT AT THE CARD, NOT THE FRAME EDGE): the
+    // presented sweep with no target let the presenting arm land past the
+    // frame edge (18:52). The presenting arm now enforces a clearance point
+    // ON the focused card's right edge.
+    pointAt: { x: W * 0.70, y: H * 0.44, w: 40, h: 180, hand: 'point' },
   });
 }
 

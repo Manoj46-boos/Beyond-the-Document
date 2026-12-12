@@ -150,7 +150,7 @@ function steward(
   const { ctx, W, H, t, beatT, speaking, wordTimes, wordTexts } = g;
   logEvent(g.t - 20, g.t + 1350, speaking ? 'steward-talk' : 'steward-hold'); // U15 presence
   const seed = opts.seed ?? 5;
-  const scale = opts.scale ?? 1.7; // U6: the 1.7 SIDE tier (was 1.3) — same character, one size law
+  const scale = opts.scale ?? 1.8; // U6/F23+U05: the 1.8 SIDE tier — the only-human figure must own the frame (>= 18% height), never read as a watermark
   const groundY = opts.groundY ?? H * 0.68;
   const look = opts.look ?? 0.72;
   // A2/U6 (STAGING VERB ROTATION — market review §2.2): the side steward
@@ -220,14 +220,17 @@ function steward(
       const dy5 = tgt5.y - shY5;
       const bearing5 = Math.atan2(dx5, Math.max(40, Math.abs(dy5) + 120)) / (Math.PI / 180);
       const yaw5 = Math.max(-14, Math.min(14, bearing5 * 0.5));
-      pose = { ...pose, headYaw: (pose.headYaw ?? 0) + yaw5, lean: (pose.lean ?? 0) + yaw5 * 0.35 };
+      // F06 (visual review — THE HUNCH): the lean carry halves (0.35 → 0.2)
+      // and the TOTAL lean clamps to ±6° — the presenter leans in, never
+      // cranes (the research law: pose-carried authority, no bowing).
+      pose = { ...pose, headYaw: (pose.headYaw ?? 0) + yaw5, lean: (pose.lean ?? 0) + yaw5 * 0.2 };
       // U-2.8 (this review — NO GROTESQUE LEAN): the stacking above (aim
       // lean + verb-rotation lean-in + the sentence strike's ±2°) can
       // compound past 20° on side rigs — the torso reads as about-to-fall
       // (the k-300s frame). When the steward solves toward a target the
-      // TOTAL lean clamps to the presenter band (±10°): a presenter leans
+      // TOTAL lean clamps to the presenter band (±6°): a presenter leans
       // in, a bow is a different verb.
-      pose = { ...pose, lean: Math.max(-10, Math.min(10, pose.lean ?? 0)) };
+      pose = { ...pose, lean: Math.max(-6, Math.min(6, pose.lean ?? 0)) };
     }
   }
   const exitP = camState.exitCharP;
@@ -474,7 +477,7 @@ export function statCardsScene(g: SceneCtx): void {
     ctx.translate(0, sup.dy);
     // the diag variant tilts the second plate (the cascade read)
     ctx.translate(x, y);
-    if (variant === 'diag' && i === 1) ctx.rotate(-0.022);
+    if (variant === 'diag' && i === 1) ctx.rotate(-0.046); // F24: the cascade tilt doubles so the variant reads as a different composition
     if (!isAnno) card(ctx, 0, 0, heroW, heroCh, { r: 30, glow: c.tone === 'gold' ? rgba(PALETTE.gold, 0.14) : undefined, reg: { x, y: y + sup.dy } }); // U-01: screen-space rect
     // the accent bar — the tone's metal edge, drawing on
     const barW = 120 * easeOutCubic(clamp01((ct - 400 - i * 220) / 500));
@@ -620,8 +623,8 @@ export function statCardsScene(g: SceneCtx): void {
     // exists. On diag/bridge/ledger both cards are already plated — the
     // hands stay free and grip the plate edge (the k-95s prop stack dies).
     const holdIt = HOLD_KEYS.has(String(g.beat.scene.sceneKey ?? '')) && variant === 'hero' && cards.length > 1;
-    steward(g, x0 - 210, {
-      scale: 1.7,
+    steward(g, x0 - 226, {
+      scale: 1.8,
       gesture: (s.gesture as string) ?? 'present',
       look: 0.72,
       groundY: H * 0.72,
@@ -631,15 +634,20 @@ export function statCardsScene(g: SceneCtx): void {
         : undefined,
       contact: holdIt && cards.length > 1
         ? undefined
-        // U-01 sweep: the fist target was INSIDE the plate at the numeral's
-        // band — the mitt plated the "$" glyph's lower-left. The grip lands
-        // on the plate's LEFT EDGE (beside the glyph band) instead.
-        : { x: x0 - 26, y: heroCy + heroCh * 0.58, hand: 'fist' },
+        // U-01 sweep + F10 (visual review): the grip lands on the plate's
+        // lower-LEFT EDGE at the tag-chip band — beside the glyph column
+        // (numerals start at +44), below the big numeral's band. The mitt
+        // can never print over "501"/"$15M" again. F15: the mark widens
+        // 16px so the head dome keeps air from the tag chip.
+        : { x: x0 - 30, y: heroCy + heroCh * 0.82, hand: 'fist' },
     });
   }
 
-    // U-06: the novelty ring fires on the hero card at accent/take moments
-  heroRing(g, cardX(0) + heroW / 2, heroCy + 150, 170);
+    // U-06 + F17 (visual review — RINGS BESIDE, NOT OVER): the landing ring
+    // pivots to the plate's top-right corner (the empty margin beside the
+    // numeral band) and draws at a smaller radius — impact language fires
+    // NEXT TO the hero glyph, never across it.
+  heroRing(g, cardX(0) + heroW - 74, heroCy - 118, 104);
 if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
 }
 
@@ -758,22 +766,46 @@ export function barsCompareScene(g: SceneCtx): void {
   // already on his mark instead of re-crossing the frame.
   if (bars.length > 0) {
     const lastY = topY + (bars.length - 1) * rowH;
-    steward(g, x0 - 180, { // clearance patch: mark clears the label column incl. head radius at rig 1.7 — the accent swing's apex stays left of the bar labels
-      scale: 1.7,
+    // F11 + F04 (visual review — THE HAND NEVER SHARES THE LABEL BAND):
+    // the fingertip targets the LAST row's left cap at the bar's BOTTOM
+    // edge (y lastY+34) — below the label band (label baseline y−12, its
+    // descenders end ≈ y−2) and below the shoulder line, so the IK never
+    // reaches up to park the hand at head height (the 15:45 defect on
+    // 2-row charts). On charts whose last row sits above the shoulder,
+    // the hand grounds on the axis baseline instead — always below the
+    // shoulder, always a measured chart line, never text.
+    const shoulderY = H * 0.74 - 180 * 1.8;
+    // F04/F11 iterate (panel): the fingertip must land ON a BAR, never in
+    // empty space below the chart and never beside the head. Pick the
+    // LOWEST row whose cap sits >= 60px below the shoulder (a clean
+    // down-reach); on shallow charts (2 rows) touch the last row's cap
+    // from BELOW with the elbow solved downward (bend -1) — the hand
+    // rises to the cap while the elbow stays at the hip.
+    let touchRow = -1;
+    for (let ri = bars.length - 1; ri >= 0; ri--) {
+      const cy2 = topY + ri * rowH + 34;
+      if (cy2 > shoulderY + 60) { touchRow = ri; break; }
+    }
+    const touchY = touchRow >= 0 ? topY + touchRow * rowH + 34 : lastY + 17;
+    steward(g, x0 - 180, { // clearance patch: mark clears the label column incl. head radius at rig 1.8 — the accent swing's apex stays left of the bar labels
+      scale: 1.8,
       groundY: H * 0.74,
       look: 0.72,
       walkFrom: g.sceneT < 1400 ? W * 0.06 : undefined,
       walkMs: 900,
-      contact: { x: x0 + 14, y: lastY + 17, hand: 'point' },
+      contact: { x: x0 + 12, y: touchY, hand: 'point', ...(touchRow < 0 ? { bend: -1 as const } : {}) },
     });
   }
 
-    // U-06: the novelty ring marks the chart's newest bar at accent/take moments
+    // U-06 + F17 (visual review): the novelty ring fires BESIDE the newest
+    // bar's cap — in the empty under-track zone below the row, right of the
+    // fill, clear of the value numeral (which sits above the bar).
   {
     const li = bars.length - 1;
     const lb = bars[li];
     const ly = topY + li * rowH;
-    heroRing(g, x0 + Math.min(chartW, (lb.value / yMax) * chartW), ly + 17, 110);
+    const capX = x0 + Math.min(chartW, (lb.value / yMax) * chartW);
+    heroRing(g, capX + 78, ly + 66, 62);
   }
 if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
 }
@@ -904,12 +936,15 @@ export function splitNumbersScene(g: SceneCtx): void {
 
   // B1/B2 — the Steward left of the panels, fingertip ON the first panel.
   // U17: he STAYS through the punch (the frame never loses its person).
+  // F14 (visual review — AIM AT THE PANELS, NOT THE NOTE): the point rect
+  // moves to the panel's MID-LEFT at the numeral band (below the shoulder
+  // line) — the arm reads as presenting the stat, not the corner note.
   if (stats.length > 0) {
     steward(g, px1 - 205, {
-      scale: 1.7,
-      groundY: H * 0.70,
+      scale: 1.8,
+      groundY: H * 0.72,
       look: 0.72,
-      pointAt: { x: px1, y: py + 40, w: 150, h: 100, touch: true, hand: 'point' },
+      pointAt: { x: px1 + 6, y: py + panelH * 0.62, w: 150, h: 90, touch: true, hand: 'point' },
     });
   }
 
@@ -964,17 +999,22 @@ export function pieChartScene(g: SceneCtx): void {
   // film broke identity (two mascots in one frame, one half-cropped by the
   // frame edge). The side Steward now presents the donut with a fingertip
   // ON the wedge rim (U13 contact verb), staged clear of the legend column.
+  // F12 (visual review — TOUCH THE RIM FROM OUTSIDE): the point rect moves
+  // to the donut's outer rim at 8 o'clock (the steward's side) — the
+  // fingertip kisses the ring's edge without the forearm crossing the
+  // chart mass (the 4:05 defect).
   steward(g, W * 0.15, {
-    scale: 1.7,
+    scale: 1.8,
     groundY: H * 0.70,
     look: 0.72,
     walkFrom: W * 0.02,
     walkMs: 1100,
-    pointAt: { x: cx - r * 0.72, y: cy + r * 0.42, w: r * 0.55, h: r * 0.5, touch: true, hand: 'point' },
+    pointAt: { x: cx - r * 0.94, y: cy + r * 0.34, w: r * 0.20, h: r * 0.20, touch: true, hand: 'point' },
   });
 
-  // U-06: the novelty ring fires on the donut at accent/take moments
-  heroRing(g, cx, cy, r * 0.72);
+  // U-06 + F17 (visual review): the novelty ring fires in the empty upper-
+  // left field beside the donut — never centered on the chart.
+  heroRing(g, cx - r * 1.12, cy - r * 0.62, r * 0.42);
   // the legend — value-forward rows on the right
   const lx = W * 0.60;
   const total = slices.reduce((n, x) => n + x.value, 0);
@@ -1600,14 +1640,33 @@ export function balanceScaleScene(g: SceneCtx): void {
     ctx.lineWidth = 2;
     roundRect(ctx, p.x - iw / 2 + 18, 118 - 74, iw - 36, 26, 6);
     ctx.stroke();
-    // B7 (Frame Audit): ingot text 25 → 30 with FIT-TO-PLATE — the text
-    // shrinks to the plate width (floor 22) instead of overflowing it.
-    let ingotFs = 30;
+    // B7 (Frame Audit): ingot text 30 → 34 with FIT-OR-GROW — the text
+    // shrinks only to a 30px floor; below that the PLATE GROWS to fit the
+    // text (F26: the film's own LABEL_FLOOR band on the central-metaphor
+    // set piece; "fit, don't slice" applies to the plate, not just the type).
+    let ingotFs = 34;
     setFont(ctx, ingotFs, 800, FONT_UI);
-    while (ingotFs > 22 && ctx.measureText(ingot).width > iw - 20) {
+    while (ingotFs > 30 && ctx.measureText(ingot).width > iw - 20) {
       ingotFs -= 1;
       setFont(ctx, ingotFs, 800, FONT_UI);
     }
+    const ingotW = ctx.measureText(ingot).width + 36;
+    const iwGrown = Math.max(iw, ingotW);
+    ctx.fillStyle = '#C9A25E';
+    roundRect(ctx, p.x - iwGrown / 2, 118 - 46, iwGrown, 40, 7);
+    ctx.fill();
+    ctx.strokeStyle = inkLine;
+    ctx.lineWidth = 2.4;
+    roundRect(ctx, p.x - iwGrown / 2, 118 - 46, iwGrown, 40, 7);
+    ctx.stroke();
+    // the ingot's top bar — the second weight of the stack
+    ctx.fillStyle = '#B3944E';
+    roundRect(ctx, p.x - iwGrown / 2 + 18, 118 - 74, iwGrown - 36, 26, 6);
+    ctx.fill();
+    ctx.strokeStyle = inkLine;
+    ctx.lineWidth = 2;
+    roundRect(ctx, p.x - iwGrown / 2 + 18, 118 - 74, iwGrown - 36, 26, 6);
+    ctx.stroke();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#20262F';
     ctx.fillText(ingot, p.x, 118 - 18);
@@ -1778,9 +1837,12 @@ export function stateMapScene(g: SceneCtx): void {
       // patch: the federal anchor rides as a SECOND CHIP beside the regime
       // chip (24px, shrink-to-fit) — never a free text line in the caption band
       const fed = 'FEDERAL EXEMPTION 2026: $15M PER PERSON';
+      // F27 (visual review): the shrink floor was 18px — sub-floor text the
+      // render log flagged (LABEL_FLOOR 22). The bound widens to 0.30W so
+      // the chip fits at the floor instead of shrinking past it.
       let fedSize = 24;
       setFont(ctx, fedSize, 600, FONT_UI);
-      while (ctx.measureText(fed).width > W * 0.26 && fedSize > 18) {
+      while (ctx.measureText(fed).width > W * 0.30 && fedSize > 22) {
         fedSize -= 1;
         setFont(ctx, fedSize, 600, FONT_UI);
       }
@@ -1868,11 +1930,15 @@ export function trioColumnsScene(g: SceneCtx): void {
     DAPT: { nodes: ['YOU', 'THE TRUST', 'CREDITORS BLOCKED'], caption: 'discretionary · future-proofed' },
   };
   // the hold splitter — a pure function of (t, group duration): 0 for the
-  // first half, a 2.4s-eased 60px slide at the seam, mirrored flow after.
+  // first half, a 2.4s-eased settle at the seam.
+  // F21 (visual review — MOTION WITH NO MEANING): the shipped ±60px slide
+  // + flow mirror re-staged the whole board mid-sentence at the 12s re-split
+  // — the "two systems fighting" read. The seam now carries a subtle 12px
+  // settle only; the mirror retires.
   const holdDur = g.d;
   const seamK = holdDur >= 12000 ? clamp01((g.t - holdDur * 0.5) / 2400) : 0;
-  const splitDx = seamK > 0 ? 60 * (1 - Math.pow(1 - seamK, 3)) : 0;
-  const splitMirror = seamK >= 1;
+  const splitDx = seamK > 0 ? 12 * (1 - Math.pow(1 - seamK, 3)) : 0;
+  const splitMirror = false;
 
   // B2/R2 (Frame Audit — BUILD-AWARE BOARD): the built columns always FILL
   // the content column, so no build state leaves half the frame as empty
@@ -1911,11 +1977,14 @@ export function trioColumnsScene(g: SceneCtx): void {
       // clear of the centered name lines (topY+136..+174) the shipped
       // topY+150 grip plated ("Domestic Asset Protection Trust", verified
       // 14:36). Benchmark: the host-vs-content guard envelope.
-      // U-01 sweep: the mark is LEFT OF THE BOARD for every column — the
-      // 150px gutter cannot hold a 1.7-rig figure (the col>=1 marks landed
-      // ON the previous card's chips; guard-verified). The arm presents
-      // toward the active column instead of gripping it.
-      const mark = x0 - 280; // U-01: body envelope clears the board edge (guard: 19-20px graze at -250)
+      // U-01 sweep + F13 (visual review — THE REACH THAT LANDS): for the
+      // second and third columns the mark moves INTO the inter-column
+      // gutter at a 1.5 rig (feet band 148px inside the 150px gutter) and
+      // the fingertip touches the ACTIVE column's left edge at the WHAT
+      // band — below the shoulder line, so the point LANDS on the tool
+      // being narrated instead of parking mid-air beside card one (the
+      // 13:20/14:50 defect). Col 0 keeps the left-of-board header grip.
+      const mark = col === 0 ? x0 - 280 : colX - gap / 2;
       const walkFrom = Math.max(120, x0 - 380);
       // R7 (Frame Audit U6 — NOVELTY BEATS): verb-swap at 30% of the group
       // swaps the presenter's gesture (present → thumbUp → shrug) — a visible
@@ -1925,15 +1994,18 @@ export function trioColumnsScene(g: SceneCtx): void {
       const verbSwaps = nbs.filter((nb) => nb.kind === 'verb-swap' && g.t >= nb.at).length;
       const gestures = ['present', 'thumbUp', 'shrug'];
       steward(g, mark, {
-        scale: 1.7,
+        scale: col === 0 ? 1.7 : 1.5,
         groundY: H * 0.72, // U-01: feet band clears the caption pill band
         look: 0.72,
         walkFrom,
         walkMs: trioWalkMs,
         gesture: gestures[Math.min(verbSwaps, 2)],
         ...(col === 0
-          ? { contact: { x: colX - 6, y: topY + 64, hand: 'fist' } }
-          : { pointAt: { x: colX - 40, y: topY + 40, w: cw + 80, h: chh - 80, hand: 'point' } }),
+          ? { contact: { x: colX - 6, y: topY + 150, hand: 'fist' } }
+          // F13b iterate (panel): on PRICE beats the WHAT band is absent —
+          // the touch moves to the verdict pill's zone so the raised arm
+          // still reads ON the active column.
+          : { pointAt: { x: colX - 6, y: isPrice ? topY + 470 : topY + 300, w: 120, h: 80, touch: true, hand: 'point' } }),
       });
     } else {
       steward(g, x0 - 130, {
@@ -2062,10 +2134,19 @@ export function trioColumnsScene(g: SceneCtx): void {
           ctx.save();
           ctx.globalAlpha = fa * (active ? 1 : 0.55);
           const order = splitMirror ? [2, 1, 0] : [0, 1, 2];
-          const bw = Math.max(120, Math.min(210, cw * 0.24));
-          const bh = Math.min(60, band - 30);
+          // F27 (visual review — THE SUB-FLOOR FLOW): the mechanic nodes
+          // were 19px text in 60px boxes — under the film's own 22px floor
+          // (the render log flagged it). The nodes grow to 84px boxes with
+          // 30px text — the film's tool mechanics read at the 320 twin.
+          // Panel iterate: the box width derives FROM the pitch — three
+          // nodes + two arrow gaps must fit the card inset (24px) with
+          // >= 22px of arrow gap, or the chips eat each other (the 800s
+          // collision the panel caught).
+          const inset = 24;
+          const bw = Math.max(140, Math.min(170, (cw - inset * 2) / 3 - 24));
+          const bh = Math.min(84, band - 26);
           const midLift = -10;
-          const nxs = order.map((oi) => x + 40 + oi * ((cw - 80 - bw) / 2));
+          const nxs = order.map((oi) => x + inset + oi * ((cw - inset * 2 - bw) / 2));
           const ny = bandY + bh / 2;
           // the arrows first (behind the nodes)
           ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
@@ -2094,18 +2175,25 @@ export function trioColumnsScene(g: SceneCtx): void {
             ctx.lineWidth = 1.8;
             ctx.stroke();
             ctx.fillStyle = PALETTE.ink;
-            setFont(ctx, 19, 600, FONT_UI);
-            ctx.textAlign = 'center';
+            // F27 + panel iterate: 30px floor with shrink-to-fit — a long
+            // segment never crowds its box (the text width gates the size,
+            // floor 26 — still far above the retired 19px).
+            setFont(ctx, 30, 600, FONT_UI);
             const words = label.split(' ');
             const l1 = words.slice(0, Math.ceil(words.length / 2)).join(' ');
             const l2 = words.slice(Math.ceil(words.length / 2)).join(' ');
-            ctx.fillText(l1, bx + bw / 2, by + bh / 2 - 3);
-            if (l2) ctx.fillText(l2, bx + bw / 2, by + bh / 2 + 16);
+            let nodeFs = 30;
+            while (nodeFs > 26 && Math.max(ctx.measureText(l1).width, l2 ? ctx.measureText(l2).width : 0) > bw - 14) {
+              nodeFs -= 1;
+              setFont(ctx, nodeFs, 600, FONT_UI);
+            }
+            ctx.fillText(l1, bx + bw / 2, by + bh / 2 - 8);
+            if (l2) ctx.fillText(l2, bx + bw / 2, by + bh / 2 + 24);
           });
-          setFont(ctx, 21, 600, FONT_UI);
+          setFont(ctx, 24, 600, FONT_UI);
           ctx.fillStyle = PALETTE.goldInk;
           ctx.textAlign = 'center';
-          ctx.fillText(flow.caption, x + cw / 2, bandY + bh + 22);
+          ctx.fillText(flow.caption, x + cw / 2, bandY + bh + 26);
           ctx.restore();
         }
       }

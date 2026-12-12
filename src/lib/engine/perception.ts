@@ -57,7 +57,13 @@ export const AMP = {
    *  frame strips measured the re-damped holds as "a breathing statue"
    *  at feed; 20px restores the visible settle (17px hip travel at rig
    *  2.4) while the hero windows still run 2-3x this register. */
-  weightShift: 34,
+  // U5 (visual review — THE UNSTEADY SWAY): 34 local units at the hero rig
+  // (~2.4-2.6) is ~87 screen px of hip travel per 7.2s cycle — the figure
+  // visibly sways side to side on holds (read as unsteady, not alive).
+  // The register returns to 12 (≈28px screen at the hero rig): a visible
+  // weight swap, under the sway threshold. The alive-hold still comes from
+  // the breath + blink + the 4.5s gesture clock.
+  weightShift: 12,
   /** Shoulder counter-rotation, deg.
    *  AUDIT-ROUND-3: 7.0 -> 4.5 — a counter-line, not a shrug.
    *  PHASE 3 (hold-life re-raise): 4.5 -> 6.0 — the counter-line rides

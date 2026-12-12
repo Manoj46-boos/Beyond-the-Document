@@ -224,7 +224,7 @@ export function bigTextScene(g: SceneCtx): void {
   lines.forEach((ln, i) => {
     // D5: the statement starts arriving at t=0 (a 380ms fade-in) — the
     // group's first frame already carries the arriving line.
-    const la = clamp01((t - i * 240) / 240); // U-6b: 380 → 240ms — statement lines commit in 8 frames, not 12
+    const la = clamp01((t - i * 170) / 200); // U-6b + F19: 240 → 170ms pitch — the statement commits while the dolly releases (no buffering read)
     if (la <= 0) return;
     const sizeI = lineSizes[i];
     // the slam — a scale drop with an easeOutBack settle at the hero register
@@ -801,28 +801,41 @@ export function scorecardScene(g: SceneCtx): void {
   });
 
   // the footer verdict line (after layer 5)
+  // F18 (visual review — THE SAVE FRAME'S TEXT-ON-TEXT): the verdict line
+  // drew at the rows' bottom edge — INSIDE the karaoke caption band (the
+  // pill top ≈796) — and the serif threaded through the pill (17:43). The
+  // verdict moves to the HEADER ZONE (under the kicker, y 0.115H): the
+  // save frame's takeaway reads at the top, the captions own the bottom,
+  // and a hard guard keeps any future footer above the pill band.
   if (focus === 4) {
     const fa = clamp01((t - 1600) / 500);
     if (fa > 0) {
+      const footerY = H * 0.132;
       ctx.save();
       ctx.globalAlpha = fa;
       setFont(ctx, 42, 700, FONT_DISPLAY);
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.textAlign = 'center';
-      ctx.fillText('A plan is finished when all five are true.', W * 0.595, Math.min(topY + 5 * (rowH + rowGap) + 76, CAPTION_GUARD));
+      ctx.fillText('A plan is finished when all five are true.', W * 0.63, footerY);
       ctx.restore();
+      registerText('scorecard-footer', W * 0.63 - 330, footerY - 34, 660, 44, true);
       declareOnScreenHeadline('a plan is finished when all five are true');
     }
   } else if (focus < 0) {
     const fa = clamp01((t - 1300) / 500);
     if (fa > 0) {
+      // same law as the verdict: the intro footer lifts to the HEADER zone
+      // (right of the kicker, clear of rows AND captions — the 740px cap
+      // still sat INSIDE row 5's plate and crossed its checklist text).
+      const footerY = H * 0.132;
       ctx.save();
       ctx.globalAlpha = fa;
       setFont(ctx, 38, 500, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
       ctx.textAlign = 'center';
-      ctx.fillText('run your own plan against it — or better, run it with your attorney', W * 0.595, topY + 5 * (rowH + rowGap) + 60);
+      ctx.fillText('run your own plan against it — or better, run it with your attorney', W * 0.595, footerY);
       ctx.restore();
+      registerText('scorecard-footer-intro', W * 0.595 - 420, footerY - 30, 840, 40, true);
     }
   }
 

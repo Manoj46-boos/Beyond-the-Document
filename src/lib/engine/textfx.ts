@@ -589,58 +589,12 @@ export function drawChapterCard(
   // eased distance, feet planted) at 0.55 rig. The sign board carries the
   // chapter number and an arrow chevron aimed at the title; the pole
   // plants as the walk reaches it.
-  {
-    const sy = H * 0.78;
-    ctx.save();
-    ctx.globalAlpha = a;
-    // signpost: pole + tilted board with the chapter number + chevron
-    const wp = clamp01(t / 700);
-    const px = 196;
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.45);
-    ctx.lineWidth = 6;
-    ctx.lineCap = 'round';
-    ctx.globalAlpha = a * wp;
-    ctx.beginPath();
-    ctx.moveTo(px, sy + 6);
-    ctx.lineTo(px, sy - 148);
-    ctx.stroke();
-    ctx.save();
-    ctx.translate(px, sy - 148);
-    ctx.rotate(-0.05);
-    setFont(ctx, 26, 700);
-    const label = `CH. ${String(index).padStart(2, '0')}`;
-    const bw = ctx.measureText(label).width + 92;
-    ctx.fillStyle = PALETTE.goldWash;
-    roundRect(ctx, -14, -46, bw, 56, 12);
-    ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = PALETTE.gold;
-    roundRect(ctx, -14, -46, bw, 56, 12);
-    ctx.stroke();
-    ctx.fillStyle = PALETTE.goldInk;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, 0, -17);
-    // arrow chevron pointing at the title
-    ctx.strokeStyle = PALETTE.goldInk;
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(bw - 62, -18);
-    ctx.lineTo(bw - 42, -18);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(bw - 50, -27);
-    ctx.lineTo(bw - 38, -18);
-    ctx.lineTo(bw - 50, -9);
-    ctx.stroke();
-    ctx.restore();
-    // E2 (Frame Audit — CHAPTER-CARD DIET): the 0.55-rig signpost host
-    // (~142px tall → ~24px at the feed twin) retires. A 1.8s flash frame
-    // keeps five nameable layers — numeral, emblem, rule, kicker, title,
-    // rail, map — every one above feed scale. Benchmark: the report's
-    // "sub-gate decoration is deleted, not faded" furniture law.
-    ctx.restore();
-  }
+  // U9 (visual review — THE STRAY GOLD BAR): the signpost's pole block
+  // kept drawing after the signpost host retired (E2) — a bare gold bar
+  // at x=196 on every chapter card's left edge, decoration with no
+  // subject. The whole pole+board block retires with the host; the card's
+  // five nameable layers (numeral, emblem, rule, kicker, title, rail)
+  // carry the frame alone.
   ctx.restore();
 }
 

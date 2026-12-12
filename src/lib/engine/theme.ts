@@ -651,7 +651,11 @@ export function drawRoomRail(
 ): void {
   ctx.save();
   ctx.lineCap = 'round';
-  let startX = W * 0.17;
+  // F25 (visual review — CHROME AIR): the rail used to start immediately
+  // right of the watermark (two fixed systems touching at whisper
+  // contrast). The rail now starts at ≥ 0.46W — clear air between the
+  // channel lockup and the WHY/HOW/WHAT chips.
+  let startX = W * 0.46;
   if (channelName) {
     ctx.font = '600 ' + TYPE_FLOOR + 'px Inter, sans-serif';
     startX = Math.min(W * 0.62, Math.max(startX, 82 + ctx.measureText(channelName.toUpperCase()).width + 30));

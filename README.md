@@ -114,3 +114,18 @@ tools/render-harness.mjs        ← the node-side QA lens (frames + clips + mix)
 ---
 
 *Not legal or tax advice — the disclaimer is in the video itself, exactly as the script specifies.*
+
+## 4 · Rendering on Kaggle (CPU) and publishing to Hugging Face
+
+The studio render needs a Chromium tab (WebCodecs). On Kaggle use the node
+harness — same engine, same frames, CPU only — then publish with U10's tool:
+
+```bash
+!apt-get -y install ffmpeg
+!npm install
+!node tools/render-harness.mjs --clip 0-60000 --out part1.mp4   # any [ms]-[ms] range
+!HF_TOKEN=hf_xxx node tools/publish-hf.mjs --repo <user>/<dataset> --file part1.mp4
+```
+
+QA passes: `BTD_QA=1 node tools/render-harness.mjs --t 55000` prints the
+render-time composition-floor warnings (U07) to the log.

@@ -335,8 +335,10 @@ function cameraV2(
     const pushT = easeInOutSine(clamp01((gt - 1600) / Math.max(1, groupDur - 1600)));
     camScale = 1.0 + 0.06 * pushT;
   } else if (isStatement) {
-    // STATEMENT: dead still for 500ms, then the dolly releases into it.
-    const rel = easeInOutSine(clamp01((gt - 500) / Math.max(1, groupDur - 500)));
+    // STATEMENT: still for 280ms (the hard-cut emphasis beat — shortened
+    // from 500ms per F19: ~1.5s of near-empty frame read as buffering),
+    // then the dolly releases into it.
+    const rel = easeInOutSine(clamp01((gt - 280) / Math.max(1, groupDur - 280)));
     camScale = 0.94 + (AMP.bigTextDolly + 0.04) * rel;
   } else {
     const target = sceneType === 'bigText' ? AMP.bigTextDolly : isComparison ? -0.036 : AMP.scenePush;
@@ -360,8 +362,8 @@ function cameraV2(
   // PLAYBOOK D1: the recoil waits out the 500ms dead-still window (the
   // hard cut lands FIRST; the wind-up belongs to the release, not the
   // statement's arrival).
-  if (sceneType === 'bigText' && gt > 500 && gt < 1200) {
-    camScale *= 1 - AMP.anticipation * Math.sin(((gt - 500) / 700) * Math.PI);
+  if (sceneType === 'bigText' && gt > 280 && gt < 980) {
+    camScale *= 1 - AMP.anticipation * Math.sin(((gt - 280) / 700) * Math.PI);
   }
   // slow consistent drift, always screen-left-to-right (no beatIndex term)
   // PREMIUM UPGRADE FIX 4 (100-judge critique §5.1): 22/13 → 52/32 — the
@@ -1009,6 +1011,20 @@ export function drawFrame(
   // the frame's own registered rects (the chrome registers separately, so
   // it never measures itself).
   const chromeA = registeredAreaFraction(1920, 1080) < 0.18 ? 0.5 : 1;
+  // U07 (visual review — THE COMPOSITION FLOOR AT RENDER TIME): the
+  // occupancy floors (host figure ≥ 10% frame area, data hero ≥ 18%) were
+  // harness-only assertions. With BTD_QA=1 the render itself now warns
+  // when a frame's registered content sits under its family floor — a
+  // staging regression is visible in the render log, not only in the QA
+  // sweep. (Gated so production logs stay clean.)
+  if (process.env.BTD_QA) {
+    const fam = familyOf(beat.beat.scene.type);
+    const frac = registeredAreaFraction(1920, 1080);
+    const floor = fam === 'host' ? 0.10 : 0.18;
+    if (frac < floor) {
+      console.warn(`[occupancy] ${beat.beat.scene.type} @${Math.round(t)}ms registered ${(frac * 100).toFixed(1)}% < ${Math.round(floor * 100)}% floor (${fam})`);
+    }
+  }
   {
     const rf = getRoomFamily();
     if (rf) {
@@ -1148,7 +1164,10 @@ export function drawFrame(
       // transition frames at full value). Halve it: still softens jaggies,
       // no longer reads as a flicker. Same for the chapter-boundary data
       // veil: 0.22 -> 0.12 (the exit truck carries the transition).
-      white = Math.max(white, 0.045 * (1 - enterP));
+      // F19 (visual review — NO BUFFERING READ): the dip halves again
+      // (0.045 -> 0.022) — combined with the 280ms statement release the
+      // cut into a statement no longer opens as a dark near-empty frame.
+      white = Math.max(white, 0.022 * (1 - enterP));
     if (white > 0.004) {
       ctx.save();
       ctx.globalAlpha = white;
@@ -1220,9 +1239,17 @@ export function drawFrame(
   // texts fighting). One row keeps the pill high; the strip keeps its band.
   const isOneRowScene =
     isHostScene || beat.beat.scene.type === 'splitNumbers' || beat.beat.scene.type === 'endScreen';
+  // F29 (visual review — THE BUSY BOTTOM FIFTH): every data-family scene
+  // carries the source tag at the bottom edge AND a 2-row caption pill —
+  // the frame's lower fifth was permanently stacked. Data scenes cap to a
+  // one-row pill (host scenes already did); the source tag keeps its line.
+  const isStatementType = beat.beat.scene.type === 'bigText' || beat.beat.scene.type === 'stampCard' || beat.beat.scene.type === 'scorecard';
+  const isDataScene = !isHostScene && !isStatementType &&
+    ['statCards', 'barsCompare', 'splitNumbers', 'pieChart', 'dotGrid',
+     'stackDiagram', 'balanceScale', 'stateMap', 'trioColumns'].includes(beat.beat.scene.type);
   drawCaptions(ctx, W, H, t, tl.captionLines, {
     mode: opts.captions,
-    maxRows: isOneRowScene ? 1 : 2,
+    maxRows: isOneRowScene || isDataScene ? 1 : 2,
     maxWords: isOneRowScene ? 5 : 6, // S9: quieter windows
     // PHASE-0 (§7-D2): the 16:9 path opts into the caption-vs-headline
     // dedup — while a scene's serif headline is on screen, the karaoke

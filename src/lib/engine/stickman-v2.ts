@@ -122,7 +122,13 @@ const BODY_MASS = '#7A5D10';
 // sat within ~6 luminance points of the field and vanished, collapsing the
 // torso into one solid tan mass. Benchmark: premium mascot = nameable
 // layered clothing (the Becker silhouette law the film already cites).
-const OUTFIT = { tee: '#3A4458', vest: '#C9A25E', trouser: '#1B2434' } as const;
+// U1 (visual review Part 3 — THE PREMIUM BODY): the shirt is IVORY — the
+// same value family as the limbs — so the figure reads as one drawn body
+// with ONE gold accent and ONE dark lower half (nameable at 320px). The
+// old #3A4458 tee + chest-only vest panel rendered as a mustard bib on a
+// navy swimsuit; the waistcoat now spans chest-to-hip over the ivory
+// shirt with a real V neckline, hem rule and buttons.
+const OUTFIT = { tee: '#F6F1E3', shirtShade: '#E7DFC9', vest: '#C9A25E', vestDeep: '#96763B', trouser: '#1B2434' } as const;
 /** AUDIT-ROUND-3 iter-2 (ONE INK, ALL FOUR LIMBS): the gold near-arm
  *  sleeve (ARM_MASS) read to the re-review panel as "the near limb
  *  darker/warmer in tone than the far — the mismatched limb shading
@@ -1013,7 +1019,7 @@ export function handGlyph(
     roundRect(ctx, -s * 0.42, -s * 0.34, s * 0.56, s * 0.7, s * 0.26);
     if (contour) {
       ctx.strokeStyle = INK_CONTOUR;
-      ctx.lineWidth = 4.2 / rigScale;
+      ctx.lineWidth = Math.max(1.6, 2.6 / rigScale); // F03: the 4.2 contour outweighed the ivory fill at working rigs (the grey mitt)
       ctx.stroke();
     }
     ctx.restore();
@@ -1106,7 +1112,7 @@ export function handGlyph(
     roundRect(ctx, -s * 0.62, -s * 0.44, s * 0.84, s * 0.9, s * 0.4);
     if (contour) {
       ctx.strokeStyle = INK_CONTOUR;
-      ctx.lineWidth = 4.2 / rigScale;
+      ctx.lineWidth = Math.max(1.6, 2.6 / rigScale); // F03: the 4.2 contour outweighed the ivory fill at working rigs (the grey mitt)
       ctx.stroke();
     }
     ctx.restore();
@@ -1157,7 +1163,7 @@ export function handGlyph(
     // contour — one drawer for every mass on the figure.
     if (contour) {
       ctx.strokeStyle = INK_CONTOUR;
-      ctx.lineWidth = 4.2 / rigScale;
+      ctx.lineWidth = Math.max(1.6, 2.6 / rigScale); // F03: the 4.2 contour outweighed the ivory fill at working rigs (the grey mitt)
       ctx.stroke();
     }
     ctx.restore();
@@ -1223,7 +1229,7 @@ export function handGlyph(
     // A1 (ONE LINE LANGUAGE): the pinch's folded mass takes the ink contour.
     if (contour) {
       ctx.strokeStyle = INK_CONTOUR;
-      ctx.lineWidth = 4.2 / rigScale;
+      ctx.lineWidth = Math.max(1.6, 2.6 / rigScale); // F03: the 4.2 contour outweighed the ivory fill at working rigs (the grey mitt)
       ctx.stroke();
     }
     ctx.restore();
@@ -1309,7 +1315,7 @@ export function handGlyph(
   ctx.beginPath();
   roundRect(ctx, -s * 0.65, -s * 0.46, s * 1.3, s * 0.98, s * 0.44);
   ctx.strokeStyle = INK_CONTOUR;
-  ctx.lineWidth = 4.2 / rigScale;
+  ctx.lineWidth = Math.max(1.6, 2.6 / rigScale); // F03: the 4.2 contour outweighed the ivory fill at working rigs (the grey mitt)
   ctx.stroke();
   ctx.restore();
   return;
@@ -2372,8 +2378,11 @@ export function drawStickmanV2(
     // trapezius read). A filled capsule reads as clip-art; a stroked
     // contour reads as drawn. Stroke runs INSIDE the fill edge so the
     // silhouette width is unchanged for the collision guard.
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 3.5;
+    // U1 (visual review): with the IVORY shirt the contour must be the
+    // dark ink (INK_CONTOUR) — the old ivory-on-ivory outline vanished
+    // and the silhouette went soft. The prof keeps his ink-on-ink read.
+    ctx.strokeStyle = prof ? ink : INK_CONTOUR;
+    ctx.lineWidth = prof ? 3.5 : 3.2;
     ctx.stroke();
     // P1 — THE GOLD VEST PANEL: U1/A1 — the vest becomes a WAISTCOAT span
     // (0.34..0.80: chest band only), so the dark tee shows at the belly
@@ -2383,19 +2392,42 @@ export function drawStickmanV2(
     // the worker does NOT wear the brand vest — the gray-ink torso is his
     // silhouette (the gold vest is the host's alone).
     if (!prof && !worker) {
+      // U1 (visual review Part 3 — THE WAISTCOAT): a real garment over the
+      // ivory shirt — chest-to-hip span (0.28..0.86), V neckline from the
+      // top edge to the sternum apex (0.55), two buttons, one hem rule.
+      // Gold-on-ivory reads as clothing; the old chest-only panel over the
+      // navy tee read as a mustard bib on a swimsuit.
       ctx.fillStyle = OUTFIT.vest;
       ctx.beginPath();
-      ctx.moveTo(rX(0.34, wW * 0.90), rY(0.34, wW * 0.90));
-      ctx.quadraticCurveTo(rX(0.58, wW * 0.96), rY(0.58, wW * 0.96), rX(0.70, wC * 0.82), rY(0.70, wC * 0.82));
-      ctx.quadraticCurveTo(rX(0.76, wC * 0.80), rY(0.76, wC * 0.80), rX(0.80, wS * 0.78), rY(0.80, wS * 0.78));
-      ctx.lineTo(lX(0.80, wS * 0.78), lY(0.80, wS * 0.78));
-      ctx.quadraticCurveTo(lX(0.76, wC * 0.80), lY(0.76, wC * 0.80), lX(0.70, wC * 0.82), lY(0.70, wC * 0.82));
-      ctx.quadraticCurveTo(lX(0.58, wW * 0.96), lY(0.58, wW * 0.96), lX(0.34, wW * 0.90), lY(0.34, wW * 0.90));
+      ctx.moveTo(rX(0.16, wW * 0.90), rY(0.16, wW * 0.90));
+      ctx.quadraticCurveTo(rX(0.44, wW * 0.94), rY(0.44, wW * 0.94), rX(0.70, wC * 0.82), rY(0.70, wC * 0.82));
+      ctx.quadraticCurveTo(rX(0.78, wC * 0.80), rY(0.78, wC * 0.80), rX(0.86, wS * 0.76), rY(0.86, wS * 0.76));
+      // the V neckline — down the chest to the sternum apex and back
+      ctx.lineTo(rX(0.80, wS * 0.28), rY(0.80, wS * 0.28));
+      ctx.lineTo(rX(0.55, 1.5), rY(0.55, 1.5));
+      ctx.lineTo(lX(0.80, wS * 0.28), lY(0.80, wS * 0.28));
+      ctx.lineTo(lX(0.86, wS * 0.76), lY(0.86, wS * 0.76));
+      ctx.quadraticCurveTo(lX(0.78, wC * 0.80), lY(0.78, wC * 0.80), lX(0.70, wC * 0.82), lY(0.70, wC * 0.82));
+      ctx.quadraticCurveTo(lX(0.52, wW * 0.94), lY(0.52, wW * 0.94), lX(0.28, wW * 0.88), lY(0.28, wW * 0.88));
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = INK_CONTOUR;
+      ctx.lineWidth = 2.4;
       ctx.stroke();
+      // the hem rule — one ink line at the vest's bottom edge
+      ctx.strokeStyle = INK_CONTOUR;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(lX(0.16, wW * 0.90), lY(0.16, wW * 0.90));
+      ctx.lineTo(rX(0.16, wW * 0.90), rY(0.16, wW * 0.90));
+      ctx.stroke();
+      // buttons — two ink dots on the center line below the apex
+      ctx.fillStyle = INK_CONTOUR;
+      for (const bh of [0.46, 0.60]) {
+        ctx.beginPath();
+        ctx.arc(rX(bh, 0) + tdx * 0.02, rY(bh, 0) + tdy * 0.02, 1.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
       // U8 (§P1 — OWN THE SILHOUETTE): the POCKET-WATCH FOB on the estate
       // beats (the te-* sceneKeys) — the second ownable, theme-true detail.
       // A short gold chain drops from the vest's lower edge to the watch
@@ -2445,15 +2477,14 @@ export function drawStickmanV2(
         ctx.lineTo(kx + u * 0.95, ky + u);
         ctx.stroke();
       }
-      // the deep-V notch — the tee shows through the vest's opening.
-      // U1/A1: re-fit to the waistcoat span (vest top edge 0.80, apex at
-      // mid-chest 0.55) — the shipped notch started at the shoulders,
-      // above the vest's new top edge.
-      ctx.fillStyle = OUTFIT.tee;
+      // the deep-V notch — the shirt shows through the vest's opening.
+      // U1: the shaded ivory (shirtShade) keeps the V readable on the
+      // ivory shirt; the old tee-colored notch vanished with the new shirt.
+      ctx.fillStyle = OUTFIT.shirtShade;
       ctx.beginPath();
-      ctx.moveTo(rX(0.78, wS * 0.30), rY(0.78, wS * 0.30));
-      ctx.lineTo(rX(0.55, 0), rY(0.55, 0));
-      ctx.lineTo(lX(0.78, wS * 0.30), lY(0.78, wS * 0.30));
+      ctx.moveTo(rX(0.80, wS * 0.26), rY(0.80, wS * 0.26));
+      ctx.lineTo(rX(0.55, 0.5), rY(0.55, 0.5));
+      ctx.lineTo(lX(0.80, wS * 0.26), lY(0.80, wS * 0.26));
       ctx.closePath();
       ctx.fill();
       // C3 FIX (market review §2.1 — THE VEST MONOGRAM): the small K
@@ -2480,6 +2511,14 @@ export function drawStickmanV2(
     // shade edge, plus the waist rule as the garment boundary. prof/worker
     // keep the grounding ellipse (cast-by-value: their torso mass).
     if (!prof && !worker) {
+      // U1 (visual review — ONE HIP BLOCK): the two trouser wedges left an
+      // ivory torso triangle visible between the thighs (the "swim shorts
+      // + stockings" read). A single navy hip mass under the wedges closes
+      // the gap — the lower body reads as one garment.
+      ctx.fillStyle = OUTFIT.trouser;
+      ctx.beginPath();
+      ctx.ellipse(tx0 + tdx * 0.04, ty0 + tdy * 0.05, wH * 1.08, wH * 0.74, Math.atan2(tdx, -tdy), 0, Math.PI * 2);
+      ctx.fill();
       const thigh = (sgn: number): void => {
         const cxm = sgn * wH * 0.52;
         // U-2.2 (this review — FULL TROUSERS): the wedge ran waist →
@@ -2552,17 +2591,10 @@ export function drawStickmanV2(
       ctx.stroke();
     }
   }
-  // V4/U4d: the scarf tail draws AFTER the torso — the body occludes the
-  // root, and with the back-UP rest direction the flick can never reach
-  // the far hand's hang zone (the wrist-object composite is dead).
-  if (r.scarf !== false && !prof && scale >= 0.9) {
-    const talkEnv0 = r.talk ?? 0;
-    scarfTail(ctx, neckX - 3, neckY + 2, 0, SCARF_MAIN, SCARF_DEEP,
-      // A5: the tail's anchor register carries the accent strikes — the
-      // cloth answers the body's emphasis beats (the follow-through layer).
-      t, seed, r.walkPhase !== undefined ? 1.6 : 1,
-      1 + talkEnv0 * 1.2 + (r.smear ?? 0) * 2.5);
-  }
+  // U6 (visual review — ONE SCARF SYSTEM): the back-flick scarfTail chain
+  // is retired — the forward tail + knot + collar block below is the ONE
+  // crimson signature. Two ribbons (one back, one front) read as two
+  // scarves at feed scale and doubled the red mass over the vest.
   // (AUDIT-ROUND-3, Fix 1: the torso rim light is RETIRED — the close-up
   // panel read it as "the white neck/chest stripe is unexplained - the
   // brightest value on the body and it's arbitrary". The body's light
@@ -3049,10 +3081,17 @@ export function drawStickmanV2(
     // press-point shadow deepens one register (0.30 → 0.42) and widens
     // (24x10 → 30x12) so the junction reads at feed scale on both cream
     // and white surfaces.
-    ctx.fillStyle = rgba(PALETTE.shadow, 0.42);
-    ctx.beginPath();
-    ctx.ellipse(hand.ex, hand.ey, 30, 12, Math.PI / 2 - pose.rAL * D2R, 0, Math.PI * 2);
-    ctx.fill();
+    // F03 (visual review — THE GREY MITT): 0.42 alpha at 30x12 printed a
+    // grey oval that outweighed the ivory glyph at working rigs — the hand
+    // read as a dirty mitt. The press shadow softens to 0.20 alpha,
+    // 22x9, and retires below rig 1.2 (the feed twin needs no pressure
+    // mark; the ivory glyph must own the read).
+    if (scale >= 1.2) {
+      ctx.fillStyle = rgba(PALETTE.shadow, 0.20);
+      ctx.beginPath();
+      ctx.ellipse(hand.ex, hand.ey, 22, 9, Math.PI / 2 - pose.rAL * D2R, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
   // P0-2 + AUDIT-2 / 1.3 (report §10.2, C5): TWO GLYPHS — the fan at hero
   // scale, the mitten below rig scale 0.85 (BLUEPRINT: threshold 1.0 ->

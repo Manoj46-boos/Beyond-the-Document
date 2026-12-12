@@ -113,13 +113,17 @@ export const POSES: Record<string, Pose> = {
   // bearing (with pelvisTilt + it carries the weight), right leg easy,
   // head committing toward the content side. The figure now rests like
   // a person waits, not like a puppet hangs.
-  idle: { ...base(), lean: 5, pelvisTilt: 11, shoulderTilt: -6, headTilt: -2, lLU: -6, lLL: -1, rLU: 16, rLL: 10, lAU: -16, lAL: -34, rAU: 12, rAL: 40 },
+  idle: { ...base(), lean: 5, pelvisTilt: 11, shoulderTilt: -6, headTilt: -2, lLU: -6, lLL: -1, rLU: 16, rLL: 10, lAU: 10, lAL: 22, rAU: -14, rAL: -36 },
   // U9 (§P1 — MAKE HOLDS ALIVE): the MIRRORED idle — the contrapposto
   // swap's second key. Same stance, weight on the OTHER hip: left/right
   // limb keys exchange and every lateral tilt flips sign. Every ~6s a
   // hold blends idle → idleMirror over 600ms — the weight visibly swaps
   // hips instead of the figure standing at parade rest for 40 seconds.
-  idleMirror: { ...base(), lean: -5, pelvisTilt: -11, shoulderTilt: 6, headTilt: 2, lLU: 16, lLL: 10, rLU: -6, rLL: -1, lAU: 12, lAL: 40, rAU: -16, rAL: -34 },
+  // F08 (visual review — ARMS PINNED BACK): the near arm re-keys FORWARD
+  // of the hip line (hand rests in front of the thigh, elbow bent) and
+  // the far arm relaxes slightly back — the resting read is "hands in
+  // front", never "waiting at a bus stop".
+  idleMirror: { ...base(), lean: -5, pelvisTilt: -11, shoulderTilt: 6, headTilt: 2, lLU: 16, lLL: 10, rLU: -6, rLL: -1, lAU: -14, lAL: -36, rAU: 10, rAL: 22 },
   // B13 (Visual Quality Audit — THE CAMERA DOES ALL THE ACTING): the
   // sentence-spring poses are the body's own voice — their gesture
   // register rises ~28% so the BODY carries the energy the camera
@@ -408,8 +412,20 @@ export class Stickman {
             : ['talkA', 'talkB', 'present', 'count2', 'pointR', 'count3', 'talkC'];
         const pick = (id: string): Pose =>
           POSES[list[Math.min(list.length - 1, Math.floor(hashStr(id) * list.length))]];
-        const cyc = pick(opts.sentenceId);
-        const prevPose = pick(opts.prevSentenceId ?? opts.sentenceId);
+        // F20 (retention pacing — THE 4.5S GESTURE CLOCK): a long sentence
+        // must not park one gesture (the market law: a visible change every
+        // ~4.5s on holds). Every 4.5s of sentence time the gesture advances
+        // one vocabulary slot — guaranteed different, no hash collision —
+        // and the SAME spring replays the strike from the previous slot's
+        // settled pose, so anticipation → overshoot → settle replays on the
+        // rotation with continuity exact at each boundary. Pure f(t).
+        const ROTATE_MS = 4500;
+        const stRaw = opts.sentenceT ?? 1e9;
+        const gSlot = Math.floor(Math.max(0, stRaw) / ROTATE_MS);
+        const idx0 = Math.min(list.length - 1, Math.floor(hashStr(String(opts.sentenceId)) * list.length));
+        const poseForSlot = (k: number): Pose => POSES[list[(idx0 + k) % list.length]];
+        const cyc = poseForSlot(gSlot);
+        const prevPose = gSlot > 0 ? poseForSlot(gSlot - 1) : pick(opts.prevSentenceId ?? opts.sentenceId);
         // AUDIT-2 / 1.6 (report §10.2, M1/M2 + §10.3): ARCS, CASCADE and
         // ANTICIPATION on every sentence gesture —
         //  • ANTICIPATION: the first 150ms blends the pose 30% AWAY from
@@ -422,7 +438,7 @@ export class Stickman {
         //  • ARC: while the spring runs, the wrists bias outward so the
         //    hand traces a curve through space, not a straight line.
         // All pure functions of (t, sentence data) — scrub-safe.
-        const st = opts.sentenceT ?? 1e9;
+        const st = gSlot > 0 ? stRaw - gSlot * ROTATE_MS : stRaw;
         // 100-JUDGE AUDIT (Part 9.2 — REAL OVERSHOOT). The shipped 9%
         // overshoot (damping 14) was below the perceptual threshold for
         // "the hand struck the pose" at phone scale — it read as "the
@@ -690,6 +706,14 @@ export class Stickman {
       const leadP = easeOutCubic(1 - opts.sentenceT / 450);
       pose = { ...pose, headYaw: (pose.headYaw ?? 0) + HERO.headLeadDeg * leadP * (opts.pointBias === 'left' ? -1 : 1) };
     }
+    // U03 (visual review — THE TAKE ON EVERY LONG HOLD): at each 4.5s
+    // gesture-clock boundary the take grammar fires ONCE (2-frame hold +
+    // 20% overshoot + blink + damped settle) under the incoming gesture —
+    // the recognition beat lands WITH the rotation strike, on every long
+    // sentence, not only on the 7 reaction-window keys. Pure f(t).
+    if (opts.speaking && typeof opts.sentenceT === 'number' && opts.sentenceT >= 4500 && opts.sentenceT < 4880) {
+      pose = take(pose, t, t - (opts.sentenceT - 4500));
+    }
     // organic life: sway + breathing (deterministic)
     // AUDIT-2 (report §4.2, "the idle is perfectly periodic"): the four
     // idle terms were PURE sines at fixed periods — after ~10s the figure
@@ -719,9 +743,23 @@ export class Stickman {
     const headLag = leanDelayed !== null
       ? (leaned.lean - leanDelayed) * 0.55
       : (leaned.lean - leanLagged) * 0.6;
+    // F05 (visual review — THE ANATOMICAL ELBOW CLAMP): the accent stack
+    // (+44° forearm, arc +20°, hero ×2.4) can fold an elbow past flat —
+    // the joint renders inside-out (the backward-elbow frames at 0:47 and
+    // 18:32). Hard guarantees applied AFTER every term rides on top: the
+    // upper arms stay within [-100°, 140°] (climb/wave keep their reach)
+    // and no elbow folds beyond 150° (facepalm's 144° survives). Pure f(t).
+    const clAU = Math.max(-100, Math.min(140, leaned.rAU));
+    const clLAU = Math.max(-100, Math.min(140, leaned.lAU));
+    const foldR = leaned.rAL - clAU;
+    const foldL = leaned.lAL - clLAU;
     return {
       ...leaned,
       headTilt: leaned.headTilt + headLag,
+      rAU: clAU,
+      lAU: clLAU,
+      rAL: foldR > 150 ? clAU + 150 : foldR < -150 ? clAU - 150 : leaned.rAL,
+      lAL: foldL > 150 ? clLAU + 150 : foldL < -150 ? clLAU - 150 : leaned.lAL,
     };
   }
 
@@ -839,7 +877,22 @@ export class Stickman {
     const sL = sample(ph);        // the LEFT leg's cycle
     const sR = sample(ph + 0.5);  // the RIGHT leg, half a cycle behind
     const S = speed;
-    const lLU = sL.lu, lLL = sL.ll, rLU = sR.lu, rLL = sR.ll;
+    let lLU = sL.lu;
+    const lLL = sL.ll;
+    let rLU = sR.lu;
+    const rLL = sR.ll;
+    // F07 (visual review — THE SHIN-CROSS GUARD): the swing thigh may
+    // never cross the stance shin — a hard ≥6° separation between the
+    // thighs at every phase (the X silhouette the walk strip caught in
+    // the pass/CONTACT blend). Complements the U-2.6 per-key softening
+    // with a guarantee instead of tuning. Pure f(phase).
+    const sep = lLU - rLU;
+    const sepNeed = 6;
+    if (sep < sepNeed && sep > -sepNeed) {
+      const push = ((sepNeed - Math.abs(sep)) / 2) * Math.sign(sep || 1);
+      lLU += push;
+      rLU -= push;
+    }
     const liftL = sL.lift * S, liftR = sR.lift * S;
     // GROUND-ANCHORED pelvis (unchanged math): rootY = the stance leg's
     // vertical reach; the swing lift keeps the airborne leg out of

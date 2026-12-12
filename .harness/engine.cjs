@@ -889,7 +889,7 @@ function scenePlate(ctx, W, H, tone = "neutral", strength = 0.8, family = null, 
 function drawRoomRail(ctx, W, H, family, channelName) {
   ctx.save();
   ctx.lineCap = "round";
-  let startX = W * 0.17;
+  let startX = W * 0.46;
   if (channelName) {
     ctx.font = "600 " + TYPE_FLOOR + "px Inter, sans-serif";
     startX = Math.min(W * 0.62, Math.max(startX, 82 + ctx.measureText(channelName.toUpperCase()).width + 30));
@@ -1185,7 +1185,13 @@ var AMP = {
    *  frame strips measured the re-damped holds as "a breathing statue"
    *  at feed; 20px restores the visible settle (17px hip travel at rig
    *  2.4) while the hero windows still run 2-3x this register. */
-  weightShift: 34,
+  // U5 (visual review — THE UNSTEADY SWAY): 34 local units at the hero rig
+  // (~2.4-2.6) is ~87 screen px of hip travel per 7.2s cycle — the figure
+  // visibly sways side to side on holds (read as unsteady, not alive).
+  // The register returns to 12 (≈28px screen at the hero rig): a visible
+  // weight swap, under the sway threshold. The alive-hold still comes from
+  // the breath + blink + the 4.5s gesture clock.
+  weightShift: 12,
   /** Shoulder counter-rotation, deg.
    *  AUDIT-ROUND-3: 7.0 -> 4.5 — a counter-line, not a shrug.
    *  PHASE 3 (hold-life re-raise): 4.5 -> 6.0 — the counter-line rides
@@ -2349,51 +2355,6 @@ function drawChapterCard(ctx, W, H, t, dur, index, title2, progress, totalChapte
     ctx.beginPath();
     ctx.rect(kx - kS * 0.22, ky + kS, kS * 0.44, kS * 0.08);
     ctx.stroke();
-    ctx.restore();
-  }
-  {
-    const sy = H * 0.78;
-    ctx.save();
-    ctx.globalAlpha = a;
-    const wp = clamp01(t / 700);
-    const px = 196;
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.45);
-    ctx.lineWidth = 6;
-    ctx.lineCap = "round";
-    ctx.globalAlpha = a * wp;
-    ctx.beginPath();
-    ctx.moveTo(px, sy + 6);
-    ctx.lineTo(px, sy - 148);
-    ctx.stroke();
-    ctx.save();
-    ctx.translate(px, sy - 148);
-    ctx.rotate(-0.05);
-    setFont(ctx, 26, 700);
-    const label = `CH. ${String(index).padStart(2, "0")}`;
-    const bw = ctx.measureText(label).width + 92;
-    ctx.fillStyle = PALETTE.goldWash;
-    roundRect(ctx, -14, -46, bw, 56, 12);
-    ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = PALETTE.gold;
-    roundRect(ctx, -14, -46, bw, 56, 12);
-    ctx.stroke();
-    ctx.fillStyle = PALETTE.goldInk;
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillText(label, 0, -17);
-    ctx.strokeStyle = PALETTE.goldInk;
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(bw - 62, -18);
-    ctx.lineTo(bw - 42, -18);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(bw - 50, -27);
-    ctx.lineTo(bw - 38, -18);
-    ctx.lineTo(bw - 50, -9);
-    ctx.stroke();
-    ctx.restore();
     ctx.restore();
   }
   ctx.restore();
@@ -4632,13 +4593,17 @@ var POSES = {
   // bearing (with pelvisTilt + it carries the weight), right leg easy,
   // head committing toward the content side. The figure now rests like
   // a person waits, not like a puppet hangs.
-  idle: { ...base(), lean: 5, pelvisTilt: 11, shoulderTilt: -6, headTilt: -2, lLU: -6, lLL: -1, rLU: 16, rLL: 10, lAU: -16, lAL: -34, rAU: 12, rAL: 40 },
+  idle: { ...base(), lean: 5, pelvisTilt: 11, shoulderTilt: -6, headTilt: -2, lLU: -6, lLL: -1, rLU: 16, rLL: 10, lAU: 10, lAL: 22, rAU: -14, rAL: -36 },
   // U9 (§P1 — MAKE HOLDS ALIVE): the MIRRORED idle — the contrapposto
   // swap's second key. Same stance, weight on the OTHER hip: left/right
   // limb keys exchange and every lateral tilt flips sign. Every ~6s a
   // hold blends idle → idleMirror over 600ms — the weight visibly swaps
   // hips instead of the figure standing at parade rest for 40 seconds.
-  idleMirror: { ...base(), lean: -5, pelvisTilt: -11, shoulderTilt: 6, headTilt: 2, lLU: 16, lLL: 10, rLU: -6, rLL: -1, lAU: 12, lAL: 40, rAU: -16, rAL: -34 },
+  // F08 (visual review — ARMS PINNED BACK): the near arm re-keys FORWARD
+  // of the hip line (hand rests in front of the thigh, elbow bent) and
+  // the far arm relaxes slightly back — the resting read is "hands in
+  // front", never "waiting at a bus stop".
+  idleMirror: { ...base(), lean: -5, pelvisTilt: -11, shoulderTilt: 6, headTilt: 2, lLU: 16, lLL: 10, rLU: -6, rLL: -1, lAU: -14, lAL: -36, rAU: 10, rAL: 22 },
   // B13 (Visual Quality Audit — THE CAMERA DOES ALL THE ACTING): the
   // sentence-spring poses are the body's own voice — their gesture
   // register rises ~28% so the BODY carries the energy the camera
@@ -4843,9 +4808,14 @@ var Stickman = class _Stickman {
       if (opts.sentenceId !== void 0) {
         const list = opts.pointBias === "right" ? ["talkA", "pointR", "present", "count2", "pointR", "talkB", "count1"] : opts.pointBias === "left" ? ["talkB", "pointL", "present", "count2", "pointL", "talkA", "count1"] : ["talkA", "talkB", "present", "count2", "pointR", "count3", "talkC"];
         const pick = (id) => POSES[list[Math.min(list.length - 1, Math.floor(hashStr(id) * list.length))]];
-        const cyc = pick(opts.sentenceId);
-        const prevPose = pick(opts.prevSentenceId ?? opts.sentenceId);
-        const st = opts.sentenceT ?? 1e9;
+        const ROTATE_MS = 4500;
+        const stRaw = opts.sentenceT ?? 1e9;
+        const gSlot = Math.floor(Math.max(0, stRaw) / ROTATE_MS);
+        const idx0 = Math.min(list.length - 1, Math.floor(hashStr(String(opts.sentenceId)) * list.length));
+        const poseForSlot = (k) => POSES[list[(idx0 + k) % list.length]];
+        const cyc = poseForSlot(gSlot);
+        const prevPose = gSlot > 0 ? poseForSlot(gSlot - 1) : pick(opts.prevSentenceId ?? opts.sentenceId);
+        const st = gSlot > 0 ? stRaw - gSlot * ROTATE_MS : stRaw;
         let holdD = null;
         if (opts.wordTimes && opts.words) {
           for (let wi = 0; wi < opts.wordTimes.length; wi++) {
@@ -5001,6 +4971,9 @@ var Stickman = class _Stickman {
       const leadP = easeOutCubic(1 - opts.sentenceT / 450);
       pose = { ...pose, headYaw: (pose.headYaw ?? 0) + HERO.headLeadDeg * leadP * (opts.pointBias === "left" ? -1 : 1) };
     }
+    if (opts.speaking && typeof opts.sentenceT === "number" && opts.sentenceT >= 4500 && opts.sentenceT < 4880) {
+      pose = take(pose, t, t - (opts.sentenceT - 4500));
+    }
     const sway = Math.sin(t / 1900 + seed * 7.3) * 2.2 + drift(t / 3100 + seed * 2.6, 3) * 1.4;
     const breathe = Math.sin(t / 4e3 + seed * 3.1) * 3 + drift(t / 5300 + seed * 1.2, 5) * 1.1;
     const jitter = opts.speaking ? Math.sin(t / 610 + seed) * 1.1 + drift(t / 1700 + seed, 9) * 0.5 : 0;
@@ -5012,9 +4985,17 @@ var Stickman = class _Stickman {
     };
     const leanLagged = leaned.lean * 0.82 + 0.18 * (POSES[gesture]?.lean ?? 0);
     const headLag = leanDelayed !== null ? (leaned.lean - leanDelayed) * 0.55 : (leaned.lean - leanLagged) * 0.6;
+    const clAU = Math.max(-100, Math.min(140, leaned.rAU));
+    const clLAU = Math.max(-100, Math.min(140, leaned.lAU));
+    const foldR = leaned.rAL - clAU;
+    const foldL = leaned.lAL - clLAU;
     return {
       ...leaned,
-      headTilt: leaned.headTilt + headLag
+      headTilt: leaned.headTilt + headLag,
+      rAU: clAU,
+      lAU: clLAU,
+      rAL: foldR > 150 ? clAU + 150 : foldR < -150 ? clAU - 150 : leaned.rAL,
+      lAL: foldL > 150 ? clLAU + 150 : foldL < -150 ? clLAU - 150 : leaned.lAL
     };
   }
   /** walk-cycle pose: phase 0..1 one full stride pair.
@@ -5121,7 +5102,17 @@ var Stickman = class _Stickman {
     const sL = sample(ph);
     const sR = sample(ph + 0.5);
     const S = speed;
-    const lLU = sL.lu, lLL = sL.ll, rLU = sR.lu, rLL = sR.ll;
+    let lLU = sL.lu;
+    const lLL = sL.ll;
+    let rLU = sR.lu;
+    const rLL = sR.ll;
+    const sep = lLU - rLU;
+    const sepNeed = 6;
+    if (sep < sepNeed && sep > -sepNeed) {
+      const push = (sepNeed - Math.abs(sep)) / 2 * Math.sign(sep || 1);
+      lLU += push;
+      rLU -= push;
+    }
     const liftL = sL.lift * S, liftR = sR.lift * S;
     const U = 54, L = 50;
     const reachL = Math.cos(lLU * D2R) * U + Math.cos(lLL * D2R) * L - liftL;
@@ -5503,6 +5494,25 @@ function accentFire(word) {
   if (w.length < 3 || ACCENT_STOPWORDS.has(w)) return false;
   return hashStr(w) < 0.52;
 }
+function take(pose, t, t0) {
+  const dt = t - t0;
+  if (dt < 0 || dt > 380) return pose;
+  if (dt < 66) {
+    return { ...pose, rootY: (pose.rootY ?? 0) + 2 };
+  }
+  const over = clamp01(easeOutCubic(Math.min(1, (dt - 66) / 134)));
+  const settle = dt >= 200 ? Math.sin((dt - 200) / 180 * Math.PI) : 0;
+  const bounce = dt < 200 ? over : -0.35 * settle;
+  return {
+    ...pose,
+    browRaise: clamp01(pose.browRaise + 0.2 * (dt < 200 ? over : 1 - 0.5 * settle)),
+    headTilt: (pose.headTilt ?? 0) - 4 * bounce,
+    lean: (pose.lean ?? 0) + 2.4 * bounce,
+    rootY: (pose.rootY ?? 0) + 1.5 * bounce,
+    // the blink: closed through the overshoot, opening across the settle
+    blinkT: dt < 200 ? 0 : void 0
+  };
+}
 
 // src/lib/engine/stickman-v2.ts
 var D2R2 = Math.PI / 180;
@@ -5526,7 +5536,7 @@ function bbTouch(x, y, pad = 0) {
   if (y - pad < FIG_BB.minY) FIG_BB.minY = y - pad;
   if (y + pad > FIG_BB.maxY) FIG_BB.maxY = y + pad;
 }
-var OUTFIT = { tee: "#3A4458", vest: "#C9A25E", trouser: "#1B2434" };
+var OUTFIT = { tee: "#F6F1E3", shirtShade: "#E7DFC9", vest: "#C9A25E", vestDeep: "#96763B", trouser: "#1B2434" };
 var lerp2 = (a, b, t) => a + (b - a) * t;
 function armIk(sx, sy, tx, ty, lenU, lenL, bend) {
   const dx = tx - sx;
@@ -5966,7 +5976,7 @@ function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0,
     roundRect(ctx, -s * 0.42, -s * 0.34, s * 0.56, s * 0.7, s * 0.26);
     if (contour) {
       ctx.strokeStyle = INK_CONTOUR;
-      ctx.lineWidth = 4.2 / rigScale;
+      ctx.lineWidth = Math.max(1.6, 2.6 / rigScale);
       ctx.stroke();
     }
     ctx.restore();
@@ -6037,7 +6047,7 @@ function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0,
     roundRect(ctx, -s * 0.62, -s * 0.44, s * 0.84, s * 0.9, s * 0.4);
     if (contour) {
       ctx.strokeStyle = INK_CONTOUR;
-      ctx.lineWidth = 4.2 / rigScale;
+      ctx.lineWidth = Math.max(1.6, 2.6 / rigScale);
       ctx.stroke();
     }
     ctx.restore();
@@ -6056,7 +6066,7 @@ function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0,
     ctx.fill();
     if (contour) {
       ctx.strokeStyle = INK_CONTOUR;
-      ctx.lineWidth = 4.2 / rigScale;
+      ctx.lineWidth = Math.max(1.6, 2.6 / rigScale);
       ctx.stroke();
     }
     ctx.restore();
@@ -6106,7 +6116,7 @@ function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0,
     ctx.fill();
     if (contour) {
       ctx.strokeStyle = INK_CONTOUR;
-      ctx.lineWidth = 4.2 / rigScale;
+      ctx.lineWidth = Math.max(1.6, 2.6 / rigScale);
       ctx.stroke();
     }
     ctx.restore();
@@ -6167,65 +6177,10 @@ function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0,
   ctx.beginPath();
   roundRect(ctx, -s * 0.65, -s * 0.46, s * 1.3, s * 0.98, s * 0.44);
   ctx.strokeStyle = INK_CONTOUR;
-  ctx.lineWidth = 4.2 / rigScale;
+  ctx.lineWidth = Math.max(1.6, 2.6 / rigScale);
   ctx.stroke();
   ctx.restore();
   return;
-}
-function followChain(t, seed, anchor, restDir, seg1, seg2, gravX, gravY, damp = 0.9) {
-  const DT = 60, STEPS = 8;
-  const t0 = t - DT * STEPS;
-  const a0 = anchor(t0);
-  let n1 = { x: a0.x + restDir.x * seg1, y: a0.y + restDir.y * seg1 };
-  let n2 = { x: n1.x + restDir.x * seg2, y: n1.y + restDir.y * seg2 };
-  let o1x = n1.x, o1y = n1.y, o2x = n2.x, o2y = n2.y;
-  for (let i = 0; i < STEPS; i++) {
-    const a = anchor(t0 + (i + 1) * DT);
-    const n1x = n1.x + (n1.x - o1x) * damp + gravX * DT * DT;
-    const n1y = n1.y + (n1.y - o1y) * damp + gravY * DT * DT;
-    const n2x = n2.x + (n2.x - o2x) * damp + gravX * DT * DT;
-    const n2y = n2.y + (n2.y - o2y) * damp + gravY * DT * DT;
-    o1x = n1.x;
-    o1y = n1.y;
-    n1 = { x: n1x, y: n1y };
-    o2x = n2.x;
-    o2y = n2.y;
-    n2 = { x: n2x, y: n2y };
-    for (let it = 0; it < 2; it++) {
-      let dx = n1.x - a.x, dy = n1.y - a.y;
-      let dl = Math.hypot(dx, dy) || 1e-6;
-      n1.x = a.x + dx / dl * seg1;
-      n1.y = a.y + dy / dl * seg1;
-      dx = n2.x - n1.x;
-      dy = n2.y - n1.y;
-      dl = Math.hypot(dx, dy) || 1e-6;
-      const c = (dl - seg2) / dl * 0.5;
-      n2.x -= dx * c;
-      n2.y -= dy * c;
-    }
-  }
-  return [n1, n2];
-}
-function scarfTail(ctx, x0, y0, wave, colTop, colUnder, t = 0, seed = 0, walkMul = 1, talkMul = 1) {
-  const anchor = (ti) => ({
-    x: x0 + Math.sin(ti / 700 + seed) * 7 * walkMul,
-    y: y0 + Math.sin(ti / 240 + seed * 2) * 3 * talkMul + (walkMul > 1 ? Math.sin(ti / 140) * 2.5 : 0)
-  });
-  const rl = Math.hypot(14, -5);
-  const [fp, tp] = followChain(t, seed, anchor, { x: -14 / rl, y: -5 / rl }, 14, 10, -2e-4, 9e-4, 0.86);
-  const fxp = fp.x, fyp = fp.y;
-  const ex = tp.x, ey = tp.y;
-  taper(ctx, x0, y0, fxp, fyp, 8.5, 6, colUnder);
-  taper(ctx, fxp, fyp, ex, ey, 6, 3.8, colUnder);
-  taper(ctx, x0, y0, fxp, fyp, 7.2, 5, colTop);
-  taper(ctx, fxp, fyp, ex, ey, 5, 3.2, colTop);
-  ctx.strokeStyle = rgba(colUnder, 0.85);
-  ctx.lineWidth = 1.8;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(fxp - 3, fyp - 1.2);
-  ctx.lineTo(fxp + 3, fyp + 1.2);
-  ctx.stroke();
 }
 function groundShadowV2(ctx, cx, groundY, scale, skewX = 0, rot = 0) {
   ctx.save();
@@ -6556,23 +6511,38 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     ctx.quadraticCurveTo(lX(0.25, wH * 0.7), lY(0.25, wH * 0.7), lX(0, wH), lY(0, wH));
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = prof ? ink : INK_CONTOUR;
+    ctx.lineWidth = prof ? 3.5 : 3.2;
     ctx.stroke();
     if (!prof && !worker) {
       ctx.fillStyle = OUTFIT.vest;
       ctx.beginPath();
-      ctx.moveTo(rX(0.34, wW * 0.9), rY(0.34, wW * 0.9));
-      ctx.quadraticCurveTo(rX(0.58, wW * 0.96), rY(0.58, wW * 0.96), rX(0.7, wC * 0.82), rY(0.7, wC * 0.82));
-      ctx.quadraticCurveTo(rX(0.76, wC * 0.8), rY(0.76, wC * 0.8), rX(0.8, wS * 0.78), rY(0.8, wS * 0.78));
-      ctx.lineTo(lX(0.8, wS * 0.78), lY(0.8, wS * 0.78));
-      ctx.quadraticCurveTo(lX(0.76, wC * 0.8), lY(0.76, wC * 0.8), lX(0.7, wC * 0.82), lY(0.7, wC * 0.82));
-      ctx.quadraticCurveTo(lX(0.58, wW * 0.96), lY(0.58, wW * 0.96), lX(0.34, wW * 0.9), lY(0.34, wW * 0.9));
+      ctx.moveTo(rX(0.16, wW * 0.9), rY(0.16, wW * 0.9));
+      ctx.quadraticCurveTo(rX(0.44, wW * 0.94), rY(0.44, wW * 0.94), rX(0.7, wC * 0.82), rY(0.7, wC * 0.82));
+      ctx.quadraticCurveTo(rX(0.78, wC * 0.8), rY(0.78, wC * 0.8), rX(0.86, wS * 0.76), rY(0.86, wS * 0.76));
+      ctx.lineTo(rX(0.8, wS * 0.28), rY(0.8, wS * 0.28));
+      ctx.lineTo(rX(0.55, 1.5), rY(0.55, 1.5));
+      ctx.lineTo(lX(0.8, wS * 0.28), lY(0.8, wS * 0.28));
+      ctx.lineTo(lX(0.86, wS * 0.76), lY(0.86, wS * 0.76));
+      ctx.quadraticCurveTo(lX(0.78, wC * 0.8), lY(0.78, wC * 0.8), lX(0.7, wC * 0.82), lY(0.7, wC * 0.82));
+      ctx.quadraticCurveTo(lX(0.52, wW * 0.94), lY(0.52, wW * 0.94), lX(0.28, wW * 0.88), lY(0.28, wW * 0.88));
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = INK_CONTOUR;
+      ctx.lineWidth = 2.4;
       ctx.stroke();
+      ctx.strokeStyle = INK_CONTOUR;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(lX(0.16, wW * 0.9), lY(0.16, wW * 0.9));
+      ctx.lineTo(rX(0.16, wW * 0.9), rY(0.16, wW * 0.9));
+      ctx.stroke();
+      ctx.fillStyle = INK_CONTOUR;
+      for (const bh of [0.46, 0.6]) {
+        ctx.beginPath();
+        ctx.arc(rX(bh, 0) + tdx * 0.02, rY(bh, 0) + tdy * 0.02, 1.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
       if (SHOW_FOB && String(r.subjectGroup ?? "").startsWith("te-") && scale >= 1) {
         const chainX0 = lX(0.86, wC * 0.58), chainY0 = lY(0.86, wC * 0.58);
         const watchX = lX(0.99, wC * 0.66), watchY = lY(0.99, wC * 0.66) + 2.5;
@@ -6612,11 +6582,11 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
         ctx.lineTo(kx + u * 0.95, ky + u);
         ctx.stroke();
       }
-      ctx.fillStyle = OUTFIT.tee;
+      ctx.fillStyle = OUTFIT.shirtShade;
       ctx.beginPath();
-      ctx.moveTo(rX(0.78, wS * 0.3), rY(0.78, wS * 0.3));
-      ctx.lineTo(rX(0.55, 0), rY(0.55, 0));
-      ctx.lineTo(lX(0.78, wS * 0.3), lY(0.78, wS * 0.3));
+      ctx.moveTo(rX(0.8, wS * 0.26), rY(0.8, wS * 0.26));
+      ctx.lineTo(rX(0.55, 0.5), rY(0.55, 0.5));
+      ctx.lineTo(lX(0.8, wS * 0.26), lY(0.8, wS * 0.26));
       ctx.closePath();
       ctx.fill();
     }
@@ -6628,6 +6598,10 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     ctx.arc(lX(0.92, wS * 0.6), lY(0.92, wS * 0.6), wS * 0.45, 0, Math.PI * 2);
     ctx.fill();
     if (!prof && !worker) {
+      ctx.fillStyle = OUTFIT.trouser;
+      ctx.beginPath();
+      ctx.ellipse(tx0 + tdx * 0.04, ty0 + tdy * 0.05, wH * 1.08, wH * 0.74, Math.atan2(tdx, -tdy), 0, Math.PI * 2);
+      ctx.fill();
       const thigh = (sgn) => {
         const cxm = sgn * wH * 0.52;
         const hT = 0.02, hB = -0.94;
@@ -6684,23 +6658,6 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
       ctx.lineWidth = 2.2 / scale;
       ctx.stroke();
     }
-  }
-  if (r.scarf !== false && !prof && scale >= 0.9) {
-    const talkEnv0 = r.talk ?? 0;
-    scarfTail(
-      ctx,
-      neckX - 3,
-      neckY + 2,
-      0,
-      SCARF_MAIN,
-      SCARF_DEEP,
-      // A5: the tail's anchor register carries the accent strikes — the
-      // cloth answers the body's emphasis beats (the follow-through layer).
-      t,
-      seed,
-      r.walkPhase !== void 0 ? 1.6 : 1,
-      1 + talkEnv0 * 1.2 + (r.smear ?? 0) * 2.5
-    );
   }
   if (r.scarf !== false && prof) {
     const bandY = pelvisY - TORSO * 0.55;
@@ -7001,10 +6958,12 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
   const hand = limb2(ctx, neckX + 4 + Math.sin(shT) * 4, neckY + 3 - Math.sin(shT) * 9 + shDrop, pose.rAU, pose.rAL, U_ARM, L_ARM, IKr.armNear[0], IKr.armNear[1], IKr.armNear[2], nearArmCol, 0, 0.92);
   bbTouch(hand.ex, hand.ey, 18);
   if (r.kContact || r.contact) {
-    ctx.fillStyle = rgba(PALETTE.shadow, 0.42);
-    ctx.beginPath();
-    ctx.ellipse(hand.ex, hand.ey, 30, 12, Math.PI / 2 - pose.rAL * D2R2, 0, Math.PI * 2);
-    ctx.fill();
+    if (scale >= 1.2) {
+      ctx.fillStyle = rgba(PALETTE.shadow, 0.2);
+      ctx.beginPath();
+      ctx.ellipse(hand.ex, hand.ey, 22, 9, Math.PI / 2 - pose.rAL * D2R2, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
   handGlyph(ctx, hand.ex, hand.ey, pose.rAL, r.contact ? 19 : 16, ink, scale, pose.rHand, grip);
   if (pose.rHand && pose.rHand.startsWith("count") && !prof) {
@@ -7800,7 +7759,7 @@ function bigTextScene(g) {
   const landT = (n - 1) * 240 + 160;
   const slamShake = heroImpact(ctx, centerX, yOf(n - 1), t, landT, { r: 340, debris: 10, ring: n <= 2 });
   lines.forEach((ln, i) => {
-    const la = clamp01((t - i * 240) / 240);
+    const la = clamp01((t - i * 170) / 200);
     if (la <= 0) return;
     const sizeI = lineSizes[i];
     const sc = 1 + (1 - easeOutBack(clamp01((t - i * 240) / 520))) * 0.09;
@@ -8234,25 +8193,29 @@ function scorecardScene(g) {
   if (focus === 4) {
     const fa = clamp01((t - 1600) / 500);
     if (fa > 0) {
+      const footerY = H * 0.132;
       ctx.save();
       ctx.globalAlpha = fa;
       setFont(ctx, 42, 700, FONT_DISPLAY);
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.textAlign = "center";
-      ctx.fillText("A plan is finished when all five are true.", W * 0.595, Math.min(topY + 5 * (rowH + rowGap) + 76, CAPTION_GUARD));
+      ctx.fillText("A plan is finished when all five are true.", W * 0.63, footerY);
       ctx.restore();
+      registerText("scorecard-footer", W * 0.63 - 330, footerY - 34, 660, 44, true);
       declareOnScreenHeadline("a plan is finished when all five are true");
     }
   } else if (focus < 0) {
     const fa = clamp01((t - 1300) / 500);
     if (fa > 0) {
+      const footerY = H * 0.132;
       ctx.save();
       ctx.globalAlpha = fa;
       setFont(ctx, 38, 500, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
       ctx.textAlign = "center";
-      ctx.fillText("run your own plan against it \u2014 or better, run it with your attorney", W * 0.595, topY + 5 * (rowH + rowGap) + 60);
+      ctx.fillText("run your own plan against it \u2014 or better, run it with your attorney", W * 0.595, footerY);
       ctx.restore();
+      registerText("scorecard-footer-intro", W * 0.595 - 420, footerY - 30, 840, 40, true);
     }
   }
   if (focus >= 0) {
@@ -8279,7 +8242,6 @@ function scorecardScene(g) {
     });
   }
 }
-var CAPTION_GUARD = 980;
 
 // src/lib/engine/scenes-host.ts
 function bg2(g, opts = {}) {
@@ -8477,21 +8439,21 @@ function hostScene(g) {
   const { ctx, W, H, t, s } = g;
   bg2(g);
   const side = "left";
-  const colX = W * 0.42;
-  const colW = W * 0.52;
-  const headY = H * 0.3;
   const HOST_STAGINGS = ["standard", "desk", "twoShot", "standard", "desk", "twoShot", "standard", "standard"];
   const mode = HOST_STAGINGS[g.chapterIdx % HOST_STAGINGS.length];
+  const colX = W * (mode === "twoShot" ? 0.44 : 0.42);
+  const colW = W * (mode === "twoShot" ? 0.5 : 0.52);
+  const headY = H * 0.3;
   const deskMode = mode === "desk" || s.stage === "desk";
   const twoShot = mode === "twoShot" && s.stage !== "desk";
   if (twoShot) {
-    const p2x = W * 0.315;
+    const p2x = W * 0.1;
     const ground2 = H * 0.665;
-    const profRig = 2.2;
+    const profRig = 1.9;
     const react = reactionAt(g.beat.scene.sceneKey, t, g.d);
     const nodClock = Math.sin(t / 2400 + 1.3) * 0.5 + 0.5;
     const listenPose = blendPose(
-      Stickman.poseAt(t, { gesture: "crossed", seed: 11 }),
+      Stickman.poseAt(t, { gesture: "crossed", speaking: false, seed: 11 }),
       // R3 round-2: crossed arms hold the mug LOW — the raised-mug band plated the sub line
       POSES.wry,
       0.35 + 0.45 * nodClock + react * 0.2
@@ -8500,7 +8462,8 @@ function hostScene(g) {
     subjectHalo(ctx, p2x, ground2 - 130 * profRig * 0.6, 300 * profRig * 0.62, 0.3);
     drawStickmanV2(ctx, p2x, ground2, profRig, t, {
       pose: listenPose,
-      look: -0.55,
+      look: 0.55,
+      // F01: he looks RIGHT, toward the host he is listening to
       scarf: true,
       faceScale: 1.1,
       variant: "prof",
@@ -8522,7 +8485,10 @@ function hostScene(g) {
     walkMs: s.walkMs ?? void 0,
     // desk mode: the steward stands AT the desk edge (a clear shift, not a
     // new silhouette) and carries his material — the satchel ships here too.
-    xShift: deskMode ? W * 0.045 : 0,
+    // F01: in twoShot mode the host steps to 0.30W at a 2.4 rig — the
+    // separated pair the staging law requires.
+    scale: twoShot ? 2.4 : void 0,
+    xShift: twoShot ? W * 0.085 : deskMode ? W * 0.045 : 0,
     satchel: false,
     // U-2.4 final (panel): the white board reads as a sticker on every staging — the bag retires; the desk beat keeps the desk silhouette itself
     pointAt: { x: colX, y: headY - 60, w: colW, h: 280, hand: "point", enforce: true },
@@ -8705,21 +8671,31 @@ function twinNumbersScene(g) {
     bAt = -500;
   }
   if (phase === "collide") {
-    const cp = easeInOutSine(clamp01(t / 1100));
+    const bt = g.beatT;
+    const cp = easeInOutSine(clamp01(bt / 1100));
     ax = lerp(W * 0.435, W * 0.452, cp);
     bx = lerp(W * 0.715, W * 0.698, cp);
     aAt = -800;
     bAt = -800;
     const contactAt = 900;
-    if (t > contactAt && t < contactAt + 360) {
-      const cp2 = easeInOutSine(clamp01((t - contactAt) / 360));
+    if (bt > contactAt && bt < contactAt + 360) {
+      const cp2 = easeInOutSine(clamp01((bt - contactAt) / 360));
       const push = Math.sin(cp2 * Math.PI) * 26;
-      ax += push;
-      bx -= push;
+      const shAge = bt - contactAt;
+      const shK = shAge >= 0 && shAge < 640 ? Math.exp(-shAge / 220) : 0;
+      const shFrame = Math.floor(bt / 33.33);
+      const shH = Math.sin(shFrame * 12.9898) * 43758.5453 - Math.floor(Math.sin(shFrame * 12.9898) * 43758.5453);
+      const shDx = shK > 0 ? (shH - 0.5) * 32 * shK : 0;
+      ax += push + shDx;
+      bx -= push + shDx;
+      const driftT = bt - contactAt - 360;
+      if (driftT > 0) {
+        ax += Math.sin(driftT / 1700) * 5;
+        bx -= Math.sin(driftT / 2100 + 1.1) * 5;
+      }
       if (t - contactAt < 640) {
         impactRing(ctx, (ax + bx) / 2, cy, t, contactAt, 320, 1, PALETTE.gold);
         sparkles(ctx, (ax + bx) / 2, cy - 40, t, contactAt, { count: 14, radius: 190 });
-        microShake(ctx, t, contactAt, 3.2, 260);
       }
     }
   }
@@ -8736,7 +8712,7 @@ function twinNumbersScene(g) {
   }
   if (phase === "intro" && t > 1200) {
     const wx = lerp(-140, W * 0.235, easeOutCubic(clamp01((t - 1200) / 1700)));
-    const w = walkIn(t - 1200, -140, wx, 1700, Stickman.poseAt(t, { gesture: "present", seed: 5 }), 1.55, 5);
+    const w = walkIn(t - 1200, -140, wx, 1700, Stickman.poseAt(t, { gesture: "present", speaking: false, seed: 5 }), 1.55, 5);
     subjectHalo(ctx, wx, H * 0.7 - 130 * 1.55 * 0.6, 300 * 1.55 * 0.62, 0.38);
     logEvent(g.t - 20, g.t + 1350, "steward-walk");
     drawStickmanV2(ctx, wx, H * 0.7, 1.55, t, {
@@ -8784,8 +8760,10 @@ function twinNumbersScene(g) {
   }
   if (phase === "collide" && t > 600) {
     const a = clamp01((t - 600) / 400);
+    const slam = { dx: (Math.sin(Math.floor(t / 33.33) * 57.3 + 1.7) * 43758.5453 % 1 - 0.5) * 14 * Math.exp(-Math.max(0, t - 600) / 160), dy: 0 };
     ctx.save();
     ctx.globalAlpha = a;
+    ctx.translate(slam.dx, slam.dy);
     ctx.textAlign = "center";
     setFont(ctx, 66, 800, FONT_DISPLAY);
     ctx.fillStyle = PALETTE.inkDeep;
@@ -8793,7 +8771,6 @@ function twinNumbersScene(g) {
     ctx.fillStyle = PALETTE.goldDisplay;
     ctx.fillText("And unfinished.", W * 0.575, H * 0.675 + 56);
     ctx.restore();
-    if (t < 1200) microShake(t, 600);
   }
   if (phase === "verdict") {
     const a = clamp01((t - 300) / 500);
@@ -8941,8 +8918,13 @@ function takeawaysScene(g) {
     entrance: "walk",
     scale: 1.7,
     look: -0.72,
-    xShift: W * 0.095
+    xShift: W * 0.095,
     // U-01: body clears the medallion card (guard: 15px graze at 0.05)
+    // F-fix (visual review — POINT AT THE CARD, NOT THE FRAME EDGE): the
+    // presented sweep with no target let the presenting arm land past the
+    // frame edge (18:52). The presenting arm now enforces a clearance point
+    // ON the focused card's right edge.
+    pointAt: { x: W * 0.7, y: H * 0.44, w: 40, h: 180, hand: "point" }
   });
 }
 var BUBBLES = [
@@ -9217,7 +9199,7 @@ function steward(g, x, opts = {}) {
   const { ctx, W, H, t, beatT, speaking, wordTimes, wordTexts } = g;
   logEvent(g.t - 20, g.t + 1350, speaking ? "steward-talk" : "steward-hold");
   const seed = opts.seed ?? 5;
-  const scale = opts.scale ?? 1.7;
+  const scale = opts.scale ?? 1.8;
   const groundY = opts.groundY ?? H * 0.68;
   const look = opts.look ?? 0.72;
   const explicitGesture = opts.gesture;
@@ -9272,8 +9254,8 @@ function steward(g, x, opts = {}) {
       const dy5 = tgt5.y - shY5;
       const bearing5 = Math.atan2(dx5, Math.max(40, Math.abs(dy5) + 120)) / (Math.PI / 180);
       const yaw5 = Math.max(-14, Math.min(14, bearing5 * 0.5));
-      pose = { ...pose, headYaw: (pose.headYaw ?? 0) + yaw5, lean: (pose.lean ?? 0) + yaw5 * 0.35 };
-      pose = { ...pose, lean: Math.max(-10, Math.min(10, pose.lean ?? 0)) };
+      pose = { ...pose, headYaw: (pose.headYaw ?? 0) + yaw5, lean: (pose.lean ?? 0) + yaw5 * 0.2 };
+      pose = { ...pose, lean: Math.max(-6, Math.min(6, pose.lean ?? 0)) };
     }
   }
   const exitP = camState.exitCharP;
@@ -9465,7 +9447,7 @@ function statCardsScene(g) {
     ctx.globalAlpha = sup.a;
     ctx.translate(0, sup.dy);
     ctx.translate(x, y);
-    if (variant === "diag" && i === 1) ctx.rotate(-0.022);
+    if (variant === "diag" && i === 1) ctx.rotate(-0.046);
     if (!isAnno) card(ctx, 0, 0, heroW, heroCh, { r: 30, glow: c.tone === "gold" ? rgba(PALETTE.gold, 0.14) : void 0, reg: { x, y: y + sup.dy } });
     const barW = 120 * easeOutCubic(clamp01((ct - 400 - i * 220) / 500));
     if (!isAnno) {
@@ -9575,17 +9557,17 @@ function statCardsScene(g) {
   }
   if (n > 0) {
     const holdIt = HOLD_KEYS.has(String(g.beat.scene.sceneKey ?? "")) && variant === "hero" && cards.length > 1;
-    steward(g, x0 - 210, {
-      scale: 1.7,
+    steward(g, x0 - 226, {
+      scale: 1.8,
       gesture: s.gesture ?? "present",
       look: 0.72,
       groundY: H * 0.72,
       prop: holdIt ? "holdCard" : void 0,
       holdCardData: holdIt ? { value: cards[1].big, label: cards[1].label } : void 0,
-      contact: holdIt && cards.length > 1 ? void 0 : { x: x0 - 26, y: heroCy + heroCh * 0.58, hand: "fist" }
+      contact: holdIt && cards.length > 1 ? void 0 : { x: x0 - 30, y: heroCy + heroCh * 0.82, hand: "fist" }
     });
   }
-  heroRing(g, cardX(0) + heroW / 2, heroCy + 150, 170);
+  heroRing(g, cardX(0) + heroW - 74, heroCy - 118, 104);
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
 }
 function barsCompareScene(g) {
@@ -9662,21 +9644,32 @@ function barsCompareScene(g) {
   ctx.stroke();
   if (bars.length > 0) {
     const lastY = topY + (bars.length - 1) * rowH;
+    const shoulderY = H * 0.74 - 180 * 1.8;
+    let touchRow = -1;
+    for (let ri = bars.length - 1; ri >= 0; ri--) {
+      const cy2 = topY + ri * rowH + 34;
+      if (cy2 > shoulderY + 60) {
+        touchRow = ri;
+        break;
+      }
+    }
+    const touchY = touchRow >= 0 ? topY + touchRow * rowH + 34 : lastY + 17;
     steward(g, x0 - 180, {
-      // clearance patch: mark clears the label column incl. head radius at rig 1.7 — the accent swing's apex stays left of the bar labels
-      scale: 1.7,
+      // clearance patch: mark clears the label column incl. head radius at rig 1.8 — the accent swing's apex stays left of the bar labels
+      scale: 1.8,
       groundY: H * 0.74,
       look: 0.72,
       walkFrom: g.sceneT < 1400 ? W * 0.06 : void 0,
       walkMs: 900,
-      contact: { x: x0 + 14, y: lastY + 17, hand: "point" }
+      contact: { x: x0 + 12, y: touchY, hand: "point", ...touchRow < 0 ? { bend: -1 } : {} }
     });
   }
   {
     const li = bars.length - 1;
     const lb = bars[li];
     const ly = topY + li * rowH;
-    heroRing(g, x0 + Math.min(chartW, lb.value / yMax * chartW), ly + 17, 110);
+    const capX = x0 + Math.min(chartW, lb.value / yMax * chartW);
+    heroRing(g, capX + 78, ly + 66, 62);
   }
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
 }
@@ -9764,10 +9757,10 @@ function splitNumbersScene(g) {
   }
   if (stats.length > 0) {
     steward(g, px1 - 205, {
-      scale: 1.7,
-      groundY: H * 0.7,
+      scale: 1.8,
+      groundY: H * 0.72,
       look: 0.72,
-      pointAt: { x: px1, y: py + 40, w: 150, h: 100, touch: true, hand: "point" }
+      pointAt: { x: px1 + 6, y: py + panelH * 0.62, w: 150, h: 90, touch: true, hand: "point" }
     });
   }
   if (isPunch) {
@@ -9803,14 +9796,14 @@ function pieChartScene(g) {
   if (s.title) title(g, String(s.title), W * 0.3, H * 0.165);
   pieChart(ctx, { cx, cy, r, slices, p, t, donut: s.donut, centerBig: s.centerBig });
   steward(g, W * 0.15, {
-    scale: 1.7,
+    scale: 1.8,
     groundY: H * 0.7,
     look: 0.72,
     walkFrom: W * 0.02,
     walkMs: 1100,
-    pointAt: { x: cx - r * 0.72, y: cy + r * 0.42, w: r * 0.55, h: r * 0.5, touch: true, hand: "point" }
+    pointAt: { x: cx - r * 0.94, y: cy + r * 0.34, w: r * 0.2, h: r * 0.2, touch: true, hand: "point" }
   });
-  heroRing(g, cx, cy, r * 0.72);
+  heroRing(g, cx - r * 1.12, cy - r * 0.62, r * 0.42);
   const lx = W * 0.6;
   const total = slices.reduce((n, x) => n + x.value, 0);
   slices.forEach((sl, i) => {
@@ -10224,12 +10217,28 @@ function balanceScaleScene(g) {
     ctx.lineWidth = 2;
     roundRect(ctx, p.x - iw / 2 + 18, 118 - 74, iw - 36, 26, 6);
     ctx.stroke();
-    let ingotFs = 30;
+    let ingotFs = 34;
     setFont(ctx, ingotFs, 800, FONT_UI);
-    while (ingotFs > 22 && ctx.measureText(ingot).width > iw - 20) {
+    while (ingotFs > 30 && ctx.measureText(ingot).width > iw - 20) {
       ingotFs -= 1;
       setFont(ctx, ingotFs, 800, FONT_UI);
     }
+    const ingotW = ctx.measureText(ingot).width + 36;
+    const iwGrown = Math.max(iw, ingotW);
+    ctx.fillStyle = "#C9A25E";
+    roundRect(ctx, p.x - iwGrown / 2, 118 - 46, iwGrown, 40, 7);
+    ctx.fill();
+    ctx.strokeStyle = inkLine;
+    ctx.lineWidth = 2.4;
+    roundRect(ctx, p.x - iwGrown / 2, 118 - 46, iwGrown, 40, 7);
+    ctx.stroke();
+    ctx.fillStyle = "#B3944E";
+    roundRect(ctx, p.x - iwGrown / 2 + 18, 118 - 74, iwGrown - 36, 26, 6);
+    ctx.fill();
+    ctx.strokeStyle = inkLine;
+    ctx.lineWidth = 2;
+    roundRect(ctx, p.x - iwGrown / 2 + 18, 118 - 74, iwGrown - 36, 26, 6);
+    ctx.stroke();
     ctx.textAlign = "center";
     ctx.fillStyle = "#20262F";
     ctx.fillText(ingot, p.x, 118 - 18);
@@ -10330,7 +10339,7 @@ function stateMapScene(g) {
       const fed = "FEDERAL EXEMPTION 2026: $15M PER PERSON";
       let fedSize = 24;
       setFont(ctx, fedSize, 600, FONT_UI);
-      while (ctx.measureText(fed).width > W * 0.26 && fedSize > 18) {
+      while (ctx.measureText(fed).width > W * 0.3 && fedSize > 22) {
         fedSize -= 1;
         setFont(ctx, fedSize, 600, FONT_UI);
       }
@@ -10399,8 +10408,8 @@ function trioColumnsScene(g) {
   };
   const holdDur = g.d;
   const seamK = holdDur >= 12e3 ? clamp01((g.t - holdDur * 0.5) / 2400) : 0;
-  const splitDx = seamK > 0 ? 60 * (1 - Math.pow(1 - seamK, 3)) : 0;
-  const splitMirror = seamK >= 1;
+  const splitDx = seamK > 0 ? 12 * (1 - Math.pow(1 - seamK, 3)) : 0;
+  const splitMirror = false;
   const built = col < 0 ? 3 : col + 1;
   const gap = 150;
   const boardW = built === 3 ? W * 0.66 : W * 0.62;
@@ -10412,20 +10421,20 @@ function trioColumnsScene(g) {
   const drawTrioSteward = () => {
     if (col >= 0) {
       const colX = x0 + col * (cw + gap);
-      const mark = x0 - 280;
+      const mark = col === 0 ? x0 - 280 : colX - gap / 2;
       const walkFrom = Math.max(120, x0 - 380);
       const nbs = noveltyBeats(g.d, String(g.beat.scene.sceneKey));
       const verbSwaps = nbs.filter((nb) => nb.kind === "verb-swap" && g.t >= nb.at).length;
       const gestures = ["present", "thumbUp", "shrug"];
       steward(g, mark, {
-        scale: 1.7,
+        scale: col === 0 ? 1.7 : 1.5,
         groundY: H * 0.72,
         // U-01: feet band clears the caption pill band
         look: 0.72,
         walkFrom,
         walkMs: trioWalkMs,
         gesture: gestures[Math.min(verbSwaps, 2)],
-        ...col === 0 ? { contact: { x: colX - 6, y: topY + 64, hand: "fist" } } : { pointAt: { x: colX - 40, y: topY + 40, w: cw + 80, h: chh - 80, hand: "point" } }
+        ...col === 0 ? { contact: { x: colX - 6, y: topY + 150, hand: "fist" } } : { pointAt: { x: colX - 6, y: isPrice ? topY + 470 : topY + 300, w: 120, h: 80, touch: true, hand: "point" } }
       });
     } else {
       steward(g, x0 - 130, {
@@ -10521,10 +10530,11 @@ function trioColumnsScene(g) {
           ctx.save();
           ctx.globalAlpha = fa * (active ? 1 : 0.55);
           const order = splitMirror ? [2, 1, 0] : [0, 1, 2];
-          const bw = Math.max(120, Math.min(210, cw * 0.24));
-          const bh = Math.min(60, band - 30);
+          const inset = 24;
+          const bw = Math.max(140, Math.min(170, (cw - inset * 2) / 3 - 24));
+          const bh = Math.min(84, band - 26);
           const midLift = -10;
-          const nxs = order.map((oi) => x + 40 + oi * ((cw - 80 - bw) / 2));
+          const nxs = order.map((oi) => x + inset + oi * ((cw - inset * 2 - bw) / 2));
           const ny = bandY + bh / 2;
           ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
           ctx.lineWidth = 3;
@@ -10552,18 +10562,22 @@ function trioColumnsScene(g) {
             ctx.lineWidth = 1.8;
             ctx.stroke();
             ctx.fillStyle = PALETTE.ink;
-            setFont(ctx, 19, 600, FONT_UI);
-            ctx.textAlign = "center";
+            setFont(ctx, 30, 600, FONT_UI);
             const words = label.split(" ");
             const l1 = words.slice(0, Math.ceil(words.length / 2)).join(" ");
             const l2 = words.slice(Math.ceil(words.length / 2)).join(" ");
-            ctx.fillText(l1, bx + bw / 2, by + bh / 2 - 3);
-            if (l2) ctx.fillText(l2, bx + bw / 2, by + bh / 2 + 16);
+            let nodeFs = 30;
+            while (nodeFs > 26 && Math.max(ctx.measureText(l1).width, l2 ? ctx.measureText(l2).width : 0) > bw - 14) {
+              nodeFs -= 1;
+              setFont(ctx, nodeFs, 600, FONT_UI);
+            }
+            ctx.fillText(l1, bx + bw / 2, by + bh / 2 - 8);
+            if (l2) ctx.fillText(l2, bx + bw / 2, by + bh / 2 + 24);
           });
-          setFont(ctx, 21, 600, FONT_UI);
+          setFont(ctx, 24, 600, FONT_UI);
           ctx.fillStyle = PALETTE.goldInk;
           ctx.textAlign = "center";
-          ctx.fillText(flow.caption, x + cw / 2, bandY + bh + 22);
+          ctx.fillText(flow.caption, x + cw / 2, bandY + bh + 26);
           ctx.restore();
         }
       }
@@ -10811,15 +10825,15 @@ function cameraV2(ctx, gt, groupDur, sceneType, chapterIdx, groupIdx, sceneKey, 
     const pushT = easeInOutSine(clamp01((gt - 1600) / Math.max(1, groupDur - 1600)));
     camScale = 1 + 0.06 * pushT;
   } else if (isStatement) {
-    const rel = easeInOutSine(clamp01((gt - 500) / Math.max(1, groupDur - 500)));
+    const rel = easeInOutSine(clamp01((gt - 280) / Math.max(1, groupDur - 280)));
     camScale = 0.94 + (AMP.bigTextDolly + 0.04) * rel;
   } else {
     const target = sceneType === "bigText" ? AMP.bigTextDolly : isComparison ? -0.036 : AMP.scenePush;
     const zBase = sceneType === "bigText" ? 0.9 : isComparison ? 1 : 0.93;
     camScale = zBase + target * easeInOutSine(p);
   }
-  if (sceneType === "bigText" && gt > 500 && gt < 1200) {
-    camScale *= 1 - AMP.anticipation * Math.sin((gt - 500) / 700 * Math.PI);
+  if (sceneType === "bigText" && gt > 280 && gt < 980) {
+    camScale *= 1 - AMP.anticipation * Math.sin((gt - 280) / 700 * Math.PI);
   }
   const driftK = isStat ? 0.32 : isStatement ? 0.14 : 1;
   let camX = Math.sin(gt / 6100) * 52 * driftK;
@@ -11125,6 +11139,14 @@ function drawFrame(ctx, tl, tMs, opts) {
   }
   ctx.restore();
   const chromeA = registeredAreaFraction(1920, 1080) < 0.18 ? 0.5 : 1;
+  if (process.env.BTD_QA) {
+    const fam = familyOf(beat.beat.scene.type);
+    const frac = registeredAreaFraction(1920, 1080);
+    const floor = fam === "host" ? 0.1 : 0.18;
+    if (frac < floor) {
+      console.warn(`[occupancy] ${beat.beat.scene.type} @${Math.round(t)}ms registered ${(frac * 100).toFixed(1)}% < ${Math.round(floor * 100)}% floor (${fam})`);
+    }
+  }
   {
     const rf = getRoomFamily();
     if (rf) {
@@ -11180,7 +11202,7 @@ function drawFrame(ctx, tl, tMs, opts) {
       }
     }
     const enterP = clamp01(gt / 140);
-    white = Math.max(white, 0.045 * (1 - enterP));
+    white = Math.max(white, 0.022 * (1 - enterP));
     if (white > 4e-3) {
       ctx.save();
       ctx.globalAlpha = white;
@@ -11223,9 +11245,21 @@ function drawFrame(ctx, tl, tMs, opts) {
   }
   const isHostScene = beat.beat.scene.type === "host";
   const isOneRowScene = isHostScene || beat.beat.scene.type === "splitNumbers" || beat.beat.scene.type === "endScreen";
+  const isStatementType = beat.beat.scene.type === "bigText" || beat.beat.scene.type === "stampCard" || beat.beat.scene.type === "scorecard";
+  const isDataScene = !isHostScene && !isStatementType && [
+    "statCards",
+    "barsCompare",
+    "splitNumbers",
+    "pieChart",
+    "dotGrid",
+    "stackDiagram",
+    "balanceScale",
+    "stateMap",
+    "trioColumns"
+  ].includes(beat.beat.scene.type);
   drawCaptions(ctx, W, H, t, tl.captionLines, {
     mode: opts.captions,
-    maxRows: isOneRowScene ? 1 : 2,
+    maxRows: isOneRowScene || isDataScene ? 1 : 2,
     maxWords: isOneRowScene ? 5 : 6,
     // S9: quieter windows
     // PHASE-0 (§7-D2): the 16:9 path opts into the caption-vs-headline

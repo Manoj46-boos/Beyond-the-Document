@@ -266,12 +266,25 @@ export function fgBokeh(
   // the differential the parallax planes were missing on the near side.
   const camX = camState.dx * 1.35;
   const camY = camState.dy * 1.35;
+  // F28 (visual review — BOKEH OFF THE READING SURFACES): the discs were
+  // free to bloom anywhere — at 0.075-0.13 alpha a 60-140px disc over a
+  // card corner or headline read as a soap bubble ON the data (2:07, 7:57).
+  // Discs now confine to the outer MARGINS: |x| keeps 260px from the
+  // left/right edges' inner band and the bottom caption band never hosts
+  // a disc. The lens plane survives; the reading surfaces stay clean.
+  const MARGIN_X = 260;
   for (let i = 0; i < count; i++) {
     const depth = 0.75 + hash01(i * 3.1 + seed) * 0.5;
     const r = (62 + hash01(i * 7.7 + seed * 3) * 48) * depth * camState.scale;
     // slow diagonal drift + camera coupling; wraps at the frame edge
-    const bx = (hash01(i * 5.9 + seed) * (W + 240) + Math.sin(t / 6400 + i * 2.1) * 34 - camX * depth + W + 240) % (W + 240) - 120;
-    const by = (hash01(i * 11.3 + seed * 2) * (H + 240) + Math.cos(t / 7100 + i * 1.7) * 26 - camY * depth + H + 240) % (H + 240) - 120;
+    let bx = (hash01(i * 5.9 + seed) * (W + 240) + Math.sin(t / 6400 + i * 2.1) * 34 - camX * depth + W + 240) % (W + 240) - 120;
+    let by = (hash01(i * 11.3 + seed * 2) * (H + 240) + Math.cos(t / 7100 + i * 1.7) * 26 - camY * depth + H + 240) % (H + 240) - 120;
+    // margin confinement: fold any disc that drifts into the central
+    // reading zone onto the nearer margin band
+    if (bx > MARGIN_X && bx < W - MARGIN_X) {
+      bx = bx - MARGIN_X < W - MARGIN_X - bx ? MARGIN_X - (i % 3) * 60 : W - MARGIN_X + (i % 3) * 60;
+    }
+    if (by > H - 300) by = H - 300 - (i % 4) * 46;
     // BLUEPRINT Phase 4 (report Table 5 — "foreground bokeh: invisible
   // after transcode, no foreground plane felt"): the register rises
   // 0.05-0.09 -> 0.075-0.13 — the near lens plane finally READS on the
