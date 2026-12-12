@@ -218,18 +218,18 @@ export const HERO = {
  *  (19/30 → 21/32) so the silhouette keeps its dark-mass band with the
  *  limbs out of the way. */
 export const INK = {
-  /** Near arm taper: shoulder → elbow → wrist (B1: 23.6/17.7/13 → 10/8/6).
-   *  U12 (market review §3.3): 10/8/6 → 12/9.5/7.5 — the subject's ink
-   *  mass rises with the deepened rooms (legNear rises too) so the figure
-   *  carries the frame at feed scale. */
-  armNear: [12, 9.5, 7.5] as [number, number, number],
-  /** Far arm taper (B1: 17.7/14.2/10.6 → 8/6.5/5). */
-  armFar: [8, 6.5, 5] as [number, number, number],
-  /** Near leg taper (B1: 29.5/22.4/16.5 → 13/10/7).
-   *  U12: 13/10/7 → 16/12.5/9 — the near leg is the silhouette's spine. */
-  legNear: [16, 12.5, 9] as [number, number, number],
-  /** Far leg taper (B1: 23.6/17.7/13 → 10.6/8.5/6.5). */
-  legFar: [10.6, 8.5, 6.5] as [number, number, number],
+  /** Near arm taper: shoulder → elbow → wrist. U-2.1 (this review): the
+   *  hero limbs widen ~25-35% (12/9.5/7.5 → 15/12/9) — at the 2.55 rig the
+   *  arms read as wire tubes under the capsule torso; the limb taper now
+   *  holds ~55% of the torso half-width instead of ~40% (the Becker-grade
+   *  mass law: limbs share the body's silhouette). */
+  armNear: [15, 12, 9] as [number, number, number],
+  /** Far arm taper — keeps the film's ~0.66 occlusion ratio of the near limb. */
+  armFar: [10, 8, 6.2] as [number, number, number],
+  /** Near leg taper (U-2.1: 16/12.5/9 → 19/15/11 — legs hold the mass too). */
+  legNear: [19, 15, 11] as [number, number, number],
+  /** Far leg taper (U-2.1: 10.6/8.5/6.5 → 12.5/10/7.6). */
+  legFar: [12.5, 10, 7.6] as [number, number, number],
   /** Torso taper: hips → shoulders (B1: 19/30 → 21/32 — the torso, not the
    *  limbs, carries the figure's dark mass once the limbs are drawn ink). */
   torso: [21, 32] as [number, number],

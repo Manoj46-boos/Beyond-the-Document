@@ -19,7 +19,7 @@ import { registerRect as registerRectSafe, registerText } from './collision';
 import { registerFigure } from './scale-law';
 import { declareOnScreenHeadline, type SceneCtx } from './scene-context';
 import { paintBg, scenePlate, chapterFamily, setRoomLook } from './theme';
-import { semanticTone, noveltyBeats } from './upgrades';
+import { semanticTone, noveltyBeats, consumeRetentionEvents } from './upgrades';
 import { SCRIPT } from './script-data';
 
 export { sourceTag };
@@ -221,6 +221,13 @@ function steward(
       const bearing5 = Math.atan2(dx5, Math.max(40, Math.abs(dy5) + 120)) / (Math.PI / 180);
       const yaw5 = Math.max(-14, Math.min(14, bearing5 * 0.5));
       pose = { ...pose, headYaw: (pose.headYaw ?? 0) + yaw5, lean: (pose.lean ?? 0) + yaw5 * 0.35 };
+      // U-2.8 (this review — NO GROTESQUE LEAN): the stacking above (aim
+      // lean + verb-rotation lean-in + the sentence strike's ±2°) can
+      // compound past 20° on side rigs — the torso reads as about-to-fall
+      // (the k-300s frame). When the steward solves toward a target the
+      // TOTAL lean clamps to the presenter band (±10°): a presenter leans
+      // in, a bow is a different verb.
+      pose = { ...pose, lean: Math.max(-10, Math.min(10, pose.lean ?? 0)) };
     }
   }
   const exitP = camState.exitCharP;
@@ -257,6 +264,16 @@ function steward(
       if (sp < 1) {
         p2 = blendPose(Stickman.walkPose(walkPhase % 1, 1), pose, easeInOutSine(sp));
         p2 = { ...p2, rootY: (p2.rootY ?? 0) - Math.sin(sp * Math.PI) * 5 };
+      } else {
+        // U-4.5c (this review — THE ROOT-CAUSE FIX): the walk clock retired
+        // once the settle completes. The shipped wrapper kept walkPhase set
+        // forever, and the v2 contact solver skips while walkPhase is
+        // defined (it draws the walk's swinging arm instead) — so a steward
+        // that ever walked could NEVER land a contact verb: the scale
+        // scene's fist, the trio grip, the stack grip all fell short.
+        // Retiring the clock also stops the walk-dust emitter from firing
+        // on a standing figure.
+        walkPhase = undefined;
       }
     }
   }
@@ -282,7 +299,7 @@ function steward(
     pointAt: opts.pointAt,
     prop: opts.prop,
     holdCardData: opts.holdCardData,
-    satchel: opts.satchel ?? true,
+    satchel: opts.satchel ?? false, // U-2.4: the data-room steward PRESENTS exhibits — the bag is a desk-staging costume (scenes-host keeps it via deskMode)
   }, seed);
   if (exitFade < 1) ctx.restore();
   registerFigure(g.beat.scene.sceneKey, 'steward-side', 'subject', scale, H, false);
@@ -320,9 +337,13 @@ export function statCardsScene(g: SceneCtx): void {
   // different silhouette from the plate pair — and the spread widens to
   // hash % 4 so seven uses no longer collapse onto three compositions.
   const vSeed = Math.abs([...String(g.beat.scene.sceneKey ?? 'st')].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
-  // UPGRADE KIT U4: the plate stagger keys to the sceneKey-run clock, so a
-  // multi-beat statCards run never re-deals its cards on every beat.
-  const ct = Math.min(g.sceneT, g.t);
+  // UPGRADE KIT U4 + U1 (this review): the plate stagger keys to the
+  // sceneKey-run clock — NOT min(sceneT, t). The shipped min() always picked
+  // the BEAT clock (g.t resets at every beat start), so the sceneT branch
+  // was dead code and every multi-beat statCards run re-dealt its cards.
+  // sceneT continues across beats inside a run and resets only when the 12s
+  // cap opens a new group — the deliberate re-staging case.
+  const ct = g.sceneT;
   const HOLD_KEYS = new Set(['da-card', 'pe-methods', 'te-1014']);
   // B9 (Frame Audit — NO 25 S OF THE SAME GRAMMAR): consecutive beats that
   // share a sceneKey must not repeat the variant. The seed now mixes the
@@ -593,20 +614,19 @@ export function statCardsScene(g: SceneCtx): void {
     // number (the prop and the data path already existed). The other uses
     // keep the fist grip on the plate's edge. (HOLD_KEYS is declared with
     // the variant rotation above — V8.)
-    const holdIt = HOLD_KEYS.has(String(g.beat.scene.sceneKey ?? ''));
+    // U-2.5 (this review — THE HELD CARD SHOWS A FACT NOT ALREADY ON SCREEN):
+    // hold only on the 'hero' variant, where card 2 is demoted to the
+    // marginal annotation and the held card is then the ONLY place that fact
+    // exists. On diag/bridge/ledger both cards are already plated — the
+    // hands stay free and grip the plate edge (the k-95s prop stack dies).
+    const holdIt = HOLD_KEYS.has(String(g.beat.scene.sceneKey ?? '')) && variant === 'hero' && cards.length > 1;
     steward(g, x0 - 210, {
       scale: 1.7,
       gesture: (s.gesture as string) ?? 'present',
       look: 0.72,
       groundY: H * 0.72,
-      prop: holdIt && cards.length > 1 ? 'holdCard' : undefined,
-      // B10/U11 (THE HELD CARD IS A SECOND FACT, NEVER AN ECHO): the held
-      // card shows the beat's SECOND number (the marginal annotation) —
-      // the shipped cards[0] hold duplicated the hero plate behind him
-      // ("1014" held in front of "1014", panel-confirmed). On single-card
-      // beats (te-1014) the hold retires to the plain plate grip — the
-      // hero numeral is the only fact, and the figure grips its edge.
-      holdCardData: holdIt && cards.length > 1
+      prop: holdIt ? 'holdCard' : undefined,
+      holdCardData: holdIt
         ? { value: cards[1].big, label: cards[1].label }
         : undefined,
       contact: holdIt && cards.length > 1
@@ -639,7 +659,7 @@ export function barsCompareScene(g: SceneCtx): void {
   // now keys to g.sceneT — the sceneKey-run clock that never resets inside
   // the run — so the chart builds ONCE and the walk happens once; beats
   // advance the narration over a persistent stage.
-  const ct = Math.min(g.sceneT, g.t); // scene clock, floored to the beat clock on group seams
+  const ct = g.sceneT; // U1: the sceneKey-run clock — builds ONCE per run (min() with the beat clock made every beat re-run the build)
   // B1 (CHARACTER-IN-DATA): the chart shifts right into the content column;
   // the Steward owns the left third, fingertip ON the first bar.
   const x0 = W * 0.295;
@@ -792,7 +812,7 @@ export function splitNumbersScene(g: SceneCtx): void {
       if (sup.a <= 0) return;
       const x = i === 0 ? px1 : px2;
       ctx.save();
-      ctx.globalAlpha = sup.a * (isPunch ? 0.05 : 1); // patch: the dimmed plates must not read as empty cards — the punch plate owns the center
+      ctx.globalAlpha = sup.a * (isPunch ? 0.28 : 1); // U-6c: the wings persist at a VISIBLE subordinate register (0.05 was invisible — the punch read as an empty room)
       ctx.translate(0, sup.dy);
       card(ctx, x, py, panelW, panelH, { r: 30, glow: st.tone === 'gold' ? rgba(PALETTE.gold, 0.12) : undefined });
       // B3/U4 (THE PUNCH LINE NEVER SHARES PIXELS WITH PANEL TEXT — NOW
@@ -814,6 +834,19 @@ export function splitNumbersScene(g: SceneCtx): void {
         ctx.fillStyle = PALETTE.inkSoft;
         const ls = wrapText(ctx, st.label, panelW - 100, 34, 500);
         ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, x + panelW / 2, py + 248 + li * 44));
+      } else {
+        // U-6c (this review — THE PUNCH KEEPS ITS FACTS): the numerals ride
+        // as 30% ghosts at the py+70 row — ABOVE the thesis plate (top 408)
+        // and the headline row (513), so the facts the thesis is about stay
+        // on screen with zero text-on-text (the B3 collision was the py+190
+        // row; this row is clear).
+        ctx.save();
+        ctx.globalAlpha = sup.a * 0.30;
+        setFont(ctx, 96, 800, FONT_DISPLAY);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = st.tone === 'down' ? PALETTE.downVivid : PALETTE.goldDisplay;
+        ctx.fillText(st.big, x + panelW / 2, py + 70);
+        ctx.restore();
       }
       ctx.restore();
       if (!isPunch) {
@@ -1026,26 +1059,31 @@ export function dotGridScene(g: SceneCtx): void {
   declareOnScreenHeadline(`${shown} ${String(s.caption ?? '')}`);
 
   // the field — AURUM's own 100-household renderer
+  // U-3 (this review — THE COUNTABLE FIELD): the shipped highlight radius
+  // (1.9x + a 14% pulse) overlapped adjacent gold discs into one uncountable
+  // mass — the unit chart's whole grammar died. The law now: base radius
+  // 0.34 of the cell pitch, highlight ≤ 1.35x, NO pulse on the radius (the
+  // breathe moves to the ring's alpha), odd rows offset half a cell (brick
+  // pack) so blocks of ten read, and — once the field lands — a gold legend
+  // ties the counted block to the numeral: "— 55 of 100 households".
   {
     const fx = W * 0.30, fy = H * 0.30, fw = W * 0.58, fh = H * 0.46;
     registerRectSafe(`dotField@${Math.round(fx)}`, fx, fy, fw, fh);
     const cols = 14;
     const rows = Math.ceil(total / cols);
     const cw = fw / cols, chh = fh / rows;
-    // B8 (Frame Audit): the 45 un-counted dots are the argument's other
-    // half — dot area rises (fill 0.30→0.34) and the committed ink lifts
-    // 0.75→0.92 so the remainder reads at the feed twin.
     const dotR = Math.min(cw, chh) * 0.34;
+    const hiR = dotR * 1.35;                       // was 1.9x — the merge died here
+    const brick = (row: number): number => (row % 2 === 1 ? cw / 2 : 0) - cw / 4;
     for (let i = 0; i < total; i++) {
       const col = i % cols, row = Math.floor(i / cols);
       const idx = row * cols + col;
       const appear = clamp01((p * total * 1.35 - idx) / 10);
       if (appear <= 0) continue;
-      const cx = fx + col * cw + cw / 2;
+      const cx = fx + col * cw + cw / 2 + brick(row);
       const cy = fy + row * chh + chh / 2;
       const isHi = idx < highlight;
-      const pulse = isHi ? 1 + 0.14 * Math.sin(t / 300 + idx * 1.7) : 1;
-      const r = dotR * (isHi ? 1.9 : 1) * pulse * appear;
+      const r = (isHi ? hiR : dotR) * appear;
       ctx.fillStyle = isHi ? PALETTE.gold : rgba(PALETTE.inkSoft, 0.92);
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -1059,12 +1097,33 @@ export function dotGridScene(g: SceneCtx): void {
         ctx.fill();
       }
       if (isHi && appear > 0.9) {
-        ctx.strokeStyle = rgba(PALETTE.ink, 0.4);
-        ctx.lineWidth = 1.6;
+        // the breathe rides the ring's ALPHA — the grid stays countable
+        const breathe = 0.26 + 0.16 * Math.sin(t / 900 + idx * 1.7);
+        ctx.strokeStyle = rgba(PALETTE.gold, breathe);
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(cx, cy, r + 3, 0, Math.PI * 2);
+        ctx.arc(cx, cy, r + 3.5, 0, Math.PI * 2);
         ctx.stroke();
       }
+    }
+    // the count legend — the numeral meets the evidence (fires once the
+    // field has landed; pure f(t), scrub-safe)
+    if (t > 2600) {
+      const la = clamp01((t - 2600) / 450);
+      ctx.save();
+      ctx.globalAlpha = la * 0.92;
+      const ly = fy - 12;
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.85);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(fx, ly - 9);
+      ctx.lineTo(fx + 56, ly - 9);
+      ctx.stroke();
+      setFont(ctx, 27, 700, FONT_UI);
+      ctx.fillStyle = PALETTE.goldInk;
+      ctx.textAlign = 'left';
+      ctx.fillText(`${highlight} of ${total} households`, fx + 68, ly);
+      ctx.restore();
     }
   }
 
@@ -1185,6 +1244,60 @@ export function stackDiagramScene(g: SceneCtx): void {
     }
   });
 
+  // U-8f (this review — THE TIER-0 EXHIBIT): the constitution-only beat
+  // (17s) left the right column as empty field — a reframe on emptiness.
+  // The tier-0 beat now exhibits the constitution itself: a designed
+  // document plate (page, seal, ruled lines) in the annotation slot. At
+  // tier 1 the slot hands off to the "What is this money for?" quote — a
+  // real content change between the two beats.
+  if (tier === 0) {
+    const da = clamp01((t - 600) / 500);
+    if (da > 0) {
+      ctx.save();
+      ctx.globalAlpha = da;
+      const apx = W * 0.845, apy = H * 0.255, apw = 260, aph = H * 0.185;
+      // tie-line to the slab (the F16 grammar)
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.45);
+      ctx.lineWidth = 2;
+      ctx.setLineDash([3, 6]);
+      ctx.beginPath();
+      ctx.moveTo(W * 0.82 + 6, H * 0.255 + H * 0.185 * 0.5);
+      ctx.lineTo(apx - 8, H * 0.255 + H * 0.185 * 0.5);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // the document page
+      ctx.fillStyle = 'rgba(26,35,52,0.85)';
+      roundRect(ctx, apx, apy, apw, aph, 12);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // the ruled lines
+      ctx.strokeStyle = rgba(PALETTE.inkSoft, 0.35);
+      ctx.lineWidth = 2;
+      for (let li = 0; li < 4; li++) {
+        ctx.beginPath();
+        ctx.moveTo(apx + 26, apy + 58 + li * 26);
+        ctx.lineTo(apx + apw - 26, apy + 58 + li * 26);
+        ctx.stroke();
+      }
+      // the gold seal
+      ctx.beginPath();
+      ctx.arc(apx + apw / 2, apy + 34, 17, 0, Math.PI * 2);
+      ctx.fillStyle = rgba(PALETTE.gold, 0.28);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.goldDisplay, 0.85);
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      // the caption
+      setFont(ctx, 24, 800, FONT_UI);
+      ctx.fillStyle = PALETTE.goldInk;
+      ctx.textAlign = 'center';
+      ctx.fillText('THE CONSTITUTION', apx + apw / 2, apy + aph - 12);
+      ctx.restore();
+    }
+  }
+
   // the side annotation — the constitution's question
   if (tier >= 1) {
     const a = clamp01((t - 1500) / 500);
@@ -1255,6 +1368,16 @@ export function stackDiagramScene(g: SceneCtx): void {
     });
   }
 
+  // U-7 (this review — THE PACING CONSUMER): the governance stack's long
+  // holds previously fired nothing at their scheduled slots. The ring marks
+  // the active slab (the scene's hero object) at every accent/take slot.
+  consumeRetentionEvents(g, {
+    'accent-swap': () => impactRing(ctx, cx + cw / 2, topY + 60, g.t, g.t - 200, 140, 1, PALETTE.gold),
+    'take': () => impactRing(ctx, cx + cw / 2, topY + 60, g.t, g.t - 60, 95, 1, PALETTE.gold),
+    'prop': () => impactRing(ctx, cx + cw / 2, topY + rowH * 2 + 40, g.t, g.t - 200, 120, 1, PALETTE.gold),
+    'reframe': () => impactRing(ctx, cx + cw / 2, topY + 60, g.t, g.t - 200, 160, 1, PALETTE.gold),
+  });
+
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
 }
 
@@ -1268,7 +1391,14 @@ export function balanceScaleScene(g: SceneCtx): void {
   const headline = String(s.headline ?? '');
   const sub = String(s.sub ?? '');
 
-  if (headline) title(g, headline, W * 0.30, H * 0.155, 1100);
+  // U-4.4 (this review — ONE LABEL PER IDEA): the shipped frame printed the
+  // active pan's name TWICE (the scene title AND the pan slab label, within
+  // 300px of each other). The title draws only when it is not duplicating
+  // the active pan's label — the title slot carries the trade-off, the pan
+  // slab carries the action.
+  const PAN_LABELS = ['GIFT NOW', 'HOLD UNTIL DEATH'];
+  const dupTitle = PAN_LABELS.some((l) => headline.trim().toUpperCase() === l);
+  if (headline && !dupTitle) title(g, headline, W * 0.30, H * 0.155, 1100);
 
   // U16 (§P2 — THE SECOND SAVE-FRAME): the rebuilt scale carries the same
   // "SCREENSHOT THIS" tag the scorecard wears — the film's central
@@ -1276,6 +1406,12 @@ export function balanceScaleScene(g: SceneCtx): void {
   // chip, same register, same border).
   chip(ctx, 'SCREENSHOT THIS', W * 0.62, H * 0.112, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.55) }); // U-01: 140px right-edge margin (camera-proof)
 
+  // B1/B2/B3 — the Steward LOADS the heavy pan: the beam's tilt is the
+  // data, and the host's fist is ON the active pan's rim (scene-space rim
+  // computed from the same rotation the beam draws with). The trade-off
+  // beat finally has a person doing the weighing. The host stands on the
+  // OUTSIDE of the active pan so the pan's own labels and notes stay clear
+  // (a text pass-behind the body reads as a layout bug).
   // THE SCALE — a drawn brass instrument, center-right of the content
   // column (B1: the Steward owns the left third and LOADS the heavy pan).
   // B3 (THE DESIGNED SET PIECE): the whole instrument drops one band lower
@@ -1308,6 +1444,47 @@ export function balanceScaleScene(g: SceneCtx): void {
   // B3: the instrument's drawn-ink line (one dark, matching the figure's
   // contour — the set piece is drawn by the same pencil as the cast).
   const inkLine = '#20262F';
+
+  // B1/B2/B3 — the Steward LOADS the heavy pan: the beam's tilt is the
+  // data, and the host's fist is ON the active pan's rim (scene-space rim
+  // computed from the same rotation the beam draws with). The trade-off
+  // beat finally has a person doing the weighing. The host stands on the
+  // OUTSIDE of the active pan so the pan's own labels and notes stay clear
+  // (a text pass-behind the body reads as a layout bug).
+  // U-4.5e (this review — THE WEIGHER DRAWS BEHIND THE INSTRUMENT): the
+  // steward draws BEFORE the scale — the ingot plate occludes his forearm
+  // where the grip crosses it, exactly the trio walk-behind grammar; the
+  // mitt itself stays visible below the plate. Drawing him after the scale
+  // printed his forearm OVER the plate's first word ("NO" occluded, caught
+  // twice on the render check). The elbow also bends DOWNWARD (bend −1) —
+  // a downward haul on the dish's bottom curve, not an elbow-up reach.
+  {
+    const actPx = side === 'left' ? -armW : armW;
+    const cs = Math.cos(tilt), sn = Math.sin(tilt);
+    const panX = pivot.x + actPx * cs - 64 * sn;
+    // U-4.5b: the rim top rides the LENGTHENED dish (118 below the beam end,
+    // same rotation) — scene y ≈ 528-540 at the 0.38H pivot: inside the
+    // standing 1.5-rig figure's reach envelope (root ≈ 750, reach ≈ 158).
+    const panY = pivot.y + actPx * sn + 118 * cs;
+    const out = side === 'left' ? -1 : 1;
+    const sScale = 1.5;
+    const halfBody = 78 * sScale;
+    // U-4.5 (this review — THE CONTACT THAT LANDS): the shipped contact
+    // target rode the beam line — ~100px above the 1.5 rig's real reach
+    // envelope, so the 94% clamp straightened the arm and the fist fell
+    // SHORT of the dish while the VO said "the fist is ON the pan". The
+    // target is the dish's OUTER-BOTTOM curve in scene space, the stance
+    // closes to 185px so the gap sits inside REACH·0.94, ground 0.76H.
+    const stanceX = Math.min(W - halfBody - 40, Math.max(halfBody + 40, panX + out * 185));
+    steward(g, stanceX, {
+      scale: sScale,
+      groundY: H * 0.74,
+      look: side === 'left' ? 0.72 : -0.72,
+      walkFrom: pivot.x + out * 30,
+      walkMs: 1050,
+      contact: { x: panX + out * 66, y: panY + 44, hand: 'fist', bend: -1 },
+    });
+  }
 
   // the pillar + base (the film's emblem rendered as furniture)
   // U2 (§P0 — DESIGNED SET PIECE): the instrument's contour rides the
@@ -1359,30 +1536,43 @@ export function balanceScaleScene(g: SceneCtx): void {
   ctx.stroke();
 
   // the two pans (hang from the beam ends)
+  // U-4.2 (this review — THE FULL NOTE STACK): the notes ship as three
+  // separate lines drawn IN FULL — the shipped wrapText(...).slice(0, 2)
+  // printed 'freeze the value · remove growth ·' and silently dropped the
+  // rest (a dangling separator on the film's central-metaphor scene, the
+  // S5 'fit, don't slice' law violated on its own save frame).
   const pans = [
-    { x: -armW, label: 'GIFT NOW', tone: 'up' as const, notes: 'freeze the value · remove growth · heirs keep YOUR low basis' },
-    { x: armW, label: 'HOLD UNTIL DEATH', tone: 'gold' as const, notes: 'keep the step-up · the gain is erased · stay in the estate' },
+    { x: -armW, label: 'GIFT NOW', tone: 'up' as const, notes: ['freeze the value', 'remove growth from the estate', 'heirs keep YOUR low basis'] },
+    { x: armW, label: 'HOLD UNTIL DEATH', tone: 'gold' as const, notes: ['keep the step-up', 'the gain is erased', 'stay in the estate'] },
   ];
   pans.forEach((p, i) => {
     const active = (i === 0 && side === 'left') || (i === 1 && side === 'right');
-    // the chains — D12: 0.7 alpha (was 0.5, sub-visible on the field)
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.7);
-    ctx.lineWidth = 3;
-    for (const dx of [-52, 52]) {
+    // the chains — U-4.3: three links per side at committed alpha (3.4px,
+    // 0.85) — the shipped 2 chains at 3px/0.7 were invisible on the field
+    // and the ingots read as signs floating on a lamppost. U-4.5b: the
+    // chains LENGTHEN (64 → 118) so the dish rim hangs at the standing
+    // steward's shoulder height — the contact solver measures from the
+    // root (max upward reach ≈ 158px at rig 1.5), and a dish at beam−64
+    // (y≈474) was ~120px past that envelope: the fist could never land.
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.85);
+    ctx.lineWidth = 3.4;
+    for (const dx of [-56, 0, 56]) {
       ctx.beginPath();
-      ctx.moveTo(p.x + dx * 0.4, 9);
-      ctx.lineTo(p.x + dx, 64);
+      ctx.moveTo(p.x + dx * 0.36, 9);
+      ctx.lineTo(p.x + dx, 118);
       ctx.stroke();
     }
-    // the pan — a shallow arc dish
+    // the pan — a shallow arc dish with a COMMITTED fill (the shipped
+    // '#1E2838' sat ~6 luminance points under the field and vanished; the
+    // dish now exists as a mass, rim highlighted on the active side)
     ctx.beginPath();
-    ctx.moveTo(p.x - 74, 64);
-    ctx.quadraticCurveTo(p.x, 108, p.x + 74, 64);
+    ctx.moveTo(p.x - 74, 118);
+    ctx.quadraticCurveTo(p.x, 164, p.x + 74, 118);
     ctx.closePath();
-    ctx.fillStyle = active ? 'rgba(212,178,110,0.22)' : '#1E2838';
+    ctx.fillStyle = active ? 'rgba(212,178,110,0.22)' : '#2A3549';
     ctx.fill();
-    ctx.strokeStyle = active ? PALETTE.goldDisplay : inkLine;
-    ctx.lineWidth = active ? 8 : 4;
+    ctx.strokeStyle = active ? PALETTE.goldDisplay : rgba(PALETTE.gold, 0.85);
+    ctx.lineWidth = active ? 8 : 5;
     ctx.stroke();
     // B3 (WEIGHT ON THE PANS): each pan CARRIES its outcome as a stacked
     // gold ingot — the trade-off reads as physics, not as floating labels.
@@ -1396,19 +1586,19 @@ export function balanceScaleScene(g: SceneCtx): void {
     // off-plate dark-on-dark.
     const iw = Math.max(240, Math.min(p.tone === 'gold' ? 306 : 176, armW * 0.78));
     ctx.fillStyle = '#C9A25E';
-    roundRect(ctx, p.x - iw / 2, 64 - 46, iw, 40, 7);
+    roundRect(ctx, p.x - iw / 2, 118 - 46, iw, 40, 7);
     ctx.fill();
     ctx.strokeStyle = inkLine;
     ctx.lineWidth = 2.4;
-    roundRect(ctx, p.x - iw / 2, 64 - 46, iw, 40, 7);
+    roundRect(ctx, p.x - iw / 2, 118 - 46, iw, 40, 7);
     ctx.stroke();
     // the ingot's top bar — the second weight of the stack
     ctx.fillStyle = '#B3944E';
-    roundRect(ctx, p.x - iw / 2 + 18, 64 - 74, iw - 36, 26, 6);
+    roundRect(ctx, p.x - iw / 2 + 18, 118 - 74, iw - 36, 26, 6);
     ctx.fill();
     ctx.strokeStyle = inkLine;
     ctx.lineWidth = 2;
-    roundRect(ctx, p.x - iw / 2 + 18, 64 - 74, iw - 36, 26, 6);
+    roundRect(ctx, p.x - iw / 2 + 18, 118 - 74, iw - 36, 26, 6);
     ctx.stroke();
     // B7 (Frame Audit): ingot text 25 → 30 with FIT-TO-PLATE — the text
     // shrinks to the plate width (floor 22) instead of overflowing it.
@@ -1420,7 +1610,7 @@ export function balanceScaleScene(g: SceneCtx): void {
     }
     ctx.textAlign = 'center';
     ctx.fillStyle = '#20262F';
-    ctx.fillText(ingot, p.x, 64 - 18);
+    ctx.fillText(ingot, p.x, 118 - 18);
     // the pan label + notes moved INTO the bounded inboard slab (R7/F19) —
     // the old free-floating label draw is retired so the argument is never
     // printed twice.
@@ -1435,10 +1625,10 @@ export function balanceScaleScene(g: SceneCtx): void {
       ctx.save();
       ctx.globalAlpha = na;
       // R7 (F19 finish): label + notes share ONE bounded glass slab anchored
-      // inboard (330x150 at 240px inboard of the dish) — no line can ever
-      // cross the beam, chains or pillar again. Benchmark: the film's own
-      // collision law (text lives on plates, never across instruments).
-      const slabX = p.x - pout * 240 - 165, slabY = 128, slabW = 330, slabH = 158;
+      // inboard (330x158 at 240px inboard of the dish) — no line can ever
+      // cross the beam, chains or pillar again. U-4.2: the three notes draw
+      // as three FULL lines (24px) — nothing is sliced.
+      const slabX = p.x - pout * 240 - 165, slabY = 190, slabW = 330, slabH = 158;
       ctx.fillStyle = rgba(PALETTE.card, 0.72);
       roundRect(ctx, slabX, slabY, slabW, slabH, 12);
       ctx.fill();
@@ -1446,76 +1636,22 @@ export function balanceScaleScene(g: SceneCtx): void {
       ctx.lineWidth = 2;
       roundRect(ctx, slabX, slabY, slabW, slabH, 12);
       ctx.stroke();
-      setFont(ctx, 32, 700, FONT_UI);
+      setFont(ctx, 30, 700, FONT_UI);
       ctx.fillStyle = PALETTE.goldInk;
-      ctx.fillText(p.label, slabX + 20, slabY + 44);
-      setFont(ctx, 29, 400, FONT_UI);
+      ctx.fillText(p.label, slabX + 20, slabY + 40);
+      setFont(ctx, 24, 500, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
-      const ls = wrapText(ctx, p.notes, 290, 29, 400);
-      ls.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, slabX + 20, slabY + 86 + li * 38));
+      p.notes.forEach((ln, li) => ctx.fillText((li === 0 ? '' : '· ') + ln, slabX + 20, slabY + 72 + li * 28));
       ctx.restore();
       // the active glow
-      impactRing(ctx, p.x, 64, t, 100, 120, 1, PALETTE.gold);
+      impactRing(ctx, p.x, 118, t, 100, 120, 1, PALETTE.gold);
     }
   });
   ctx.restore();
 
-  // B1/B2/B3 — the Steward LOADS the heavy pan: the beam's tilt is the
-  // data, and the host's fist is ON the active pan's rim (scene-space rim
-  // computed from the same rotation the beam draws with). The trade-off
-  // beat finally has a person doing the weighing. The host stands on the
-  // OUTSIDE of the active pan so the pan's own labels and notes stay clear
-  // (a text pass-behind the body reads as a layout bug).
-  // U2 (§P0 — THE PUSH): the steward WALKS from the pivot post to the
-  // heavy pan (one load walk per beat) and PUSHES it down — fist contact
-  // on the rim at the tilt's target, the contact squash carrying the
-  // weight. The metaphor is performed, not drawn.
-  {
-    const actPx = side === 'left' ? -armW : armW;
-    const cs = Math.cos(tilt), sn = Math.sin(tilt);
-    const panX = pivot.x + actPx * cs - 64 * sn;
-    const panY = pivot.y + actPx * sn + 64 * cs;
-    const out = side === 'left' ? -1 : 1;
-    // U3/B2 (INSIDE-FRAME STANCE, CAMERA-PROOF): the stance clamps so that
-    // even after the contact solver's root-shift (≤ REACH×0.35) and the
-    // camera's worst-case push (scale 1.052 + 20px) the figure's body
-    // stays inside x=1920 — the shipped panX+out*250 stance put his head
-    // past the edge on the "Hold until death" beat. Rig drops 1.55 → 1.4
-    // so the smaller figure fits between the pan's ingot arc and the edge
-    // while the fist still reaches the rim.
-    // U3/B2 round-2 (panel note): the rig drops 1.4 → 1.25 so the whole
-    // figure fits the corridor between the ingot arc and the frame edge
-    // (body 97px + root-shift 49px + camera 70px all clear at pivot 0.48W)
-    // — the fist still reaches the rim (contact target well inside REACH).
-    // U-07 (audit upgrade 7 — STAGE THE ACTOR AT THE INSTRUMENT'S SIZE):
-    // rig restored to 1.5 (the weighing figure was half the scale's height)
-    // with the stance clamp computed from the measured pan, not hand-tuned.
-    // The guard sweep (upgrade 1) is the arbiter — if the 'Hold until death'
-    // beat trips the frame-edge check at 1920, this drops to 1.42.
-    const sScale = 1.5;
-    const halfBody = 78 * sScale;
-    // round-3: the stance closes to panX+out*190 (was 250) so the fist's
-    // IK solve reaches the rim inside REACH (the round-2 stance left the
-    // hand hovering short of the dish), with the same camera-proof clamp.
-    // round-4: the steward RAISES one band (ground 0.80H → 0.76H — the
-    // shoulder now sits level with the pan rim) and closes to 235px, so
-    // the IK solve lands the fist ON the dish (≤ REACH, mitt overlaps the
-    // rim) while the head stays clear of the ingot plate and text.
-    const stanceX = Math.min(W - halfBody - 40, Math.max(halfBody + 40, panX + out * 215));
-    steward(g, stanceX, {
-      scale: sScale,
-      // round-4 FINAL (panel-shipped): ground 0.76H + stance 235px — the
-      // panel verdict: clipping/registration/occlusion all resolved, the
-      // ~30px rim gap "reads as an intentional presenter point" (4/5,
-      // ship-yes). Deeper contact chase fought the 94% reach clamp and the
-      // gesture arm, so the panel-recommended staging ships.
-      groundY: H * 0.74,
-      look: side === 'left' ? 0.72 : -0.72,
-      walkFrom: pivot.x + out * 30,
-      walkMs: 1050,
-      contact: { x: panX + out * 95, y: panY + 16, hand: 'fist' },
-    });
-  }
+  // (the steward block moved ABOVE the scale — U-4.5e: the weighing figure
+  // draws behind the instrument so the grip's forearm never prints over the
+  // ingot plate's text)
 
   // the §1014 stamp — the ground rule
   const sa = clamp01((t - 800) / 450);
@@ -1577,59 +1713,11 @@ export function stateMapScene(g: SceneCtx): void {
     }
   }
 
-  // R8: leader lines + state pins — each regime plate connects to its
-  // position on the mainland outline (dashed gold, dot at the pin).
-  {
-    const a = clamp01((t - 900) / 450);
-    if (a > 0 && states.length) {
-      const mx0 = W * 0.285, mx1 = W * 0.925, my0 = H * 0.245, my1 = H * 0.755;
-      // normalized pin positions (OR/MA/NY/WA on the hand-drawn mainland)
-      const PINS: Record<string, [number, number]> = { // R8: pins ride the new coastline
-        OR: [0.055, 0.40], MA: [0.885, 0.445], NY: [0.855, 0.49], WA: [0.075, 0.13],
-      };
-      const pw = W * 0.152, gap = W * 0.020;
-      const x0 = W * 0.295;
-      const py = H * 0.30, ph = H * 0.42;
-      ctx.save();
-      ctx.globalAlpha = a;
-      ctx.setLineDash([6, 7]);
-      // C3/U12c: the leaders lift 0.55 → 0.75 — the pins tie each plate to
-      // its state at feed scale instead of dissolving.
-      ctx.strokeStyle = rgba(PALETTE.gold, 0.75);
-      ctx.lineWidth = 2.2;
-      states.slice(0, 4).forEach((st, i) => {
-        const pin = PINS[String(st.code)];
-        if (!pin) return;
-        const pxp = x0 + i * (pw + gap) + pw / 2;
-        const pyp = py + ph;
-        const gxp = mx0 + pin[0] * (mx1 - mx0);
-        const gyp = my0 + pin[1] * (my1 - my0);
-        ctx.beginPath();
-        ctx.moveTo(pxp, pyp);
-        ctx.lineTo(gxp, gyp);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        // U-11: the pin grows and names its state — the tie plate↔state
-        // reads without following the leader line.
-        ctx.fillStyle = rgba(PALETTE.goldDisplay, 0.95);
-        ctx.beginPath();
-        ctx.arc(gxp, gyp, 11, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = rgba(PALETTE.goldDeep, 0.95);
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(gxp, gyp, 11, 0, Math.PI * 2);
-        ctx.stroke();
-        setFont(ctx, 28, 800, FONT_UI);
-        ctx.textAlign = 'center';
-        ctx.fillStyle = PALETTE.goldInk;
-        ctx.fillText(String(st.code), gxp, gyp - 20);
-        ctx.setLineDash([6, 7]);
-      });
-      ctx.setLineDash([]);
-      ctx.restore();
-    }
-  }
+  // U-8.6 (this review — THE MAP THAT WAS 90% HIDDEN): the floating pins and
+  // leader lines are retired. The report's option (b): the plates carry the
+  // state identity themselves (the seal ring with the state code, shipped),
+  // and the half-visible coastline squiggle + leaders crossing plate edges
+  // — decoration the eye could not parse — go with it. The board IS the map.
 
   // THE REGIME BOARD — four tall state plates, each a different rule.
   // The federal number is not the only number; the states write their own.
@@ -1673,33 +1761,12 @@ export function stateMapScene(g: SceneCtx): void {
     }
   });
 
-  // U-11 (audit upgrade 11 — THE MAP MUST BE READABLE): the mainland outline
-  // now draws ABOVE the plates as a 0.35-alpha coastline (the report's own
-  // option a) — geography reads through the regime board instead of hiding
-  // behind it as a random squiggle. Pins enlarge and carry the state code
-  // so each plate ties to its state at feed scale.
-  {
-    const a = clamp01((t - 350) / 500);
-    if (a > 0) {
-      const mx0 = W * 0.285, mx1 = W * 0.925, my0 = H * 0.245, my1 = H * 0.755;
-      ctx.save();
-      ctx.globalAlpha = a;
-      ctx.beginPath();
-      US_OUTLINE.forEach(([nx, ny], ii) => {
-        const px = mx0 + nx * (mx1 - mx0);
-        const pyy = my0 + ny * (my1 - my0);
-        if (ii === 0) ctx.moveTo(px, pyy);
-        else ctx.lineTo(px, pyy);
-      });
-      ctx.closePath();
-      ctx.fillStyle = 'rgba(26,35,52,0.10)';
-      ctx.fill();
-      ctx.strokeStyle = rgba(PALETTE.gold, 0.35);
-      ctx.lineWidth = 3.5;
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
+  // U-8.6 (this review — option b of the report): the coastline outline is
+  // retired. It drew at 0.10 fill / 0.35 stroke UNDER then OVER four plates
+  // occupying the same footprint — 90% hidden, unreadable as geography, and
+  // read by the panel as decoration. The plates' seal rings (state codes)
+  // carry the tie to the states; the footnote chip carries the federal
+  // anchor. The board IS the map.
 
   // the footnote — the Manhattan ≠ Miami line rides the VO; the board carries
   // the federal anchor for contrast
@@ -1731,6 +1798,18 @@ export function stateMapScene(g: SceneCtx): void {
     groundY: H * 0.72,
     look: 0.72,
     pointAt: { x: x0 + 34, y: py + ph - 150, w: 130, h: 140, touch: true, hand: 'point' },
+  });
+
+  // U-7 (this review — THE PACING CONSUMER): the stateMap hold previously
+  // had no event consumer — its scheduled slots fired nothing. The ring
+  // marks the first regime plate (the scene's hero object) at every
+  // accent/take/prop slot the scheduler fires. verb-swap rides the
+  // steward wrapper's existing rotation.
+  consumeRetentionEvents(g, {
+    'accent-swap': () => impactRing(ctx, x0 + pw / 2, py + 108, g.t, g.t - 200, 130, 1, PALETTE.gold),
+    'take': () => impactRing(ctx, x0 + pw / 2, py + 108, g.t, g.t - 200, 90, 1, PALETTE.gold),
+    'prop': () => impactRing(ctx, x0 + pw / 2, py + ph - 120, g.t, g.t - 200, 110, 1, PALETTE.gold),
+    'reframe': () => impactRing(ctx, x0 + pw * 2 + gap / 2, py + 108, g.t, g.t - 200, 150, 1, PALETTE.gold),
   });
 
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
@@ -1774,6 +1853,27 @@ export function trioColumnsScene(g: SceneCtx): void {
   const isSummary = s.summary === true;
   const chipProp = s.chip as { big: string; label: string } | undefined;
 
+  // U-5 (this review — THE CARD THAT CARRIES ITS MECHANIC): the toolkit
+  // cards' lower halves shipped empty (~60% dead plate across the chapter's
+  // three minutes; the col-0 SLAT card ran 21s on one sparse giant plate).
+  // Two fixes: (a) every column draws a THREE-NODE FLOW of its own mechanic
+  // in the formerly empty band below the chips (spouse A → trust → spouse B
+  // / asset in → annuity out → rest to heirs / you → trust → creditors
+  // blocked); (b) on single-column holds ≥ 12s the whole staging SLIDES
+  // ±60px and MIRRORS the flow at the group's 50% seam (2.4s ease) — the
+  // long hold gets a real reframe instead of one parked plate.
+  const TRIO_FLOWS: Record<string, { nodes: [string, string, string]; caption: string }> = {
+    SLAT: { nodes: ['SPOUSE A', 'THE TRUST', 'SPOUSE B'], caption: 'gift in · access preserved' },
+    GRAT: { nodes: ['ASSET IN', 'ANNUITY OUT', 'REST TO HEIRS'], caption: 'growth above the §7520 hurdle passes' },
+    DAPT: { nodes: ['YOU', 'THE TRUST', 'CREDITORS BLOCKED'], caption: 'discretionary · future-proofed' },
+  };
+  // the hold splitter — a pure function of (t, group duration): 0 for the
+  // first half, a 2.4s-eased 60px slide at the seam, mirrored flow after.
+  const holdDur = g.d;
+  const seamK = holdDur >= 12000 ? clamp01((g.t - holdDur * 0.5) / 2400) : 0;
+  const splitDx = seamK > 0 ? 60 * (1 - Math.pow(1 - seamK, 3)) : 0;
+  const splitMirror = seamK >= 1;
+
   // B2/R2 (Frame Audit — BUILD-AWARE BOARD): the built columns always FILL
   // the content column, so no build state leaves half the frame as empty
   // field (the shipped col-0 beat ran 21 s with 49% dead air). The
@@ -1786,7 +1886,7 @@ export function trioColumnsScene(g: SceneCtx): void {
   const gap = 150;
   const boardW = built === 3 ? W * 0.66 : W * 0.62;
   const cw = (boardW - (built - 1) * gap) / built;
-  const x0 = W * 0.29;
+  const x0 = W * 0.29 + splitDx; // U-5: the whole staging rides the hold-split slide (the steward mark derives from x0)
   const topY = H * 0.20;
   const chh = H * 0.58;
 
@@ -1858,7 +1958,7 @@ export function trioColumnsScene(g: SceneCtx): void {
     // the DAPT intro at 14:24 shipped ~1s of bare stage while the board
     // built and the steward walked).
     const prior = i < col;
-    const delay = prior ? 0 : 120 + i * 220;
+    const delay = prior ? 0 : 120 + i * 220 + Math.max(0, g.sceneT - g.t); // U1: scene-run clock, not the per-beat clock
     const sup = slideUp(t - delay + (col < 0 ? 600 : 0), prior ? 200 : 640, 36);
     if (sup.a <= 0) return;
     ctx.save();
@@ -1946,6 +2046,69 @@ export function trioColumnsScene(g: SceneCtx): void {
         ctx.restore();
       });
       ctx.restore();
+    }
+    // U-5: the mechanic flow — fills the card's formerly empty lower band
+    // on column beats that do not carry the price pill (the price/summary
+    // cards are full: the pill owns that zone). Draws only when the band
+    // fits (≥ 96px); three rounded nodes + arrows + a caption line.
+    if (!isPrice && !isSummary) {
+      const flow = TRIO_FLOWS[tr.code];
+      const cardBottom = topY + lift + chh;
+      const bandY = chipBottom + 16;
+      const band = cardBottom - 20 - bandY;
+      if (flow && band >= 96) {
+        const fa = clamp01((t - delay - 700) / 420);
+        if (fa > 0) {
+          ctx.save();
+          ctx.globalAlpha = fa * (active ? 1 : 0.55);
+          const order = splitMirror ? [2, 1, 0] : [0, 1, 2];
+          const bw = Math.max(120, Math.min(210, cw * 0.24));
+          const bh = Math.min(60, band - 30);
+          const midLift = -10;
+          const nxs = order.map((oi) => x + 40 + oi * ((cw - 80 - bw) / 2));
+          const ny = bandY + bh / 2;
+          // the arrows first (behind the nodes)
+          ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
+          ctx.lineWidth = 3;
+          ctx.lineCap = 'round';
+          for (let ai = 0; ai < 2; ai++) {
+            const ax0 = nxs[ai] + bw + 4, ax1 = nxs[ai + 1] - 4;
+            const ay = ny + (ai === 0 ? midLift : 0) * 0.5;
+            ctx.beginPath();
+            ctx.moveTo(ax0, ay);
+            ctx.lineTo(ax1 - 8, ay);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(ax1 - 8, ay - 5);
+            ctx.lineTo(ax1, ay);
+            ctx.lineTo(ax1 - 8, ay + 5);
+            ctx.stroke();
+          }
+          flow.nodes.forEach((label, ni) => {
+            const bx = nxs[ni];
+            const by = ny - bh / 2 + (ni === 1 ? midLift : 0);
+            ctx.fillStyle = ni === 1 ? 'rgba(201,162,94,0.16)' : 'rgba(34,44,63,0.88)';
+            roundRect(ctx, bx, by, bw, bh, 10);
+            ctx.fill();
+            ctx.strokeStyle = ni === 1 ? 'rgba(228,196,126,0.75)' : 'rgba(201,162,94,0.35)';
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+            ctx.fillStyle = PALETTE.ink;
+            setFont(ctx, 19, 600, FONT_UI);
+            ctx.textAlign = 'center';
+            const words = label.split(' ');
+            const l1 = words.slice(0, Math.ceil(words.length / 2)).join(' ');
+            const l2 = words.slice(Math.ceil(words.length / 2)).join(' ');
+            ctx.fillText(l1, bx + bw / 2, by + bh / 2 - 3);
+            if (l2) ctx.fillText(l2, bx + bw / 2, by + bh / 2 + 16);
+          });
+          setFont(ctx, 21, 600, FONT_UI);
+          ctx.fillStyle = PALETTE.goldInk;
+          ctx.textAlign = 'center';
+          ctx.fillText(flow.caption, x + cw / 2, bandY + bh + 22);
+          ctx.restore();
+        }
+      }
     }
     // PRICE block (price mode or summary) — U3: ONE verdict pill carrying
     // the structure's real price in the film's own words; the wrapped
@@ -2053,10 +2216,12 @@ export function trioColumnsScene(g: SceneCtx): void {
       setFont(ctx, 40, 700, FONT_DISPLAY);
       ctx.fillStyle = PALETTE.inkDeep;
       ctx.textAlign = 'center';
-      // D14: the summary line rides the content column (0.62W) at 0.845H —
-      // the old W/2@0.865H crossed the steward's stance band and the first
-      // column's lower card edge.
-      ctx.fillText('Every structure buys protection with a trade-off.', W * 0.62, H * 0.845);
+      // D14 + U-5 round-2 (panel): the verdict line moves to the FREE header
+      // zone above the cards (0.165H, centered on the content column) — the
+      // 0.845/0.828 baselines both sat inside the caption pill band on this
+      // beat (the panel caught the line printing behind the pill at 15:20).
+      // The header zone is collision-free at every caption width.
+      ctx.fillText('Every structure buys protection with a trade-off.', W * 0.62, H * 0.165);
       ctx.restore();
       declareOnScreenHeadline('every structure buys protection with a trade-off');
     }

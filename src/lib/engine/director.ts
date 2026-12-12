@@ -830,7 +830,11 @@ export function drawFrame(
   // Pure function of the timeline; camera/progress clocks stay raw.
   const chFirstBeat = tl.beats.find((b) => b.chapter === beat.chapter);
   const isChapterOpen = chFirstBeat ? group.beatIdx === tl.beats.indexOf(chFirstBeat) : false;
-  const openBoost = isChapterOpen && bt < 620 ? 240 : 0;
+  // U-6a (this review — THE OPENING-BEAT DEAD-AIR KILLER): ordinary beats
+  // get a 120ms clock head start for their first 260ms — the entrance
+  // arrives with the voice instead of 4-8 frames of near-empty frame after
+  // the hard cut (chapter opens keep the 240ms boost).
+  const openBoost = isChapterOpen && bt < 620 ? 240 : bt < 260 ? 120 : 0;
   const g: SceneCtx = {
     ctx,
     W,

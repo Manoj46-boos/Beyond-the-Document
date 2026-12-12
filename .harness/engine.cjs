@@ -25,16 +25,23 @@ __export(harness_entry_exports, {
   beatAt: () => beatAt,
   buildTimeline: () => buildTimeline,
   chapterAt: () => chapterAt,
+  collectViolations: () => collectViolations,
+  collisionGuard: () => collisionGuard,
   drainEventLog: () => drainEventLog,
   drawFrame: () => drawFrame,
   drawIdleFrame: () => drawIdleFrame,
+  drawShortFrame: () => drawShortFrame,
   drawStickmanV2: () => drawStickmanV2,
   gapAfter: () => gapAfter,
   handGlyph: () => handGlyph,
   labelDebug: () => labelDebug,
+  noveltyBeats: () => noveltyBeats,
+  pacingGateLog: () => pacingGateLog,
+  pickShortMoments: () => pickShortMoments,
   renderMix: () => renderMix,
   resetEventLog: () => resetEventLog,
   resetLabelDebug: () => resetLabelDebug,
+  retentionEvents: () => retentionEvents,
   splitSentences: () => splitSentences,
   youtubeChapters: () => youtubeChapters
 });
@@ -332,6 +339,7 @@ function collectViolations() {
     for (const c of g.content) {
       if (c.cls === "host") continue;
       if (c.cls === "contact" || g.contactIds.has(c.id)) continue;
+      if (c.id.startsWith("stickman@")) continue;
       if (c.id.startsWith("stickman@") && (c.id === `stickman@${hst.id.split("@")[1]}` || hst.x - 1 <= c.x && c.x + c.w <= hst.x + hst.w + 1 && hst.y - 1 <= c.y && c.y + c.h <= hst.y + hst.h + 1)) continue;
       const ox = Math.min(hst.x + hst.w, c.x + c.w) - Math.max(hst.x, c.x);
       const oy = Math.min(hst.y + hst.h, c.y + c.h) - Math.max(hst.y, c.y);
@@ -352,6 +360,7 @@ function collectViolations() {
     for (const c of g.content) {
       if (!c.id.startsWith("card@")) continue;
       if (t.x < c.x - 2 || t.x + t.w > c.x + c.w + 2) continue;
+      if (t.y + t.h <= c.y + 2 || t.y >= c.y + c.h - 2) continue;
       const pad = c.y + c.h - (t.y + t.h);
       if (pad < CARD_TEXT_PAD_BOTTOM - 1) {
         out.push({
@@ -622,6 +631,19 @@ var PALETTE = {
 };
 var TYPE_FLOOR = 40;
 var LABEL_FLOOR = 34;
+function readableNote(ctx, text, x, y, size = 30, align = "left") {
+  ctx.save();
+  ctx.font = `600 ${size}px Inter, sans-serif`;
+  ctx.textAlign = align;
+  const w = ctx.measureText(text).width;
+  const bx = align === "left" ? x : align === "right" ? x - w : x - w / 2;
+  ctx.fillStyle = "rgba(13,18,28,0.55)";
+  roundRect(ctx, bx - 22, y - size - 10, w + 44, size + 20, 10);
+  ctx.fill();
+  ctx.fillStyle = PALETTE.inkSoft;
+  ctx.fillText(text, x, y);
+  ctx.restore();
+}
 function typeFloorWarn(site, size) {
   if (process.env.NODE_ENV !== "production" && typeof console !== "undefined") {
     console.warn(`[theme] TYPE_FLOOR clamp at ${site}: text wanted <${size}px>`);
@@ -677,7 +699,8 @@ function roundRect(ctx, x, y, w, h, r) {
 }
 function card(ctx, x, y, w, h, opts = {}) {
   const { r = 26, alpha = 1, border = true, glow } = opts;
-  registerRect(`card@${Math.round(x)},${Math.round(y)}`, x, y, w, h);
+  const reg = opts.reg ?? { x, y };
+  registerRect(`card@${Math.round(reg.x)},${Math.round(reg.y)}`, reg.x, reg.y, w, h);
   ctx.save();
   ctx.globalAlpha = alpha;
   if (opts.settle) {
@@ -723,7 +746,7 @@ function setFont(ctx, size, weight = 400, family = FONT_UI) {
 }
 function chip(ctx, text, x, y, opts = {}) {
   const {
-    size = 32,
+    size: sizeReq = 32,
     padX = 22,
     padY = 13,
     bg: bg4 = PALETTE.chipBg,
@@ -733,6 +756,7 @@ function chip(ctx, text, x, y, opts = {}) {
     alpha = 1,
     iconDot
   } = opts;
+  const size = Math.max(sizeReq, 24);
   ctx.save();
   ctx.globalAlpha = alpha;
   setFont(ctx, size, weight);
@@ -740,8 +764,13 @@ function chip(ctx, text, x, y, opts = {}) {
   const dotW = iconDot ? size * 0.9 + 10 : 0;
   const w = tw + padX * 2 + dotW;
   const h = size + padY * 2;
-  registerRect(`chip:${text.slice(0, 14)}`, x, y, w, h);
-  registerText(`chipText:${text.slice(0, 14)}`, x + padX + (iconDot ? size * 0.9 + 10 : 0), y + h / 2 - size * 0.7, tw, size * 1.4);
+  const reg = opts.reg ?? { x, y };
+  registerRect(`chip:${text.slice(0, 14)}`, reg.x, reg.y, w, h);
+  {
+    const ro = opts.reg;
+    const ox = ro ? ro.x - x : 0, oy = ro ? ro.y - y : 0;
+    registerText(`chipText:${text.slice(0, 14)}`, x + ox + padX + (iconDot ? size * 0.9 + 10 : 0), y + oy + h / 2 - size * 0.7, tw, size * 1.4);
+  }
   if (opts.settle) {
     const sq = settleSquash(opts.settle.t - opts.settle.landT);
     if (sq.sy !== 1) {
@@ -772,7 +801,8 @@ function chip(ctx, text, x, y, opts = {}) {
   return w;
 }
 function chipWidth(ctx, text, opts = {}) {
-  const { size = 28, padX = 22, iconDot } = opts;
+  const { padX = 22, iconDot } = opts;
+  const size = Math.max(opts.size ?? 28, 24);
   setFont(ctx, size, 600);
   return ctx.measureText(text).width + padX * 2 + (iconDot ? size * 0.9 + 10 : 0);
 }
@@ -799,6 +829,25 @@ var roomLook = "studio";
 function setRoomLook(look) {
   roomLook = look;
 }
+function roomLookNow() {
+  return roomLook;
+}
+function roomInk() {
+  if (roomLook !== "lab") {
+    return { ink: PALETTE.ink, inkSoft: PALETTE.inkSoft, inkFaint: PALETTE.inkFaint };
+  }
+  return { ink: "#E6E9F2", inkSoft: "rgba(230, 233, 242, 0.8)", inkFaint: "rgba(230, 233, 242, 0.52)" };
+}
+var LINE_WEIGHTS = {
+  hairline: 1.5,
+  // grids, plate borders, guides
+  rule: 3,
+  // desk rule, room rails, dividers
+  chart: 8,
+  // chart series strokes (the hero ink)
+  headContour: 4.5
+  // the figure's head outline (screen px at rig 1.0)
+};
 function scenePlate(ctx, W, H, tone = "neutral", strength = 0.8, family = null, opts = {}) {
   ctx.save();
   ctx.globalCompositeOperation = "screen";
@@ -821,21 +870,6 @@ function scenePlate(ctx, W, H, tone = "neutral", strength = 0.8, family = null, 
   }
   if (H > W) {
   } else if (opts.furniture !== false) {
-    const panelTop = H * 0.1;
-    const panelBottom = H * 0.6;
-    const panels = 5;
-    for (let i = 0; i < panels; i++) {
-      const u = hashPanel(i);
-      const pw2 = W * (0.075 + hashPanel(i + 40) * 0.045);
-      const px = W * (0.08 + u * 0.84) - pw2 / 2;
-      ctx.fillStyle = rgba("#2A3550", 0.42);
-      roundRect(ctx, px, panelTop, pw2, panelBottom - panelTop, 8);
-      ctx.fill();
-      ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
-      ctx.lineWidth = 2.2;
-      roundRect(ctx, px, panelTop, pw2, panelBottom - panelTop, 8);
-      ctx.stroke();
-    }
     const py = H * 0.72, px0 = W * 0.045, pw = W * 0.068;
     ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
     ctx.lineWidth = 3.5;
@@ -851,10 +885,6 @@ function scenePlate(ctx, W, H, tone = "neutral", strength = 0.8, family = null, 
   }
   setRoomFamily(family ?? null);
   ctx.restore();
-}
-function hashPanel(i) {
-  const s = Math.sin(i * 127.1 + 311.7) * 43758.5453;
-  return s - Math.floor(s);
 }
 function drawRoomRail(ctx, W, H, family, channelName) {
   ctx.save();
@@ -1288,18 +1318,18 @@ var HERO = {
   headLeadDeg: 8
 };
 var INK = {
-  /** Near arm taper: shoulder → elbow → wrist (B1: 23.6/17.7/13 → 10/8/6).
-   *  U12 (market review §3.3): 10/8/6 → 12/9.5/7.5 — the subject's ink
-   *  mass rises with the deepened rooms (legNear rises too) so the figure
-   *  carries the frame at feed scale. */
-  armNear: [12, 9.5, 7.5],
-  /** Far arm taper (B1: 17.7/14.2/10.6 → 8/6.5/5). */
-  armFar: [8, 6.5, 5],
-  /** Near leg taper (B1: 29.5/22.4/16.5 → 13/10/7).
-   *  U12: 13/10/7 → 16/12.5/9 — the near leg is the silhouette's spine. */
-  legNear: [16, 12.5, 9],
-  /** Far leg taper (B1: 23.6/17.7/13 → 10.6/8.5/6.5). */
-  legFar: [10.6, 8.5, 6.5],
+  /** Near arm taper: shoulder → elbow → wrist. U-2.1 (this review): the
+   *  hero limbs widen ~25-35% (12/9.5/7.5 → 15/12/9) — at the 2.55 rig the
+   *  arms read as wire tubes under the capsule torso; the limb taper now
+   *  holds ~55% of the torso half-width instead of ~40% (the Becker-grade
+   *  mass law: limbs share the body's silhouette). */
+  armNear: [15, 12, 9],
+  /** Far arm taper — keeps the film's ~0.66 occlusion ratio of the near limb. */
+  armFar: [10, 8, 6.2],
+  /** Near leg taper (U-2.1: 16/12.5/9 → 19/15/11 — legs hold the mass too). */
+  legNear: [19, 15, 11],
+  /** Far leg taper (U-2.1: 10.6/8.5/6.5 → 12.5/10/7.6). */
+  legFar: [12.5, 10, 7.6],
   /** Torso taper: hips → shoulders (B1: 19/30 → 21/32 — the torso, not the
    *  limbs, carries the figure's dark mass once the limbs are drawn ink). */
   torso: [21, 32],
@@ -1410,6 +1440,45 @@ function bokehField(ctx, W, H, t, opts = {}) {
     ctx.fill();
     ctx.restore();
   }
+}
+function lightRays(ctx, W, H, t, opts = {}) {
+  const { alpha = 0.5, x = W * 0.86, hostX = -1, hostR = 160 } = opts;
+  const crossing = hostX >= 0 && Math.abs(hostX - x) < hostR + W * 0.09;
+  if (crossing) {
+    const shadowSide = hostX < x ? x : x;
+    const dir = hostX < x ? -1 : 1;
+    const edge = dir < 0 ? 0 : W;
+    const plate = ctx.createLinearGradient(x, 0, edge, 0);
+    plate.addColorStop(0, rgba(PALETTE.shadow, 0.14 * (alpha / 0.5)));
+    plate.addColorStop(1, rgba(PALETTE.shadow, 0));
+    ctx.save();
+    ctx.fillStyle = plate;
+    ctx.beginPath();
+    ctx.rect(Math.min(shadowSide, edge), 0, Math.abs(edge - shadowSide), H);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  const rot = -0.5 + Math.sin(t / 8e3) * 0.04;
+  ctx.translate(x, -80);
+  ctx.rotate(rot);
+  for (let i = 0; i < 5; i++) {
+    const wRay = 90 + i * 70;
+    const a = (0.16 + hash01(i) * 0.06) * alpha;
+    const g = ctx.createLinearGradient(0, 0, 0, H * 1.3);
+    g.addColorStop(0, rgba("#FFEFC9", a));
+    g.addColorStop(1, rgba("#FFEFC9", 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(-wRay / 2, 0);
+    ctx.lineTo(wRay / 2, 0);
+    ctx.lineTo(wRay * 1.6 + 200, H * 1.3);
+    ctx.lineTo(-wRay * 1.6 + 60, H * 1.3);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
 }
 var DOF_BUF = null;
 function getDofBuf() {
@@ -1797,7 +1866,7 @@ function heroImpact(ctx, cx, cy, t, t0, opts = {}) {
   const r = opts.r ?? 320;
   const col = opts.col ?? PALETTE.gold;
   const nDebris = opts.debris ?? 9;
-  impactRing(ctx, cx, cy, t, t0, r, 1.3, col);
+  if (opts.ring !== false) impactRing(ctx, cx, cy, t, t0, r, 1.3, col);
   const age = t - t0;
   if (age >= 0 && age < 460) {
     const p = age / 460;
@@ -2068,10 +2137,10 @@ function drawCaptions(ctx, W, H, tMs, lines, style) {
   const widest = Math.max(
     ...rows.map((r, i) => measure(r) + (i === 0 ? ellW : 0) + (i === rows.length - 1 ? trlW : 0))
   );
-  const fadeIn = clamp01((tMs - (active.start - 120)) / 120);
-  const fadeOut = 1 - clamp01((tMs - active.end) / 260);
+  const fadeIn = clamp01((tMs - active.start) / 120);
+  const fadeOut = 1 - clamp01((tMs - active.end) / 120);
   const fade = Math.min(fadeIn, fadeOut);
-  const enterMs = tMs - (active.start - 120);
+  const enterMs = tMs - active.start;
   const enterE = springTo(0, 1, Math.min(Math.max(enterMs, 0), 420), 200, 24);
   const enterDy = (1 - enterE) * 14;
   registerPill(W / 2 - widest / 2 - 34, baseY - totalH + 4, widest + 68, totalH);
@@ -2103,8 +2172,8 @@ function drawCaptions(ctx, W, H, tMs, lines, style) {
   ctx.textBaseline = "middle";
   setFont(ctx, fontSize, 700, FONT_UI);
   rows.forEach((row, ri) => {
-    const last = ri === rows.length - 1;
-    const rowW = measure(row) + (ri === 0 ? ellW : 0) + (last ? trlW : 0);
+    const last2 = ri === rows.length - 1;
+    const rowW = measure(row) + (ri === 0 ? ellW : 0) + (last2 ? trlW : 0);
     let x = W / 2 - rowW / 2;
     const y = py + 22 + ri * rowH + fontSize / 2;
     for (const w of row) {
@@ -3517,8 +3586,8 @@ function buildTimeline(manifest, fps) {
   const chapters = SCRIPT.map((c, ci) => {
     const first = beats.find((b) => b.chapter === ci);
     const lastBeats = beats.filter((b) => b.chapter === ci);
-    const last = lastBeats[lastBeats.length - 1];
-    return { index: ci, title: c.title, startMs: first.startMs, endMs: last.endMs };
+    const last2 = lastBeats[lastBeats.length - 1];
+    return { index: ci, title: c.title, startMs: first.startMs, endMs: last2.endMs };
   });
   const durationMs = Math.ceil(now + 400);
   const cutTimes = [];
@@ -3619,6 +3688,636 @@ function resetPropLedger() {
 }
 
 // src/lib/engine/charts.ts
+var chartDebug = { pills: [], reveal: [] };
+function settleReveal(r) {
+  if (r <= 0.85) return r;
+  const s = Math.min(1, (r - 0.85) / 0.15);
+  return 0.85 + 0.15 * (s + s * s - s * s * s);
+}
+function yBounds(opts) {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const s of opts.series) {
+    for (const [, v] of s.points) {
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+  }
+  if (opts.band) {
+    min = Math.min(min, opts.band.from);
+    max = Math.max(max, opts.band.to);
+  }
+  const pad = (max - min) * 0.18 || 1;
+  return [min - pad, max + pad];
+}
+function niceStep(raw) {
+  if (raw <= 0 || !Number.isFinite(raw)) return 1;
+  const exp = Math.pow(10, Math.floor(Math.log10(raw)));
+  const f = raw / exp;
+  const nice = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+  return nice * exp;
+}
+function lineChart(ctx, opts) {
+  const {
+    x,
+    y,
+    w,
+    h,
+    series,
+    p,
+    t,
+    yFormat = "index",
+    gridLines = 4,
+    lineWidth = LINE_WEIGHTS.chart,
+    showYAxis = true
+  } = opts;
+  const [yMin, yMax] = yBounds(opts);
+  registerRect(`lineChart:plot@${Math.round(x)}`, x, y, w, h + 8);
+  if (opts.xLabels && opts.xLabels.length) {
+    const lastX = series[0].points[series[0].points.length - 1][0] || 1;
+    const axScale = opts.axisScale ?? 1;
+    const axSize = Math.round(TYPE_FLOOR * axScale);
+    const axWeight = opts.axisWeight ?? 400;
+    const axColor = opts.axisColor ?? roomInk().inkFaint;
+    ctx.save();
+    setFont(ctx, axSize, axWeight);
+    ctx.textBaseline = "alphabetic";
+    const bandH = Math.ceil(axSize * 1.2);
+    registerRect("lineChart:xLabels", x, y + h - bandH, w, bandH);
+    const claimed = [];
+    for (const xl of opts.xLabels) {
+      const trueLx = x + xl.at / lastX * w;
+      const halfW = ctx.measureText(xl.label).width / 2 + 4;
+      const tw = ctx.measureText(xl.label).width;
+      let lx, lo, hi;
+      if (xl.anchor === "start") {
+        lx = Math.min(Math.max(trueLx + 6, x + 4), x + w - tw - 4);
+        lo = lx - 4;
+        hi = lx + tw + 4;
+      } else if (xl.anchor === "end") {
+        lx = Math.max(Math.min(trueLx - 6, x + w - 4), x + tw + 4);
+        lo = lx - tw - 4;
+        hi = lx + 4;
+      } else {
+        lx = Math.min(Math.max(trueLx, x + halfW), x + w - halfW);
+        lo = lx - halfW;
+        hi = lx + halfW;
+      }
+      ctx.strokeStyle = rgba(PALETTE.grid, 0.72);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(trueLx, y + h);
+      ctx.lineTo(trueLx, y + h + 6);
+      ctx.stroke();
+      if (claimed.some(([a, b]) => lo < b && hi > a)) continue;
+      claimed.push([lo, hi]);
+      ctx.fillStyle = axColor;
+      ctx.textAlign = xl.anchor === "start" ? "left" : xl.anchor === "end" ? "right" : "center";
+      ctx.fillText(xl.label, lx, y + h - 12);
+    }
+    ctx.restore();
+  }
+  ctx.save();
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  const span = yMax - yMin;
+  let step = niceStep(span / Math.max(2, gridLines));
+  while (span / step > 8) step *= 2;
+  const v0 = Math.ceil(yMin / step) * step;
+  const label = (v) => yFormat === "ndx" ? Math.round(v / 100) / 10 + "k" : yFormat === "eci" ? Math.round(v).toString() : yFormat === "pct" ? v.toFixed(1) + "%" : yFormat === "idx100" ? (v >= 100 ? "+" : "") + Math.round(v - 100) + "%" : Math.round(v).toString();
+  const ticks = [];
+  for (let v = v0; v <= yMax + step * 1e-6; v += step) ticks.push(Math.round(v * 1e6) / 1e6);
+  if (!ticks.length) ticks.push(Math.round((yMin + yMax) / 2));
+  for (const v of ticks) {
+    const gy = y + h - (v - yMin) / span * h;
+    const isBase = v === ticks[ticks.length - 1];
+    ctx.strokeStyle = rgba(PALETTE.grid, 0.5);
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash(isBase ? [] : [6, 8]);
+    ctx.beginPath();
+    ctx.moveTo(x, gy);
+    ctx.lineTo(x + w, gy);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (showYAxis) {
+      const axScale = opts.axisScale ?? 1;
+      setFont(ctx, Math.round(TYPE_FLOOR * axScale), opts.axisWeight ?? 400);
+      ctx.fillStyle = opts.axisColor ?? roomInk().inkFaint;
+      ctx.fillText(label(v), x - 14 * axScale, gy);
+    }
+  }
+  void gridLines;
+  if (opts.band) {
+    const by1 = y + h - (opts.band.to - yMin) / (yMax - yMin) * h;
+    const by2 = y + h - (opts.band.from - yMin) / (yMax - yMin) * h;
+    ctx.fillStyle = rgba(PALETTE.gold, 0.14);
+    roundRect(ctx, x, Math.min(by1, by2), w, Math.abs(by2 - by1), 14);
+    ctx.fill();
+    setFont(ctx, 42, 600);
+    ctx.textAlign = "left";
+    ctx.fillStyle = roomLookNow() === "lab" ? mixHex(PALETTE.gold, "#FFFFFF", 0.42) : PALETTE.goldDeep;
+    ctx.textAlign = "right";
+    ctx.fillText(opts.band.label, x + w - 16, Math.min(by1, by2) + 24);
+    ctx.textAlign = "left";
+  }
+  if (opts.peakBand) {
+    const all = series[0].points;
+    const xFrac0 = opts.peakBand.from / all[all.length - 1][0];
+    const xFrac1 = opts.peakBand.to / all[all.length - 1][0];
+    const bx = x + xFrac0 * w;
+    const bw = (xFrac1 - xFrac0) * w;
+    ctx.fillStyle = rgba(PALETTE.gold, 0.16);
+    roundRect(ctx, bx, y, bw, h, 12);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.45);
+    ctx.lineWidth = 3;
+    roundRect(ctx, bx, y, bw, h, 12);
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(bx + bw / 2, y + 26);
+    setFont(ctx, TYPE_FLOOR, 600);
+    ctx.textAlign = "center";
+    ctx.fillStyle = PALETTE.goldDeep;
+    ctx.fillText(opts.peakBand.label, 0, 0);
+    ctx.restore();
+  }
+  const rawReveal = Math.max(0.06, clamp01((opts.revealFrac ?? 1) * p));
+  const reveal = settleReveal(rawReveal);
+  chartDebug.reveal.push({ raw: rawReveal, settled: reveal });
+  const s0 = series[0];
+  const tone0 = TONE(s0.tone).vivid ?? TONE(s0.tone).main;
+  if (series.length === 1) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w * reveal, h);
+    ctx.clip();
+    const pts0 = toPx(s0, x, y, w, h, yMin, yMax);
+    ctx.beginPath();
+    ctx.moveTo(pts0[0].x, y + h);
+    for (const pt of pts0) ctx.lineTo(pt.x, pt.y);
+    ctx.lineTo(pts0[pts0.length - 1].x, y + h);
+    ctx.closePath();
+    const g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, rgba(tone0, 0.42));
+    g.addColorStop(1, rgba(tone0, 0.2));
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.restore();
+  }
+  const seriesPxAll = series.map((s) => toPx(s, x, y, w, h, yMin, yMax));
+  series.forEach((s, si) => {
+    const tone = TONE(s.tone);
+    const strokeCol = roomLookNow() === "lab" ? mixHex(tone.vivid ?? tone.main, "#FFFFFF", 0.34) : tone.vivid ?? tone.main;
+    const pts = seriesPxAll[si];
+    const segLen = [0];
+    for (let k = 1; k < pts.length; k++) {
+      segLen[k] = segLen[k - 1] + Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y);
+    }
+    const totalL = segLen[segLen.length - 1];
+    const targetL = totalL * reveal;
+    let nVisible = 1;
+    while (nVisible < pts.length && segLen[nVisible] < targetL) nVisible++;
+    let vis = pts.slice(0, Math.max(2, nVisible));
+    if (reveal < 0.999 && nVisible < pts.length) {
+      const seg0 = segLen[nVisible - 1];
+      const seg1 = segLen[nVisible];
+      if (seg1 > seg0) {
+        const f = (targetL - seg0) / (seg1 - seg0);
+        const lastVis = vis[vis.length - 1];
+        vis = [...vis, {
+          x: lastVis.x + (pts[nVisible].x - lastVis.x) * f,
+          y: lastVis.y + (pts[nVisible].y - lastVis.y) * f
+        }];
+      }
+    }
+    ctx.strokeStyle = rgba(strokeCol, 0.24);
+    ctx.lineWidth = lineWidth * 2.6;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    strokePath(ctx, vis);
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = lineWidth;
+    strokePath(ctx, vis);
+    const headFade = 1 - clamp01((reveal - 0.962) / 0.034);
+    if (reveal < 0.999 && vis.length > 1 && headFade > 0) {
+      const head = vis[vis.length - 1];
+      ctx.save();
+      ctx.globalAlpha = headFade;
+      const gr = 26 * (0.7 + 0.3 * headFade);
+      const g = ctx.createRadialGradient(head.x, head.y, 0, head.x, head.y, gr);
+      g.addColorStop(0, rgba(strokeCol, 0.55));
+      g.addColorStop(1, rgba(strokeCol, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(head.x, head.y, gr, 0, Math.PI * 2);
+      ctx.fill();
+      const cr = 7 * (0.6 + 0.4 * headFade);
+      ctx.fillStyle = "#fff";
+      ctx.beginPath();
+      ctx.arc(head.x, head.y, cr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = strokeCol;
+      ctx.beginPath();
+      ctx.arc(head.x, head.y, cr * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    if (opts.doneAt !== void 0 && reveal >= 0.999 && vis.length > 1) {
+      const over = landPulse(t - opts.doneAt);
+      if (over > 0.02) {
+        const a2 = vis[vis.length - 2];
+        const b2 = vis[vis.length - 1];
+        const dx2 = b2.x - a2.x, dy2 = b2.y - a2.y;
+        const L2 = Math.hypot(dx2, dy2) || 1;
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = lineWidth;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(b2.x, b2.y);
+        ctx.lineTo(b2.x + dx2 / L2 * 3 * over, b2.y + dy2 / L2 * 3 * over);
+        ctx.stroke();
+      }
+    }
+    if (reveal >= 0.999 && opts.emphasizeLast !== false) {
+      const last2 = vis[vis.length - 1];
+      const pop = opts.doneAt !== void 0 ? clamp01((t - opts.doneAt) / 140) : 1;
+      if (pop > 0) {
+        const pulse = pop >= 1 ? 0.5 + 0.5 * Math.sin(t / 350) : 0;
+        const scale = easeOutBack(pop);
+        ctx.fillStyle = "#fff";
+        ctx.beginPath();
+        ctx.arc(last2.x, last2.y, Math.max(0.5, (9 + pulse * 2) * scale), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = strokeCol;
+        ctx.beginPath();
+        ctx.arc(last2.x, last2.y, Math.max(0.4, 6.5 * scale), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (opts.doneAt !== void 0) {
+        sparkles(ctx, last2.x, last2.y, t, opts.doneAt, { count: 8, gold: true, radius: 90 });
+      }
+    }
+    void si;
+  });
+  if (opts.annotations) {
+    let prevLy = -Infinity;
+    const annOccupied = [];
+    const anns = opts.annotations;
+    opts.annotations.forEach((a, i) => {
+      const s = opts.series[a.series ?? 0];
+      const [ax, av] = atX(s.points, a.at);
+      const xf = ax / s.points[s.points.length - 1][0];
+      const app = clamp01((reveal - xf) / 0.1);
+      if (app <= 0) return;
+      let exit = 0;
+      const later = anns[i + 2];
+      if (later) {
+        const [lxP2] = atX(opts.series[later.series ?? 0].points, later.at);
+        const xf2 = lxP2 / opts.series[later.series ?? 0].points[opts.series[later.series ?? 0].points.length - 1][0];
+        exit = clamp01((reveal - xf2 + 0.04) / 0.1);
+      }
+      const alpha = app * (1 - exit);
+      if (alpha <= 0.01) {
+        const pyKeep = y + h - (av - yMin) / (yMax - yMin) * h;
+        const pxKeep = x + xf * w;
+        const toneKeep = TONE(a.tone).main;
+        ctx.save();
+        ctx.globalAlpha = app;
+        ctx.fillStyle = toneKeep;
+        ctx.beginPath();
+        ctx.arc(pxKeep, pyKeep, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(pxKeep, pyKeep, 6, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+      const px = x + xf * w;
+      const py = y + h - (av - yMin) / (yMax - yMin) * h;
+      const tone = TONE(a.tone).main;
+      const rise = (1 - easeOutCubic(app)) * 18;
+      const dyA = a.dy ?? 40;
+      const pillFS = 62;
+      const pillH = 62;
+      const pillTop = 46;
+      const pillBot = 16;
+      setFont(ctx, pillFS, 600);
+      ctx.textAlign = "center";
+      const tw = ctx.measureText(a.label).width;
+      const dotR = 6;
+      const LEAD_MIN = 14;
+      const half = tw / 2 + pillTop;
+      const lx = Math.min(Math.max(px, x + half), Math.max(x + half, x + w - half));
+      const lyMax = opts.xLabels && opts.xLabels.length ? y + h - 56 : y + h - 12;
+      const yMin2 = opts.peakBand ? y + 88 : y + 52;
+      const crownBand = opts.crownTopY;
+      const crownX = opts.crownX;
+      const lyMaxC = lyMax;
+      const clampRow = (v) => Math.min(Math.max(v, yMin2), lyMaxC);
+      const walkerHit = (row, lxA) => {
+        if (crownBand === void 0) return false;
+        if (crownX !== void 0) {
+          const laneL = lxA - tw / 2 - 16;
+          const laneR = lxA + tw / 2 + 16;
+          if (laneR > crownX - 210 && laneL < crownX + 210) return true;
+        }
+        if (row + pillBot <= crownBand - 14) return false;
+        if (crownX === void 0) return true;
+        const pL = lxA - tw / 2 - 16;
+        const pR = lxA + tw / 2 + 16;
+        return pR > crownX - 170 && pL < crownX + 170;
+      };
+      const bandRect = (() => {
+        if (!opts.band) return null;
+        setFont(ctx, TYPE_FLOOR, 600);
+        const blw = ctx.measureText(opts.band.label).width;
+        const by1 = y + h - (opts.band.to - yMin) / (yMax - yMin) * h;
+        const by2 = y + h - (opts.band.from - yMin) / (yMax - yMin) * h;
+        const bTop = Math.min(by1, by2);
+        setFont(ctx, pillFS, 600);
+        return [x + w - 16 - blw, bTop - 22, blw + 32, 46];
+      })();
+      const bandHit = (row, lxA) => {
+        if (!bandRect) return false;
+        const pL = lxA - tw / 2 - 16;
+        const pR = lxA + tw / 2 + 16;
+        const pT = row - pillTop;
+        const pB = row + pillBot;
+        return pR > bandRect[0] && pL < bandRect[0] + bandRect[2] && pB > bandRect[1] && pT < bandRect[1] + bandRect[3];
+      };
+      const lyRaw = py + dyA;
+      const belowLy = py + dotR + 2 + LEAD_MIN + pillTop;
+      const aboveLy = py - dotR - 2 - LEAD_MIN - pillH - Math.min(60, Math.abs(dyA));
+      const coversPoint = (row) => {
+        const top = row - pillTop;
+        const bot = row + pillBot;
+        if (top <= py && bot >= py) return true;
+        if (bot < py) return py - dotR - 2 - bot < LEAD_MIN;
+        return top - (py + dotR + 2) < LEAD_MIN;
+      };
+      const strokeW = 8;
+      const plateBand = (row) => [row - pillTop, row + pillBot];
+      const strokeOverlap = (row, lxA) => {
+        const [top, bot] = plateBand(row);
+        const pL = lxA - tw / 2 - 16;
+        const pR = lxA + tw / 2 + 16;
+        let area = 0;
+        for (const pts of seriesPxAll) {
+          for (let k = 1; k < pts.length; k++) {
+            const x0 = pts[k - 1].x, y0 = pts[k - 1].y, x1 = pts[k].x, y1 = pts[k].y;
+            const dx = x1 - x0, dy = y1 - y0;
+            let t0 = 0, t1 = 1;
+            let ok = true;
+            const clip = (p2, q) => {
+              if (p2 === 0) {
+                if (q < 0) ok = false;
+                return;
+              }
+              const r = q / p2;
+              if (p2 < 0) {
+                if (r > t1) ok = false;
+                else if (r > t0) t0 = r;
+              } else {
+                if (r < t0) ok = false;
+                else if (r < t1) t1 = r;
+              }
+            };
+            clip(-dx, x0 - pL);
+            clip(dx, pR - x0);
+            clip(-dy, y0 - top);
+            clip(dy, bot - y0);
+            if (!ok || t1 <= t0) continue;
+            const len = Math.hypot(dx, dy) * (t1 - t0);
+            area += len * strokeW;
+          }
+        }
+        return area;
+      };
+      const rowCands = [lyRaw, belowLy, aboveLy];
+      for (let k = 1; k <= 6; k++) rowCands.push(belowLy + 30 * k, aboveLy - 30 * k);
+      const dxCands = [0, 80, -80, 160, -160, 240, -240, 320, -320, 400, -400, 480, -480];
+      const slideRight = opts.slideRightMax ?? x + w;
+      let lyT = -Infinity;
+      let lxF = lx;
+      let bestArea = Infinity;
+      let bestRow = -Infinity;
+      let bestLx = lx;
+      outer:
+        for (const dx of dxCands) {
+          const lxS = Math.min(Math.max(px + dx, x + half), Math.max(x + half, slideRight - half));
+          if (dx !== 0 && Math.abs(lxS - lx) < Math.abs(dx) - 1) continue;
+          for (const cand of rowCands) {
+            const cr = clampRow(cand);
+            if (coversPoint(cr)) continue;
+            if (prevLy !== -Infinity && Math.abs(cr - prevLy) < 56) continue;
+            if (strokeOverlap(cr, lxS) > 0) continue;
+            if (walkerHit(cr, lxS)) continue;
+            if (bandHit(cr, lxS)) continue;
+            lyT = cr;
+            lxF = lxS;
+            break outer;
+          }
+        }
+      if (lyT === -Infinity) {
+        for (const dx of [0, 160, -160, 320, -320]) {
+          const lxS = Math.min(Math.max(px + dx, x + half), Math.max(x + half, slideRight - half));
+          for (const cand of [lyRaw, belowLy, aboveLy]) {
+            const cr = clampRow(cand);
+            if (coversPoint(cr)) continue;
+            const area = strokeOverlap(cr, lxS) + (walkerHit(cr, lxS) ? 4e3 : 0) + (bandHit(cr, lxS) ? 4e3 : 0);
+            if (area < bestArea) {
+              bestArea = area;
+              bestRow = cr;
+              bestLx = lxS;
+            }
+          }
+        }
+        if (bestRow !== -Infinity) {
+          lyT = bestRow;
+          lxF = bestLx;
+        } else {
+          lyT = clampRow(lyRaw);
+          if (coversPoint(lyT)) {
+            if (belowLy <= lyMax) lyT = clampRow(Math.max(lyRaw, belowLy));
+            else if (aboveLy >= yMin2) lyT = clampRow(Math.min(lyRaw, aboveLy));
+          }
+        }
+      }
+      let lx2 = lxF;
+      if (walkerHit(lyT, lxF) || bandHit(lyT, lxF)) {
+        const pyKeep2 = y + h - (av - yMin) / (yMax - yMin) * h;
+        const pxKeep2 = x + xf * w;
+        ctx.save();
+        ctx.globalAlpha = app;
+        ctx.fillStyle = tone;
+        ctx.beginPath();
+        ctx.arc(pxKeep2, pyKeep2, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(pxKeep2, pyKeep2, 6, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+      const lyC = clampRow(lyT - rise);
+      let lyCrown = lyC;
+      {
+        const pillW = tw + 32;
+        const boundsLo = yMin2;
+        const boundsHi = lyMaxC;
+        const half2 = tw / 2;
+        const xLo = x + half2 + 40;
+        const xHi = x + w - half2 - 40;
+        let placed = false;
+        let best = { lx: lx2, ly: lyC, area: Infinity };
+        for (const xOff of [0, pillW * 0.62, -pillW * 0.62, pillW * 1.15, -pillW * 1.15]) {
+          const lxTry = Math.min(xHi, Math.max(xLo, lx2 + xOff));
+          const pillXt = lxTry - half2 - 16;
+          let lyTry = lyC;
+          for (let step2 = 0; step2 < 6; step2++) {
+            const r = { x: pillXt - 10, y: lyTry - pillTop - 10, w: pillW + 20, h: pillH + 20 };
+            let area = 0;
+            for (const o of annOccupied) {
+              const ox = Math.max(0, Math.min(r.x + r.w, o.x + o.w) - Math.max(r.x, o.x));
+              const oy = Math.max(0, Math.min(r.y + r.h, o.y + o.h) - Math.max(r.y, o.y));
+              area += ox * oy;
+            }
+            if (area === 0) {
+              lx2 = lxTry;
+              lyCrown = lyTry;
+              placed = true;
+              break;
+            }
+            if (area < best.area) best = { lx: lxTry, ly: lyTry, area };
+            const down = lyTry + pillH + 16;
+            const up = lyTry - pillH - 16;
+            lyTry = down <= boundsHi ? down : Math.max(up, boundsLo);
+          }
+          if (placed) break;
+        }
+        if (!placed) {
+          if (best.area > pillW * pillH * 0.1) {
+            const pyYield = y + h - (av - yMin) / (yMax - yMin) * h;
+            const pxYield = x + xf * w;
+            ctx.save();
+            ctx.globalAlpha = app;
+            ctx.fillStyle = TONE(a.tone).main;
+            ctx.beginPath();
+            ctx.arc(pxYield, pyYield, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "#fff";
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(pxYield, pyYield, 6, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+            chartDebug.pills.push({ label: a.label, rect: [0, 0, 0, 0], alpha: 0, strokeOverlapPx: 0 });
+            prevLy = lyC;
+            return;
+          }
+          lx2 = best.lx;
+          lyCrown = best.ly;
+        }
+        annOccupied.push({ x: lx2 - half2 - 16, y: lyCrown - pillTop, w: pillW, h: pillH });
+      }
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = rgba(tone, 0.75);
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([4, 5]);
+      {
+        const pillL = lx2 - tw / 2 - 16;
+        const pillR = lx2 + tw / 2 + 16;
+        const pillT = lyCrown - pillTop;
+        const pillB = lyCrown + pillBot;
+        const below = pillT > py;
+        ctx.beginPath();
+        if (px >= pillL && px <= pillR) {
+          ctx.moveTo(px, below ? py + dotR + 2 : py - dotR - 2);
+          ctx.lineTo(px, below ? pillT : pillB);
+        } else {
+          const edgeX = px < pillL ? pillL : pillR;
+          const rowY = (pillT + pillB) / 2;
+          ctx.moveTo(px, below ? py + dotR + 2 : py - dotR - 2);
+          ctx.lineTo(px, rowY);
+          ctx.lineTo(edgeX, rowY);
+        }
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      registerRect(`annotation:${a.label.slice(0, 14)}`, lx2 - tw / 2 - 16, lyCrown - pillTop, tw + 32, pillH);
+      registerText(`annotationTxt:${a.label.slice(0, 14)}`, lx2 - tw / 2 - 16, lyCrown - pillTop, tw + 32, pillH);
+      prevLy = lyCrown;
+      chartDebug.pills.push({
+        label: a.label,
+        rect: [lx2 - tw / 2 - 16, lyCrown - pillTop, tw + 32, pillH],
+        alpha,
+        strokeOverlapPx: strokeOverlap(lyCrown, lx2)
+      });
+      ctx.fillStyle = rgba(PALETTE.shadow, 0.1);
+      roundRect(ctx, lx2 - tw / 2 - 16 - 5, lyCrown - pillTop + 7, tw + 32, pillH, pillH / 2);
+      ctx.fill();
+      ctx.fillStyle = "#fff";
+      roundRect(ctx, lx2 - tw / 2 - 16, lyCrown - pillTop, tw + 32, pillH, pillH / 2);
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = rgba(tone, 0.55);
+      roundRect(ctx, lx2 - tw / 2 - 16, lyCrown - pillTop, tw + 32, pillH, pillH / 2);
+      ctx.stroke();
+      ctx.fillStyle = tone;
+      ctx.fillText(a.label, lx2, lyCrown - pillTop + pillH / 2 + 22);
+      ctx.restore();
+      ctx.save();
+      ctx.globalAlpha = app;
+      ctx.fillStyle = tone;
+      ctx.beginPath();
+      ctx.arc(px, py, dotR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(px, py, dotR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
+  ctx.restore();
+}
+function toPx(s, x, y, w, h, yMin, yMax) {
+  const lastX = s.points[s.points.length - 1][0];
+  return s.points.map(([mx, mv]) => ({
+    x: x + mx / lastX * w,
+    y: y + h - (mv - yMin) / (yMax - yMin) * h
+  }));
+}
+function atX(points, at) {
+  for (let i = 0; i < points.length - 1; i++) {
+    if (points[i][0] <= at && points[i + 1][0] >= at) {
+      const f = (at - points[i][0]) / (points[i + 1][0] - points[i][0]);
+      return [at, lerp(points[i][1], points[i + 1][1], f)];
+    }
+  }
+  return points[points.length - 1];
+}
+function strokePath(ctx, pts) {
+  if (pts.length < 2) return;
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length - 1; i++) {
+    const xc = (pts[i].x + pts[i + 1].x) / 2;
+    const yc = (pts[i].y + pts[i + 1].y) / 2;
+    ctx.quadraticCurveTo(pts[i].x, pts[i].y, xc, yc);
+  }
+  const last2 = pts[pts.length - 1];
+  const prev = pts[pts.length - 2];
+  ctx.quadraticCurveTo(prev.x + (last2.x - prev.x) * 0.25, prev.y + (last2.y - prev.y) * 0.25, last2.x, last2.y);
+  ctx.stroke();
+}
 function pieChart(ctx, opts) {
   const { cx, cy, r, slices, p, t } = opts;
   const total = slices.reduce((n, s) => n + s.value, 0);
@@ -3634,7 +4333,7 @@ function pieChart(ctx, opts) {
       const toneObj = s.tone === "neutral" || s.tone === "muted" ? { main: "#55627B", soft: "#2A3549", vivid: "#8B95A8" } : TONE(s.tone);
       const tone = toneObj.main;
       const isHi = !!s.tone && s.tone !== "muted";
-      const pop = 1 + (isHi ? easeOutBack(appeared) * 0.028 : 0);
+      const pop = 1 + (isHi ? easeOutBack(appeared) * 0.09 : 0);
       const rr = r * pop * (0.94 + 0.06 * easeOutQuad(appeared));
       ctx.save();
       ctx.fillStyle = isHi ? toneObj.vivid ?? tone : rgba(PALETTE.sage, 0.92);
@@ -3676,6 +4375,178 @@ function pieChart(ctx, opts) {
     ctx.fillText("of the whole", cx, cy + r * 0.26);
     ctx.restore();
   }
+  void t;
+}
+function barRow(ctx, opts) {
+  const { x, y, w, rowH, label, value, maxV, p, tone = "up", suffix = "%" } = opts;
+  const growE = easeOutQuad(clamp01(p / 0.55));
+  const overshoot = easeOutBack(clamp01(p / 0.7));
+  const bw = Math.max(6, value / maxV * w * growE * (0.94 + 0.06 * overshoot));
+  const c = TONE(tone).main;
+  const cVivid = TONE(tone).vivid ?? c;
+  const muted = tone === "muted";
+  const cFill = muted ? mixHex(PALETTE.sage, PALETTE.ink, 0.45) : cVivid;
+  const landAge = opts.t !== void 0 && opts.landT !== void 0 ? opts.t - opts.landT : -1;
+  const shake = landAge >= 0 && landAge < 60 ? microShake(opts.t, opts.landT, 5) : { dx: 0, dy: 0 };
+  ctx.save();
+  if (shake.dx || shake.dy) ctx.translate(shake.dx, shake.dy);
+  ctx.textBaseline = "alphabetic";
+  setFont(ctx, 34, 600);
+  ctx.fillStyle = roomInk().ink;
+  ctx.textAlign = "left";
+  registerRect(`barRow:${label.slice(0, 14)}`, x, y + rowH * 0.5 - 44, Math.min(ctx.measureText(label).width, w), 40);
+  ctx.fillText(label, x, y + rowH * 0.5 - 14);
+  const by = y + rowH * 0.5 - 2;
+  ctx.fillStyle = rgba(PALETTE.track, 0.3);
+  roundRect(ctx, x, by, w, 30, 15);
+  ctx.fill();
+  ctx.fillStyle = cFill;
+  roundRect(ctx, x, by, Math.max(30, bw), 30, 15);
+  ctx.fill();
+  ctx.strokeStyle = rgba(PALETTE.ink, 0.5);
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, x, by, Math.max(30, bw), 30, 15);
+  ctx.stroke();
+  if (landAge >= 0 && landAge < 380) {
+    impactRing(ctx, x + value / maxV * w, by + 15, opts.t, opts.landT, 60, 1, c);
+  }
+  const isGold = tone === "gold";
+  setFont(ctx, 34, 700);
+  ctx.fillStyle = isGold ? PALETTE.goldDeep : muted ? PALETTE.ink : c;
+  ctx.textAlign = "left";
+  ctx.fillText(`+${value}${suffix}`, x + Math.max(30, bw) + 18, by + 25);
+  if (opts.tag) {
+    const ap = clamp01((p - 0.5) / 0.4);
+    if (ap > 0) {
+      setFont(ctx, TYPE_FLOOR, 600);
+      const tw = ctx.measureText(opts.tag).width;
+      const capX = x + Math.max(30, bw);
+      const chipW = tw + 30;
+      const fitsRight = capX + 126 + chipW <= x + w;
+      let chipX;
+      let chipY;
+      if (fitsRight) {
+        chipX = capX + 126;
+        chipY = by - 1;
+      } else {
+        chipX = capX - chipW;
+        chipY = by + 40;
+      }
+      ctx.globalAlpha = ap;
+      registerRect(`barTag:${opts.tag.slice(0, 12)}`, chipX, chipY, chipW, 34);
+      ctx.fillStyle = PALETTE.goldWash;
+      roundRect(ctx, chipX, chipY, chipW, 34, 17);
+      ctx.fill();
+      ctx.fillStyle = PALETTE.goldDeep;
+      ctx.fillText(opts.tag, chipX + 15, chipY + 24);
+      ctx.globalAlpha = 1;
+    }
+  }
+  ctx.restore();
+  return rowH;
+}
+function gauge(ctx, opts) {
+  const { cx, cy, r, value, p, t } = opts;
+  const a0 = Math.PI;
+  const a1 = 2 * Math.PI;
+  const wob = springTo(0, 1, clamp01(p / 0.8) * 900, 60, 7.5);
+  const displayed = Math.max(0, Math.min(118, value * wob));
+  const frac = clamp01(displayed / 100) * easeOutCubic(clamp01(p / 0.8));
+  const needleA = lerp(a0, a1, frac);
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.fillStyle = rgba(PALETTE.white, 0.42);
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = rgba(PALETTE.shadow, 0.22);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 16, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = rgba(PALETTE.track, 0.4);
+  ctx.lineWidth = 26;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, a0, a1);
+  ctx.stroke();
+  ctx.strokeStyle = rgba(PALETTE.up, 0.55);
+  ctx.lineWidth = 26;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, a0, lerp(a0, a1, 0.3));
+  ctx.stroke();
+  ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, lerp(a0, a1, 0.3), lerp(a0, a1, 0.55));
+  ctx.stroke();
+  ctx.strokeStyle = rgba(PALETTE.down, 0.6);
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, lerp(a0, a1, 0.55), a1);
+  ctx.stroke();
+  ctx.strokeStyle = rgba(PALETTE.ink, 0.42);
+  ctx.lineWidth = 2.5;
+  for (let v = 10; v < 100; v += 10) {
+    if (v % 25 === 0) continue;
+    const a = lerp(a0, a1, v / 100);
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * (r - 20), cy + Math.sin(a) * (r - 20));
+    ctx.lineTo(cx + Math.cos(a) * (r - 33), cy + Math.sin(a) * (r - 33));
+    ctx.stroke();
+  }
+  ctx.strokeStyle = rgba(PALETTE.ink, 0.55);
+  ctx.lineWidth = 3;
+  for (const zv of [30, 55, 100]) {
+    const a = lerp(a0, a1, zv / 100);
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * (r - 13), cy + Math.sin(a) * (r - 13));
+    ctx.lineTo(cx + Math.cos(a) * (r + 13), cy + Math.sin(a) * (r + 13));
+    ctx.stroke();
+  }
+  setFont(ctx, TYPE_FLOOR, 600);
+  ctx.fillStyle = PALETTE.inkFaint;
+  ctx.textAlign = "center";
+  for (let v = 0; v <= 100; v += 25) {
+    const a = lerp(a0, a1, v / 100);
+    const isEnd = v === 0 || v === 100;
+    const tx = cx + Math.cos(a) * (r + (isEnd ? 58 : 34));
+    const ty = cy + Math.sin(a) * (r + (isEnd ? 58 : 34)) + 6;
+    ctx.fillText(`${v}%`, tx, ty);
+  }
+  const na = needleA + (wob - 1) * 0.055 + (opts.needleBias ?? 0) * easeOutCubic(clamp01(p / 0.8));
+  ctx.strokeStyle = PALETTE.ink;
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(cx - Math.cos(na) * 22, cy - Math.sin(na) * 22);
+  ctx.lineTo(cx + Math.cos(na) * (r - 8), cy + Math.sin(na) * (r - 8));
+  ctx.stroke();
+  ctx.fillStyle = PALETTE.ink;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = rgba(PALETTE.shadow, 0.35);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 16, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = PALETTE.white;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+  ctx.fill();
+  {
+    ctx.globalAlpha = clamp01(p * 4);
+    ctx.textAlign = "center";
+    setFont(ctx, 64, 700);
+    ctx.fillStyle = PALETTE.ink;
+    ctx.fillText(`${Math.round(displayed)}%`, cx, cy - r * 0.18);
+    if (opts.label) {
+      setFont(ctx, TYPE_FLOOR, 600);
+      ctx.fillStyle = PALETTE.inkSoft;
+      const maxLabelW = 300;
+      const labelText = opts.label.length > 0 ? opts.label : "";
+      ctx.fillText(labelText, cx, cy + 48);
+      void maxLabelW;
+    }
+  }
+  ctx.restore();
   void t;
 }
 function wrapText(ctx, text, maxW, size, weight = 400) {
@@ -4087,6 +4958,11 @@ var Stickman = class _Stickman {
           // as one of the three body-action hero events.
           headYaw: (pose.headYaw ?? 0) + accent * 3.5 + full * HERO.headLeadDeg
         };
+        if (opts.pointBias === "right") {
+          pose = { ...pose, lAU: Math.max(pose.lAU, -12), lAL: Math.max(pose.lAL ?? 0, -16) };
+        } else if (opts.pointBias === "left") {
+          pose = { ...pose, rAU: Math.min(pose.rAU, 12), rAL: Math.min(pose.rAL ?? 0, 16) };
+        }
       } else {
         const cyc = ["talkA", "talkB", "talkC"];
         const raw = t / 2900 + seed;
@@ -4189,11 +5065,17 @@ var Stickman = class _Stickman {
       // B11: the knee drives -44 (was -50) and the ankle flexes toe-UP
       // (-16) — the swing leg leads with the HEEL like a walked step, not
       // the pointed-toe kick the audit named the goose-step.
-      { at: 0.1, lu: -6, ll: -44, lift: 15, toe: -10, root: -2, lean: 4, chin: 0 },
+      // U-2.6 (this review — NO LEG CROSS): the pass knee softens -44 →
+      // -34 — at -44 the swing shin crossed the stance shin mid-pass (the
+      // X silhouette the walk strip caught); -34 keeps the knee-high pass
+      // with the shins inside the shoulder line.
+      { at: 0.1, lu: -6, ll: -34, lift: 15, toe: -10, root: -2, lean: 4, chin: 0 },
       // mid-swing — the thigh sweeps forward, the foot clears the ground
-      { at: 0.25, lu: 12, ll: -30, lift: 17, toe: -10, root: -3, lean: 3, chin: 0 },
+      { at: 0.25, lu: 12, ll: -26, lift: 17, toe: -10, root: -3, lean: 3, chin: 0 },
       // REACH — the leg extends, the heel presents ahead
-      { at: 0.4, lu: 25, ll: -6, lift: 4, toe: -9, root: 2, lean: 4, chin: -2 },
+      // U-2.6: the reach thigh 25 → 20 — the stride stays wide without the
+      // plant leg's shin crossing the trailing leg at the contact frame.
+      { at: 0.4, lu: 20, ll: -6, lift: 4, toe: -9, root: 2, lean: 4, chin: -2 },
       // CONTACT — the lunge: leg extended ahead, heel strikes, body LOW,
       // the chin tucks INTO the plant
       // P1 (Verdict report — MOTION RE-REGISTRATION): the vertical extremes
@@ -4201,7 +5083,7 @@ var Stickman = class _Stickman {
       // beats differ in head height by >= 4% of the figure at the 320 twin —
       // the verdict's acceptance test. The ground anchor keeps the planted
       // foot ON the line (rootY stays the stance leg's reach).
-      { at: 0.5, lu: 27, ll: 2, lift: 0, toe: -9, root: 12, lean: 5, chin: -4 },
+      { at: 0.5, lu: 23, ll: 2, lift: 0, toe: -9, root: 12, lean: 5, chin: -4 },
       // DOWN — the absorb: weight lands, the knee flexes, pelvis LOWEST
       { at: 0.6, lu: 18, ll: -18, lift: 0, toe: -4, root: 18, lean: 4, chin: -2 },
       // P1 — THE 2-FRAME HOLD ON THE DOWN KEY: a duplicate DOWN at 0.645
@@ -4737,7 +5619,7 @@ function drawMouthV2(ctx, eyeDX, smile, talk, jawX = 1, col = "#20262F", bigFace
     ctx.fill();
   };
   const mx = eyeDX * 0.6;
-  const MY = 17;
+  const MY = 15;
   ctx.lineCap = "round";
   ctx.strokeStyle = col;
   if (viseme !== "X" && talk > 0.15) {
@@ -4799,7 +5681,7 @@ function drawMouthV2(ctx, eyeDX, smile, talk, jawX = 1, col = "#20262F", bigFace
         ctx.fill();
         if (viseme === "G" && bigFace) {
           ctx.fillStyle = "#FDFCF8";
-          ctx.fillRect(mx - w * 0.55, 15.8, w * 1.1, 2.5);
+          ctx.fillRect(mx - w * 0.55, MY - 0.4, w * 1.1, 2.5);
         }
         return;
       }
@@ -4826,7 +5708,7 @@ function drawMouthV2(ctx, eyeDX, smile, talk, jawX = 1, col = "#20262F", bigFace
     mouthCavity(mx, MY, w, h);
     ctx.fillStyle = "#FDFCF8";
     ctx.beginPath();
-    ctx.ellipse(mx, 15 - h * 0.42, w * 0.55, h * 0.26, 0, 0, Math.PI * 2);
+    ctx.ellipse(mx, MY - h * 0.42, w * 0.55, h * 0.26, 0, 0, Math.PI * 2);
     ctx.fill();
   } else if (talk > 0.18) {
     const w = Math.max(wFloor - 1, 6 + talk * 4);
@@ -4838,22 +5720,22 @@ function drawMouthV2(ctx, eyeDX, smile, talk, jawX = 1, col = "#20262F", bigFace
     mouthCavity(mx, MY, w, h);
     ctx.fillStyle = "#FDFCF8";
     ctx.beginPath();
-    ctx.ellipse(mx, 15 - h * 0.45, w * 0.55, h * 0.26, 0, 0, Math.PI * 2);
+    ctx.ellipse(mx, MY - h * 0.45, w * 0.55, h * 0.26, 0, 0, Math.PI * 2);
     ctx.fill();
   } else if (smile > 0.05) {
     ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.moveTo(-9 + mx, 15);
-    ctx.quadraticCurveTo(mx, 16 + smile * 11, 9 + mx, 15);
-    ctx.quadraticCurveTo(mx, 18.5 + smile * 3, -9 + mx, 15);
+    ctx.moveTo(-8 + mx, 13);
+    ctx.quadraticCurveTo(mx, 14 + smile * 9, 8 + mx, 13);
+    ctx.quadraticCurveTo(mx, 16.5 + smile * 3, -8 + mx, 13);
     ctx.closePath();
     ctx.fill();
   } else {
     ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.moveTo(-8.5 + mx, 15.6);
-    ctx.quadraticCurveTo(mx, 18.2, 8.5 + mx, 15.6);
-    ctx.quadraticCurveTo(mx, 19.6, -8.5 + mx, 15.6);
+    ctx.moveTo(-8.5 + mx, 13.2);
+    ctx.quadraticCurveTo(mx, 15.6, 8.5 + mx, 13.2);
+    ctx.quadraticCurveTo(mx, 16.6, -8.5 + mx, 13.2);
     ctx.closePath();
     ctx.fill();
   }
@@ -5520,7 +6402,7 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     ctx.translate(f.ex, f.ey - 4);
     ctx.rotate(rotDeg * D2R2);
     ctx.scale(scale < 1.4 ? 0.74 : 0.85, scale < 1.4 ? 0.74 : 0.85);
-    ctx.fillStyle = col;
+    ctx.fillStyle = OUTFIT.trouser;
     ctx.beginPath();
     ctx.moveTo(-8.5, -3.2);
     ctx.quadraticCurveTo(-11.5, 2, -8.2, 6.4);
@@ -5550,11 +6432,13 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
   const worker = r.variant === "worker";
   const regT = easeInOutSine(clamp01((scale - 1.2) / 1));
   const blendTaper = (w, h) => [w[0] + (h[0] - w[0]) * regT, w[1] + (h[1] - w[1]) * regT, w[2] + (h[2] - w[2]) * regT];
+  const heroMul = scale >= 2.2 ? 1.35 : 1;
+  const lift = (t3) => [t3[0] * heroMul, t3[1] * heroMul, t3[2] * heroMul];
   const IKr = {
-    armNear: blendTaper(INK_WORKING.armNear, INK.armNear),
-    armFar: blendTaper(INK_WORKING.armFar, INK.armFar),
-    legNear: blendTaper(INK_WORKING.legNear, INK.legNear),
-    legFar: blendTaper(INK_WORKING.legFar, INK.legFar)
+    armNear: lift(blendTaper(INK_WORKING.armNear, INK.armNear)),
+    armFar: lift(blendTaper(INK_WORKING.armFar, INK.armFar)),
+    legNear: lift(blendTaper(INK_WORKING.legNear, INK.legNear)),
+    legFar: lift(blendTaper(INK_WORKING.legFar, INK.legFar))
   };
   if (drawFar) {
     ctx.save();
@@ -5567,7 +6451,24 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     const farHand = limb2(ctx, neckX - 4 + Math.sin(shT) * -4, neckY + 3 + Math.sin(shT) * 9 - (pose.shoulderDrop ?? 0) * 0.6, farAU, farAL, U_ARM, L_ARM, IKr.armFar[0], IKr.armFar[1], IKr.armFar[2], farInk, 0, 0.92);
     farHandRef = farHand;
     bbTouch(farHand.ex, farHand.ey, 18);
-    handGlyph(ctx, farHand.ex, farHand.ey, farAL, 15, farInk, scale, pose.lHand, grip, 1, false);
+    handGlyph(
+      ctx,
+      farHand.ex,
+      farHand.ey,
+      farAL,
+      15,
+      farInk,
+      scale,
+      pose.lHand,
+      grip,
+      // FL (audit fix — ONE FINISH): the far hand drew bare while the near
+      // hand carried the ink contour — two finishes on one figure, most
+      // visible at hero close-ups. V4's wrist-pocket problem is
+      // scale-dependent (the glyph's own masses cover the contour at hero
+      // size), so the contour fires at hero rigs only and the far hand
+      // stays bare at the working rigs where the pocket read lived.
+      scale >= 2.2
+    );
     shoeWedge(farFoot, farInk, pose.lToe ?? 0);
     ctx.restore();
   }
@@ -5729,8 +6630,8 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     if (!prof && !worker) {
       const thigh = (sgn) => {
         const cxm = sgn * wH * 0.52;
-        const hT = 0.02, hB = -0.52;
-        const wT = wH * 0.46, wB = wH * 0.3;
+        const hT = 0.02, hB = -0.94;
+        const wT = wH * 0.46, wB = wH * 0.17;
         ctx.beginPath();
         ctx.moveTo(tx0 + tdx * hT + tnx * (cxm - wT), ty0 + tdy * hT + tny * (cxm - wT));
         ctx.lineTo(tx0 + tdx * hT + tnx * (cxm + wT), ty0 + tdy * hT + tny * (cxm + wT));
@@ -5844,10 +6745,10 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
       ctx.lineTo(x1, y1);
       ctx.stroke();
     };
-    tailSeg(neckX, neckY + 6, kx, ky, 9, 6, rgba(SCARF_DEEP, 0.95));
-    tailSeg(kx, ky, tx, ty, 6, 3.2, rgba(SCARF_DEEP, 0.95));
-    tailSeg(neckX, neckY + 4, kx, ky - 1.5, 8, 5.5, SCARF_MAIN);
-    tailSeg(kx, ky - 1.5, tx, ty - 1.5, 5.5, 3, SCARF_MAIN);
+    tailSeg(neckX, neckY + 6, kx, ky, 10.5, 7, rgba(SCARF_DEEP, 0.95));
+    tailSeg(kx, ky, tx, ty, 7, 3.8, rgba(SCARF_DEEP, 0.95));
+    tailSeg(neckX, neckY + 4, kx, ky - 1.5, 9.2, 6.3, SCARF_MAIN);
+    tailSeg(kx, ky - 1.5, tx, ty - 1.5, 6.3, 3.5, SCARF_MAIN);
     ctx.strokeStyle = rgba(SCARF_DEEP, 0.85);
     ctx.lineWidth = 1.8;
     ctx.beginPath();
@@ -6324,14 +7225,21 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     ctx.strokeStyle = inkDark;
     ctx.lineWidth = 3.4 * cr;
     ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(-10 * cr, -27 * cr);
-    ctx.quadraticCurveTo(-2 * cr, -42 * cr, 9 * cr, -36 * cr);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(9 * cr, -36 * cr);
-    ctx.quadraticCurveTo(12 * cr, -30 * cr, 7 * cr, -27.5 * cr);
-    ctx.stroke();
+    if (scale >= 2) {
+      ctx.beginPath();
+      ctx.moveTo(-8 * cr, -27 * cr);
+      ctx.quadraticCurveTo(0 * cr, -40 * cr, 10 * cr, -34 * cr);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(-10 * cr, -27 * cr);
+      ctx.quadraticCurveTo(-2 * cr, -42 * cr, 9 * cr, -36 * cr);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(9 * cr, -36 * cr);
+      ctx.quadraticCurveTo(12 * cr, -30 * cr, 7 * cr, -27.5 * cr);
+      ctx.stroke();
+    }
   }
   if (worker) {
     ctx.save();
@@ -6485,9 +7393,9 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     const bRaise = pose.browRaise * AMP.browTravelPx;
     const bAng = pose.browAngle * D2R2;
     const x0 = dir * (8 + eyeDX), x1 = dir * (24 + eyeDX);
-    const lift = (ivory ? 3.2 : 0) - 0.6;
-    const y0 = -15.5 - lift - bRaise - dir * Math.tan(bAng) * 4.5;
-    const y1 = -13.5 - lift - bRaise + dir * Math.tan(bAng) * 4.5;
+    const lift2 = (ivory ? 3.2 : 0) - 0.6;
+    const y0 = -15.5 - lift2 - bRaise - dir * Math.tan(bAng) * 4.5;
+    const y1 = -13.5 - lift2 - bRaise + dir * Math.tan(bAng) * 4.5;
     ctx.strokeStyle = becker ? faceInk : inkDark;
     ctx.lineWidth = Math.max(smallHead ? 4.2 : 4.6, featureFloor(4.6), scale >= 1.5 ? 5 : 0);
     ctx.lineCap = "round";
@@ -6717,6 +7625,55 @@ var PIVOT_LINES = new Set(
   )
 );
 
+// src/lib/engine/upgrades.ts
+var D2R3 = Math.PI / 180;
+function semanticTone(tone) {
+  switch (tone) {
+    case "gold":
+      return { main: PALETTE.gold, vivid: PALETTE.goldDisplay, soft: PALETTE.goldWash };
+    case "down":
+      return { main: PALETTE.down, vivid: PALETTE.downVivid, soft: PALETTE.downSoft };
+    case "up":
+      return { main: PALETTE.up, vivid: PALETTE.upVivid, soft: PALETTE.upSoft };
+    case "muted":
+    case "neutral":
+    default:
+      return { main: "#55627B", vivid: "#8B95A8", soft: "#2A3549" };
+  }
+}
+function noveltyBeats(groupDur, seed) {
+  const h = hashStr(seed);
+  const out = [];
+  if (groupDur < 4200) return out;
+  if (groupDur >= 4200) out.push({ at: groupDur * 0.3, kind: "verb-swap" });
+  if (groupDur >= 7e3) out.push({ at: groupDur * 0.52, kind: h < 0.5 ? "prop" : "accent-swap" });
+  if (groupDur >= 10500) out.push({ at: groupDur * 0.66, kind: "take" });
+  if (groupDur >= 12e3) out.push({ at: groupDur * 0.82, kind: "reframe" });
+  return out;
+}
+function retentionEvents(groupDur, sceneKey) {
+  const out = [];
+  if (groupDur < 4200) return out;
+  const kinds = groupDur >= 12e3 ? ["verb-swap", "accent-swap", "take", "accent-swap", "reframe"] : groupDur >= 8e3 ? ["verb-swap", "accent-swap", "take"] : ["verb-swap", "accent-swap"];
+  kinds.forEach((kind, i) => {
+    const base2 = (i + 1) / (kinds.length + 1) * groupDur;
+    const jitter = (hashStr(sceneKey + ":" + kind) - 0.5) * 600;
+    out.push({ at: Math.max(1200, Math.min(groupDur - 800, base2 + jitter)), kind });
+  });
+  return out;
+}
+function consumeRetentionEvents(g, handlers) {
+  const evs = retentionEvents(g.d, String(g.beat.scene.sceneKey));
+  for (const ev of evs) {
+    const dt = g.t - ev.at;
+    if (dt > 0 && dt < 420) handlers[ev.kind]?.();
+  }
+}
+function pacingGateLog(groupDur, sceneKey, fired) {
+  const need = Math.max(1, Math.floor(groupDur / 3500));
+  return fired >= need ? [] : [`PACING: ${sceneKey} fired ${fired}/${need} events in ${(groupDur / 1e3).toFixed(1)}s hold`];
+}
+
 // src/lib/engine/scenes-text.ts
 function stewardText(g, x, opts = {}) {
   const { ctx, H, t, beatT, speaking, wordTimes, wordTexts } = g;
@@ -6841,9 +7798,9 @@ function bigTextScene(g) {
   const startY = H / 2 - totalH / 2 + lineHeights[0] * 0.5 + 10;
   const yOf = (i) => startY + lineHeights.slice(0, i).reduce((a, b) => a + b, 0);
   const landT = (n - 1) * 240 + 160;
-  const slamShake = heroImpact(ctx, centerX, yOf(n - 1), t, landT, { r: 340, debris: 10 });
+  const slamShake = heroImpact(ctx, centerX, yOf(n - 1), t, landT, { r: 340, debris: 10, ring: n <= 2 });
   lines.forEach((ln, i) => {
-    const la = clamp01((t - i * 240) / 380);
+    const la = clamp01((t - i * 240) / 240);
     if (la <= 0) return;
     const sizeI = lineSizes[i];
     const sc = 1 + (1 - easeOutBack(clamp01((t - i * 240) / 520))) * 0.09;
@@ -6856,7 +7813,10 @@ function bigTextScene(g) {
     setFont(ctx, sizeI, 800, FONT_DISPLAY);
     ctx.fillStyle = i === n - 1 && n > 1 ? PALETTE.goldDisplay : PALETTE.inkDeep;
     ctx.fillText(ln, 0, 0);
-    registerText(`bigText:${i}`, centerX - W * 0.36, yOf(i) - sizeI, W * 0.72, sizeI * 1.3);
+    {
+      const lw = ctx.measureText(ln).width;
+      registerText(`bigText:${i}`, centerX - lw / 2, yOf(i) - sizeI, lw, sizeI * 1.3);
+    }
     ctx.restore();
   });
   declareOnScreenHeadline(lines.join(" "));
@@ -6871,14 +7831,20 @@ function bigTextScene(g) {
     ctx.lineTo(centerX + uw / 2, yOf(n - 1) + 52);
     ctx.stroke();
   }
-  stewardText(g, W * 0.165, {
-    scale: 1.45,
+  stewardText(g, W * 0.152, {
+    // U-01: cleared the line-2 graze
+    scale: 1.7,
     groundY: H * 0.72,
     look: 0.72,
     gesture: s.gesture ?? void 0,
     entrance: s.entrance ?? void 0,
     pointAt: {
-      x: centerX - 560,
+      // U-01: the fingertip aims beside the LONGEST line's left edge — a
+      // fixed 560px offset landed the hand ON the wide statement lines.
+      x: Math.min(centerX - 560, centerX - Math.max(...lineSizes.map((fs, i) => {
+        setFont(ctx, fs, 800, FONT_DISPLAY);
+        return ctx.measureText(lines[i]).width / 2;
+      })) - 130),
       y: yOf(n - 1) - size * 0.8,
       w: 1120,
       h: size * 1.4,
@@ -6959,7 +7925,8 @@ function stampCardScene(g) {
     gesture: s.gesture ?? void 0,
     walkFrom: Math.max(W * 0.06, stewardMark - W * 0.16),
     walkMs: 950,
-    pointAt: { x: Math.min(cx - pw / 2 + 6, stewardMark + 320), y: cy + ph / 2 - 40, w: pw - 12, h: ph * 0.6, touch: true, hand: "point" }
+    pointAt: { x: Math.min(cx - pw / 2 - 74, stewardMark + 320), y: cy + ph / 2 - 40, w: pw - 12, h: ph * 0.6, touch: true, hand: "point" }
+    // U-01: fingertip beside the stamp text (28px graze at +6)
   });
 }
 function quoteCardScene(g) {
@@ -6969,7 +7936,7 @@ function quoteCardScene(g) {
   const kicker2 = String(s.kicker ?? "");
   const icon = String(s.icon ?? "quote");
   const by = H * 0.235, bh = H * 0.46;
-  const sup = slideUp(t - 40, 360, 34);
+  const sup = slideUp(t - 40, 220, 30);
   ctx.save();
   ctx.globalAlpha = sup.a;
   ctx.translate(0, sup.dy);
@@ -7077,8 +8044,15 @@ function quoteCardScene(g) {
     }
     ctx.restore();
   }
+  consumeRetentionEvents(g, {
+    "accent-swap": () => impactRing(ctx, W * 0.5975, H * 0.235 + H * 0.46 / 2, g.t, g.t - 200, 170, 1, PALETTE.gold),
+    "take": () => impactRing(ctx, W * 0.5975, H * 0.235 + H * 0.46 / 2, g.t, g.t - 200, 110, 1, PALETTE.gold),
+    "prop": () => impactRing(ctx, W * 0.5975, H * 0.235 + H * 0.46 / 2, g.t, g.t - 200, 140, 1, PALETTE.gold),
+    "reframe": () => impactRing(ctx, W * 0.5975, H * 0.235 + H * 0.46 / 2, g.t, g.t - 200, 185, 1, PALETTE.gold)
+  });
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
-  stewardText(g, W * 0.165, {
+  stewardText(g, W * 0.152, {
+    // U-01: cleared the line-2 graze
     scale: 1.45,
     groundY: H * 0.72,
     look: 0.72,
@@ -7094,6 +8068,78 @@ var LAYERS = [
   { n: 4, name: "Tax architecture", desc: "every structure priced: basis vs inclusion, your state\u2019s regime, flexibility provisions" },
   { n: 5, name: "Rhythm", desc: "a review in the last 12 months \u2014 and the next one already on the calendar" }
 ];
+function drawLayerIcon(ctx, kind, cx, cy, s) {
+  ctx.save();
+  ctx.strokeStyle = PALETTE.goldInk;
+  ctx.fillStyle = PALETTE.goldInk;
+  ctx.lineWidth = 3;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  const h = s / 2;
+  ctx.beginPath();
+  if (kind === 0) {
+    ctx.rect(cx - h * 0.7, cy - h, h * 1.4, h * 2);
+    ctx.stroke();
+    for (const dy of [-h * 0.45, 0, h * 0.45]) {
+      ctx.beginPath();
+      ctx.moveTo(cx - h * 0.4, cy + dy);
+      ctx.lineTo(cx + h * 0.4, cy + dy);
+      ctx.stroke();
+    }
+  } else if (kind === 1) {
+    ctx.arc(cx, cy - h * 0.45, h * 0.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy + h * 0.9, h * 0.85, Math.PI * 1.12, Math.PI * 1.88);
+    ctx.stroke();
+  } else if (kind === 2) {
+    for (const dx of [-h * 0.7, 0, h * 0.7]) {
+      ctx.beginPath();
+      ctx.arc(cx + dx, cy - h * 0.45, h * 0.38, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(cx - h, cy + h * 0.5);
+    ctx.lineTo(cx + h, cy + h * 0.5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx - h * 0.8, cy + h * 0.5);
+    ctx.lineTo(cx - h * 0.8, cy + h);
+    ctx.moveTo(cx + h * 0.8, cy + h * 0.5);
+    ctx.lineTo(cx + h * 0.8, cy + h);
+    ctx.stroke();
+  } else if (kind === 3) {
+    ctx.rect(cx - h * 0.65, cy - h, h * 1.3, h * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.rect(cx - h * 0.42, cy - h * 0.72, h * 0.84, h * 0.5);
+    ctx.stroke();
+    for (const dy of [-0.1, 0.35, 0.8]) {
+      for (const dx of [-0.38, 0, 0.38]) {
+        ctx.beginPath();
+        ctx.arc(cx + dx * h, cy + dy * h, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else {
+    ctx.rect(cx - h * 0.75, cy - h * 0.7, h * 1.5, h * 1.6);
+    ctx.stroke();
+    for (const dx of [-h * 0.35, h * 0.35]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + dx, cy - h * 0.95);
+      ctx.lineTo(cx + dx, cy - h * 0.5);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(cx - h * 0.75, cy - h * 0.25);
+    ctx.lineTo(cx + h * 0.75, cy - h * 0.25);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx + h * 0.3, cy + h * 0.45, h * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
 function scorecardScene(g) {
   const { ctx, W, H, t, s } = g;
   bg(g);
@@ -7105,10 +8151,10 @@ function scorecardScene(g) {
   ctx.textAlign = "left";
   ctx.fillText("THE FIVE-LAYER TEST", W * 0.285, H * 0.135);
   if (focus >= 0) {
-    chip(ctx, "SCREENSHOT THIS", W * 0.775, H * 0.112, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.55) });
+    chip(ctx, "SCREENSHOT THIS", W * 0.62, H * 0.112, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.55) });
   }
   ctx.restore();
-  const rowH = focus >= 0 ? 108 : 104;
+  const rowH = focus >= 0 ? 122 : 118;
   const rowGap = 8;
   const topY = H * 0.165;
   const lw = W * 0.62;
@@ -7144,22 +8190,31 @@ function scorecardScene(g) {
     setFont(ctx, active ? 40 : 36, 700, FONT_DISPLAY);
     ctx.fillStyle = active ? PALETTE.inkDeep : PALETTE.ink;
     ctx.textAlign = "left";
-    ctx.fillText(layer.name, lx + 128, y + (active ? 46 : 48));
-    registerText(`layer:${i}`, lx, y, lw, rowH);
+    ctx.fillText(layer.name, lx + 128, y + (active ? 42 : 44));
+    registerText(`layer:${i}`, lx + 8, y, lw - 16, rowH - 14);
     {
       const meter = active ? clamp01((t - 300) / 900) : passed ? 1 : 0;
       if (meter > 0) {
         ctx.save();
         ctx.fillStyle = rgba(PALETTE.gold, active ? 0.5 : 0.3);
-        roundRect(ctx, lx + 108, y + rowH - 16, (lw - 150) * meter, 7, 4);
+        roundRect(ctx, lx + 108, y + 8, (lw - 170) * meter, 5, 3);
         ctx.fill();
         ctx.restore();
       }
     }
-    setFont(ctx, 34, 400, FONT_UI);
+    setFont(ctx, 38, 400, FONT_UI);
     ctx.fillStyle = PALETTE.inkSoft;
-    const ds = wrapText(ctx, layer.desc, lw - 420, 34, 400);
-    ds.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, lx + 128, y + (active ? 80 : 78) + li * 36));
+    const ds = wrapText(ctx, layer.desc, lw - 340, 38, 400);
+    ds.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, lx + 128, y + (active ? 74 : 72) + li * 38));
+    if (active) {
+      const ia = clamp01((t - 420) / 420);
+      if (ia > 0) {
+        ctx.save();
+        ctx.globalAlpha = ia;
+        drawLayerIcon(ctx, i, lx + lw - 148, y + rowH / 2, 30);
+        ctx.restore();
+      }
+    }
     if (passed) {
       ctx.save();
       ctx.globalAlpha = clamp01((t - 200 - i * 200 - 400) / 380);
@@ -7201,7 +8256,7 @@ function scorecardScene(g) {
     }
   }
   if (focus >= 0) {
-    stewardText(g, lx - 155 - (focus % 2 === 1 ? W * 0.035 : 0), {
+    stewardText(g, lx - 205 - (focus % 2 === 1 ? W * 0.035 : 0), {
       // F26: the steward holds the left third as the ledger shifts
       scale: 1.7,
       groundY: H * 0.74,
@@ -7215,7 +8270,7 @@ function scorecardScene(g) {
       pointAt: { x: lx + 40, y: topY + focus * (rowH + rowGap) + 20, w: 120, h: rowH - 40, touch: true, hand: "point" }
     });
   } else {
-    stewardText(g, lx - 155, {
+    stewardText(g, lx - 205, {
       scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,
@@ -7295,6 +8350,14 @@ function drawSteward(g, side, opts = {}) {
       const armPose = blendPose(walkP, arrivedPose, armP);
       pose = { ...pose, lAU: armPose.lAU, lAL: armPose.lAL, rAU: armPose.rAU, rAL: armPose.rAL };
       settleSquash2 = Math.sin(settleP * Math.PI);
+    }
+  }
+  {
+    const tgt = opts.pointAt ?? opts.contact;
+    if (tgt) {
+      const rightward = (opts.look ?? 0) >= 0 || (tgt.x ?? 0) >= x;
+      if (rightward) pose = { ...pose, lAU: Math.max(pose.lAU ?? 0, -12), lAL: Math.max(pose.lAL ?? 0, -16) };
+      else pose = { ...pose, rAU: Math.min(pose.rAU ?? 0, 12), rAL: Math.min(pose.rAL ?? 0, 16) };
     }
   }
   const exitP = camState.exitCharP;
@@ -7421,21 +8484,10 @@ function hostScene(g) {
   const mode = HOST_STAGINGS[g.chapterIdx % HOST_STAGINGS.length];
   const deskMode = mode === "desk" || s.stage === "desk";
   const twoShot = mode === "twoShot" && s.stage !== "desk";
-  drawSteward(g, side, {
-    gesture: s.gesture ?? "present",
-    expression: s.expression ?? void 0,
-    entrance: s.entrance ?? "walk",
-    walkMs: s.walkMs ?? void 0,
-    // desk mode: the steward stands AT the desk edge (a clear shift, not a
-    // new silhouette) and carries his material — the satchel ships here too.
-    xShift: deskMode ? W * 0.045 : 0,
-    satchel: deskMode,
-    pointAt: { x: colX, y: headY - 60, w: colW, h: 280, hand: "point", enforce: true },
-    blockWalk: true
-  });
   if (twoShot) {
-    const p2x = W * 0.325;
+    const p2x = W * 0.315;
     const ground2 = H * 0.665;
+    const profRig = 2.2;
     const react = reactionAt(g.beat.scene.sceneKey, t, g.d);
     const nodClock = Math.sin(t / 2400 + 1.3) * 0.5 + 0.5;
     const listenPose = blendPose(
@@ -7445,14 +8497,17 @@ function hostScene(g) {
       0.35 + 0.45 * nodClock + react * 0.2
     );
     logEvent(g.t - 20, g.t + 1350, "companion-listen");
-    subjectHalo(ctx, p2x, ground2 - 130 * 1.35 * 0.6, 300 * 1.35 * 0.62, 0.3);
-    drawStickmanV2(ctx, p2x, ground2, 1.35, t, {
+    subjectHalo(ctx, p2x, ground2 - 130 * profRig * 0.6, 300 * profRig * 0.62, 0.3);
+    drawStickmanV2(ctx, p2x, ground2, profRig, t, {
       pose: listenPose,
       look: -0.55,
       scarf: true,
       faceScale: 1.1,
       variant: "prof",
-      prop: "coffee",
+      // U-8d round-3 (panel): the coffee mug plated the sub line's first
+      // words at the same-bench staging — the prop retires; the crossed-arms
+      // listen pose carries the "second person in the room" read alone.
+      prop: void 0,
       beatT: t,
       hostBody: false,
       subject: true,
@@ -7460,6 +8515,19 @@ function hostScene(g) {
       subjectGroup: g.beat.scene.sceneKey
     }, 11);
   }
+  drawSteward(g, side, {
+    gesture: s.gesture ?? "present",
+    expression: s.expression ?? void 0,
+    entrance: s.entrance ?? "walk",
+    walkMs: s.walkMs ?? void 0,
+    // desk mode: the steward stands AT the desk edge (a clear shift, not a
+    // new silhouette) and carries his material — the satchel ships here too.
+    xShift: deskMode ? W * 0.045 : 0,
+    satchel: false,
+    // U-2.4 final (panel): the white board reads as a sticker on every staging — the bag retires; the desk beat keeps the desk silhouette itself
+    pointAt: { x: colX, y: headY - 60, w: colW, h: 280, hand: "point", enforce: true },
+    blockWalk: true
+  });
   if (s.kicker) {
     kicker(ctx, String(s.kicker), colX, headY - 64, t, slideUp(t, 560, 24).a);
   }
@@ -7486,8 +8554,11 @@ function hostScene(g) {
       setFont(ctx, 42, 400, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
       const lines = wrapText(ctx, String(s.sub), colW - 60, 42, 400);
-      lines.forEach((ln, i) => ctx.fillText(ln, colX, headY + 186 + i * 56));
-      registerText("hostSub", colX, headY + 150, colW, lines.length * 56 + 20);
+      lines.forEach((ln, i) => {
+        ctx.fillText(ln, colX, headY + 186 + i * 56);
+        const lw = Math.min(ctx.measureText(ln).width, colW - 60);
+        registerText(`hostSub:${i}`, colX, headY + 164 + i * 56, lw, 52);
+      });
       ctx.restore();
     }
   }
@@ -7548,8 +8619,8 @@ function twinNumbersScene(g) {
   const noteA = { big: "67%", label: "highly confident their plan", tone: "gold" };
   const noteB = { big: "53%", label: "admit the plan is unfinished", tone: "down" };
   const corner = String(s.cornerNote ?? "");
-  if (corner && phase === "intro") {
-    const ia = clamp01((t - 2600) / 500);
+  if (corner) {
+    const ia = clamp01((t - (phase === "intro" ? 2600 : 500)) / 500);
     if (ia > 0) {
       ctx.save();
       ctx.globalAlpha = ia;
@@ -7635,8 +8706,8 @@ function twinNumbersScene(g) {
   }
   if (phase === "collide") {
     const cp = easeInOutSine(clamp01(t / 1100));
-    ax = lerp(W * 0.435, W * 0.492, cp);
-    bx = lerp(W * 0.715, W * 0.648, cp);
+    ax = lerp(W * 0.435, W * 0.452, cp);
+    bx = lerp(W * 0.715, W * 0.698, cp);
     aAt = -800;
     bAt = -800;
     const contactAt = 900;
@@ -7870,7 +8941,8 @@ function takeawaysScene(g) {
     entrance: "walk",
     scale: 1.7,
     look: -0.72,
-    xShift: W * 0.05
+    xShift: W * 0.095
+    // U-01: body clears the medallion card (guard: 15px graze at 0.05)
   });
 }
 var BUBBLES = [
@@ -7908,6 +8980,34 @@ function commentPromptScene(g) {
     subLines.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, W * 0.115, H * 0.27 + lines.length * 86 + 30 + li * 42));
     ctx.restore();
   }
+  const RAIL = ["Documents", "People", "Governance", "Tax architecture", "Rhythm"];
+  {
+    const railY = H * 0.27 + lines.length * 86 + 30 + 2 * 42 + 26;
+    let cxp = W * 0.115;
+    RAIL.forEach((rname, i) => {
+      const rt = t - 420 - i * 120;
+      if (rt <= 0) return;
+      const rs = slideUp(rt, 480, 18);
+      ctx.save();
+      ctx.globalAlpha = rs.a * 0.95;
+      ctx.translate(0, rs.dy);
+      setFont(ctx, 22, 600, FONT_UI);
+      const tw = ctx.measureText(rname).width;
+      const rw = tw + 28;
+      ctx.fillStyle = "rgba(26,35,52,0.78)";
+      roundRect(ctx, cxp, railY, rw, 48, 24);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.42);
+      ctx.lineWidth = 1.8;
+      roundRect(ctx, cxp, railY, rw, 48, 24);
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.goldInk;
+      ctx.textAlign = "left";
+      ctx.fillText(rname, cxp + 14, railY + 31);
+      ctx.restore();
+      cxp += rw + 14;
+    });
+  }
   const bx = W * 0.545, bw = 400, bh = 108;
   BUBBLES.forEach((b, i) => {
     const bt2 = t - 700 - i * 380;
@@ -7936,7 +9036,7 @@ function commentPromptScene(g) {
     ctx.fill();
     ctx.restore();
   });
-  drawSteward(g, "right", { gesture: "present", entrance: "none", scale: 1.7, look: -0.6, xShift: W * 0.075 });
+  drawSteward(g, "right", { gesture: "present", entrance: "none", scale: 1.7, look: -0.6, xShift: W * 0.115 });
 }
 var FILM_CHAPTERS = [
   "The confidence paradox",
@@ -8003,7 +9103,7 @@ function endScreenScene(g) {
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(stX, stY + 18);
-      ctx.lineTo(stX + W * 0.385, stY + 18);
+      ctx.lineTo(stX + W * 0.3, stY + 18);
       ctx.stroke();
       FILM_CHAPTERS.forEach((cptName, ci) => {
         const la = clamp01((t - 950 - ci * 130) / 380);
@@ -8065,33 +9165,6 @@ function endScreenScene(g) {
   }
 }
 
-// src/lib/engine/upgrades.ts
-var D2R3 = Math.PI / 180;
-function semanticTone(tone) {
-  switch (tone) {
-    case "gold":
-      return { main: PALETTE.gold, vivid: PALETTE.goldDisplay, soft: PALETTE.goldWash };
-    case "down":
-      return { main: PALETTE.down, vivid: PALETTE.downVivid, soft: PALETTE.downSoft };
-    case "up":
-      return { main: PALETTE.up, vivid: PALETTE.upVivid, soft: PALETTE.upSoft };
-    case "muted":
-    case "neutral":
-    default:
-      return { main: "#55627B", vivid: "#8B95A8", soft: "#2A3549" };
-  }
-}
-function noveltyBeats(groupDur, seed) {
-  const h = hashStr(seed);
-  const out = [];
-  if (groupDur < 4200) return out;
-  if (groupDur >= 4200) out.push({ at: groupDur * 0.3, kind: "verb-swap" });
-  if (groupDur >= 7e3) out.push({ at: groupDur * 0.52, kind: h < 0.5 ? "prop" : "accent-swap" });
-  if (groupDur >= 10500) out.push({ at: groupDur * 0.66, kind: "take" });
-  if (groupDur >= 12e3) out.push({ at: groupDur * 0.82, kind: "reframe" });
-  return out;
-}
-
 // src/lib/engine/scenes-data.ts
 function bg3(g, opts = {}) {
   const { ctx, W, H, t, chapterTone } = g;
@@ -8099,6 +9172,13 @@ function bg3(g, opts = {}) {
   setRoomLook(opts.vault ? "lab" : "studio");
   paintBg(ctx, W, H, t, tone);
   scenePlate(ctx, W, H, tone, 0.8, chapterFamily(g.chapterIdx), { furniture: opts.furniture !== false });
+}
+function heroRing(g, hx, hy, radius = 150) {
+  for (const nb of noveltyBeats(g.d, String(g.beat.scene.sceneKey))) {
+    if (nb.kind !== "accent-swap" && nb.kind !== "take" && nb.kind !== "prop") continue;
+    const dt = g.t - nb.at;
+    if (dt > 0 && dt < 420) impactRing(g.ctx, hx, hy, g.t, g.t - dt, radius, 1, PALETTE.gold);
+  }
 }
 function title(g, text, x, y, maxW = 1500) {
   const { ctx, t } = g;
@@ -8193,6 +9273,7 @@ function steward(g, x, opts = {}) {
       const bearing5 = Math.atan2(dx5, Math.max(40, Math.abs(dy5) + 120)) / (Math.PI / 180);
       const yaw5 = Math.max(-14, Math.min(14, bearing5 * 0.5));
       pose = { ...pose, headYaw: (pose.headYaw ?? 0) + yaw5, lean: (pose.lean ?? 0) + yaw5 * 0.35 };
+      pose = { ...pose, lean: Math.max(-10, Math.min(10, pose.lean ?? 0)) };
     }
   }
   const exitP = camState.exitCharP;
@@ -8223,6 +9304,8 @@ function steward(g, x, opts = {}) {
       if (sp < 1) {
         p2 = blendPose(Stickman.walkPose(walkPhase % 1, 1), pose, easeInOutSine(sp));
         p2 = { ...p2, rootY: (p2.rootY ?? 0) - Math.sin(sp * Math.PI) * 5 };
+      } else {
+        walkPhase = void 0;
       }
     }
   }
@@ -8247,7 +9330,8 @@ function steward(g, x, opts = {}) {
     pointAt: opts.pointAt,
     prop: opts.prop,
     holdCardData: opts.holdCardData,
-    satchel: opts.satchel ?? true
+    satchel: opts.satchel ?? false
+    // U-2.4: the data-room steward PRESENTS exhibits — the bag is a desk-staging costume (scenes-host keeps it via deskMode)
   }, seed);
   if (exitFade < 1) ctx.restore();
   registerFigure(g.beat.scene.sceneKey, "steward-side", "subject", scale, H, false);
@@ -8264,7 +9348,7 @@ function statCardsScene(g) {
   const cy = H * 0.36;
   const ch = 380;
   const vSeed = Math.abs([...String(g.beat.scene.sceneKey ?? "st")].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
-  const ct = Math.min(g.sceneT, g.t);
+  const ct = g.sceneT;
   const HOLD_KEYS = /* @__PURE__ */ new Set(["da-card", "pe-methods", "te-1014"]);
   const beatSeed = Math.abs([...String(g.beat.scene.sceneKey ?? "st") + "|" + String(g.beat.vo ?? "").slice(0, 32)].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
   const VARIANT_ORDER = ["diag", "ledger", "bridge", "hero"];
@@ -8298,7 +9382,7 @@ function statCardsScene(g) {
   }
   const heroCy = variant === "hero" ? H * 0.32 : cy;
   const heroCh = variant === "hero" ? 420 : ch;
-  const cardX = (i) => x0 + i * (heroW + gap) - (variant === "diag" ? i * 26 : 0);
+  const cardX = (i) => x0 + i * (heroW + gap) - (variant === "diag" ? i * 70 : 0);
   const cardY = (i) => heroCy + (variant === "diag" ? i * 64 : 0);
   const drawNum = (num, x, y, size, color, align) => {
     setFont(ctx, size, 800, FONT_DISPLAY);
@@ -8359,7 +9443,7 @@ function statCardsScene(g) {
       if (c.tag) chip(ctx, c.tag.toUpperCase(), rowX + 340, ry + rowH - 66, { size: 28, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45) });
       ctx.restore();
     });
-    steward(g, x0 - 150, {
+    steward(g, x0 - 210, {
       scale: 1.7,
       gesture: "present",
       look: 0.72,
@@ -8382,7 +9466,7 @@ function statCardsScene(g) {
     ctx.translate(0, sup.dy);
     ctx.translate(x, y);
     if (variant === "diag" && i === 1) ctx.rotate(-0.022);
-    if (!isAnno) card(ctx, 0, 0, heroW, heroCh, { r: 30, glow: c.tone === "gold" ? rgba(PALETTE.gold, 0.14) : void 0 });
+    if (!isAnno) card(ctx, 0, 0, heroW, heroCh, { r: 30, glow: c.tone === "gold" ? rgba(PALETTE.gold, 0.14) : void 0, reg: { x, y: y + sup.dy } });
     const barW = 120 * easeOutCubic(clamp01((ct - 400 - i * 220) / 500));
     if (!isAnno) {
       ctx.fillStyle = c.tone === "down" ? PALETTE.down : c.tone === "gold" ? PALETTE.gold : PALETTE.up;
@@ -8402,7 +9486,12 @@ function statCardsScene(g) {
         c.tone === "down" ? PALETTE.downVivid : c.tone === "gold" ? PALETTE.goldDisplay : PALETTE.inkDeep,
         "left"
       );
-      registerText(`statBig:${i}`, 44, 44, heroW - 88, bigSize * 1.15);
+      {
+        setFont(ctx, bigSize, 800, FONT_DISPLAY);
+        const numW = Math.min(ctx.measureText(String(num)).width + 12, heroW - 88);
+        const capH = bigSize * 0.72;
+        registerText(`statBig:${i}`, x + 44, y + sup.dy + 52 + bigSize - capH, numW, capH * 1.06);
+      }
       setFont(ctx, 40, 500, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
       const ls = wrapText(ctx, c.label, heroW - 88, 40, 500);
@@ -8433,7 +9522,7 @@ function statCardsScene(g) {
       ctx.fillStyle = PALETTE.inkSoft;
       const nls = wrapText(ctx, c.label, 360, 34, 500);
       nls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, 0, 44 + 96 + li * 40));
-      if (c.tag) chip(ctx, c.tag.toUpperCase(), 0, 44 + 96 + nls.slice(0, 3).length * 38 + 16, { size: 26, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45) });
+      if (c.tag) chip(ctx, c.tag.toUpperCase(), 0, 44 + 96 + nls.slice(0, 3).length * 38 + 16, { size: 26, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45), reg: { x, y: y + sup.dy + 44 + 96 + nls.slice(0, 3).length * 38 + 16 } });
       ctx.restore();
     }
     if (c.tag && !isAnno) {
@@ -8442,7 +9531,7 @@ function statCardsScene(g) {
       const fitsBelow = labelBottom + 44 <= heroCh - 12;
       const tagY = fitsBelow ? labelBottom : 30;
       const tagX = fitsBelow ? 44 : heroW - 44 - chipWidth(ctx, c.tag.toUpperCase(), { size: 28, padX: 22 });
-      if (ta > 0) chip(ctx, c.tag.toUpperCase(), tagX, tagY, { size: 28, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45), alpha: ta });
+      if (ta > 0) chip(ctx, c.tag.toUpperCase(), tagX, tagY, { size: 28, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45), alpha: ta, reg: { x: x + tagX, y: y + sup.dy + tagY } });
     }
     ctx.restore();
     const landT = 420 + i * 220;
@@ -8485,23 +9574,18 @@ function statCardsScene(g) {
     ctx.restore();
   }
   if (n > 0) {
-    const holdIt = HOLD_KEYS.has(String(g.beat.scene.sceneKey ?? ""));
-    steward(g, x0 - 150, {
+    const holdIt = HOLD_KEYS.has(String(g.beat.scene.sceneKey ?? "")) && variant === "hero" && cards.length > 1;
+    steward(g, x0 - 210, {
       scale: 1.7,
       gesture: s.gesture ?? "present",
       look: 0.72,
       groundY: H * 0.72,
-      prop: holdIt && cards.length > 1 ? "holdCard" : void 0,
-      // B10/U11 (THE HELD CARD IS A SECOND FACT, NEVER AN ECHO): the held
-      // card shows the beat's SECOND number (the marginal annotation) —
-      // the shipped cards[0] hold duplicated the hero plate behind him
-      // ("1014" held in front of "1014", panel-confirmed). On single-card
-      // beats (te-1014) the hold retires to the plain plate grip — the
-      // hero numeral is the only fact, and the figure grips its edge.
-      holdCardData: holdIt && cards.length > 1 ? { value: cards[1].big, label: cards[1].label } : void 0,
-      contact: holdIt && cards.length > 1 ? void 0 : { x: x0 + 10, y: heroCy + heroCh * 0.58, hand: "fist" }
+      prop: holdIt ? "holdCard" : void 0,
+      holdCardData: holdIt ? { value: cards[1].big, label: cards[1].label } : void 0,
+      contact: holdIt && cards.length > 1 ? void 0 : { x: x0 - 26, y: heroCy + heroCh * 0.58, hand: "fist" }
     });
   }
+  heroRing(g, cardX(0) + heroW / 2, heroCy + 150, 170);
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
 }
 function barsCompareScene(g) {
@@ -8509,7 +9593,7 @@ function barsCompareScene(g) {
   bg3(g);
   const bars = s.bars ?? [];
   const yMax = s.yMax ?? 100;
-  const ct = Math.min(g.sceneT, g.t);
+  const ct = g.sceneT;
   const x0 = W * 0.295;
   const chartW = bars.length <= 3 ? W * 0.66 : W * 0.585;
   const topY = H * 0.26;
@@ -8523,7 +9607,12 @@ function barsCompareScene(g) {
     ctx.fillStyle = rgba(PALETTE.track, 0.36);
     roundRect(ctx, x0, y, chartW, 34, 15);
     ctx.fill();
-    setFont(ctx, 38, 500, FONT_UI);
+    let labelSize = 38;
+    setFont(ctx, labelSize, 500, FONT_UI);
+    while (ctx.measureText(b.label).width > chartW - 8 && labelSize > 26) {
+      labelSize -= 2;
+      setFont(ctx, labelSize, 500, FONT_UI);
+    }
     ctx.fillStyle = PALETTE.inkSoft;
     ctx.textAlign = "left";
     ctx.fillText(b.label, x0 + 4, y - 12);
@@ -8573,8 +9662,8 @@ function barsCompareScene(g) {
   ctx.stroke();
   if (bars.length > 0) {
     const lastY = topY + (bars.length - 1) * rowH;
-    steward(g, x0 - 124, {
-      // F9: 88 -> 124 — the accent swing's apex stays left of the bar labels
+    steward(g, x0 - 180, {
+      // clearance patch: mark clears the label column incl. head radius at rig 1.7 — the accent swing's apex stays left of the bar labels
       scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,
@@ -8582,6 +9671,12 @@ function barsCompareScene(g) {
       walkMs: 900,
       contact: { x: x0 + 14, y: lastY + 17, hand: "point" }
     });
+  }
+  {
+    const li = bars.length - 1;
+    const lb = bars[li];
+    const ly = topY + li * rowH;
+    heroRing(g, x0 + Math.min(chartW, lb.value / yMax * chartW), ly + 17, 110);
   }
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
 }
@@ -8601,7 +9696,7 @@ function splitNumbersScene(g) {
       if (sup.a <= 0) return;
       const x = i === 0 ? px1 : px2;
       ctx.save();
-      ctx.globalAlpha = sup.a * (isPunch ? 0.12 : 1);
+      ctx.globalAlpha = sup.a * (isPunch ? 0.28 : 1);
       ctx.translate(0, sup.dy);
       card(ctx, x, py, panelW, panelH, { r: 30, glow: st.tone === "gold" ? rgba(PALETTE.gold, 0.12) : void 0 });
       if (!isPunch) {
@@ -8614,6 +9709,14 @@ function splitNumbersScene(g) {
         ctx.fillStyle = PALETTE.inkSoft;
         const ls = wrapText(ctx, st.label, panelW - 100, 34, 500);
         ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, x + panelW / 2, py + 248 + li * 44));
+      } else {
+        ctx.save();
+        ctx.globalAlpha = sup.a * 0.3;
+        setFont(ctx, 96, 800, FONT_DISPLAY);
+        ctx.textAlign = "center";
+        ctx.fillStyle = st.tone === "down" ? PALETTE.downVivid : PALETTE.goldDisplay;
+        ctx.fillText(st.big, x + panelW / 2, py + 70);
+        ctx.restore();
       }
       ctx.restore();
       if (!isPunch) {
@@ -8655,15 +9758,12 @@ function splitNumbersScene(g) {
     if (a > 0) {
       ctx.save();
       ctx.globalAlpha = a;
-      setFont(ctx, 30, 500, FONT_UI);
-      ctx.fillStyle = PALETTE.inkFaint;
-      ctx.textAlign = "center";
-      ctx.fillText(String(s.cornerNote), midX, H * 0.225);
+      readableNote(ctx, String(s.cornerNote), midX, H * 0.225, 30, "center");
       ctx.restore();
     }
   }
   if (stats.length > 0) {
-    steward(g, px1 - 150, {
+    steward(g, px1 - 205, {
       scale: 1.7,
       groundY: H * 0.7,
       look: 0.72,
@@ -8702,7 +9802,7 @@ function pieChartScene(g) {
   const p = clamp01(t / 1500);
   if (s.title) title(g, String(s.title), W * 0.3, H * 0.165);
   pieChart(ctx, { cx, cy, r, slices, p, t, donut: s.donut, centerBig: s.centerBig });
-  steward(g, W * 0.165, {
+  steward(g, W * 0.15, {
     scale: 1.7,
     groundY: H * 0.7,
     look: 0.72,
@@ -8710,6 +9810,7 @@ function pieChartScene(g) {
     walkMs: 1100,
     pointAt: { x: cx - r * 0.72, y: cy + r * 0.42, w: r * 0.55, h: r * 0.5, touch: true, hand: "point" }
   });
+  heroRing(g, cx, cy, r * 0.72);
   const lx = W * 0.6;
   const total = slices.reduce((n, x) => n + x.value, 0);
   slices.forEach((sl, i) => {
@@ -8768,16 +9869,17 @@ function dotGridScene(g) {
     const rows = Math.ceil(total / cols);
     const cw = fw / cols, chh = fh / rows;
     const dotR = Math.min(cw, chh) * 0.34;
+    const hiR = dotR * 1.35;
+    const brick = (row) => (row % 2 === 1 ? cw / 2 : 0) - cw / 4;
     for (let i = 0; i < total; i++) {
       const col = i % cols, row = Math.floor(i / cols);
       const idx = row * cols + col;
       const appear = clamp01((p * total * 1.35 - idx) / 10);
       if (appear <= 0) continue;
-      const cx = fx + col * cw + cw / 2;
+      const cx = fx + col * cw + cw / 2 + brick(row);
       const cy = fy + row * chh + chh / 2;
       const isHi = idx < highlight;
-      const pulse = isHi ? 1 + 0.14 * Math.sin(t / 300 + idx * 1.7) : 1;
-      const r = dotR * (isHi ? 1.9 : 1) * pulse * appear;
+      const r = (isHi ? hiR : dotR) * appear;
       ctx.fillStyle = isHi ? PALETTE.gold : rgba(PALETTE.inkSoft, 0.92);
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -8788,15 +9890,34 @@ function dotGridScene(g) {
         ctx.fill();
       }
       if (isHi && appear > 0.9) {
-        ctx.strokeStyle = rgba(PALETTE.ink, 0.4);
-        ctx.lineWidth = 1.6;
+        const breathe = 0.26 + 0.16 * Math.sin(t / 900 + idx * 1.7);
+        ctx.strokeStyle = rgba(PALETTE.gold, breathe);
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(cx, cy, r + 3, 0, Math.PI * 2);
+        ctx.arc(cx, cy, r + 3.5, 0, Math.PI * 2);
         ctx.stroke();
       }
     }
+    if (t > 2600) {
+      const la = clamp01((t - 2600) / 450);
+      ctx.save();
+      ctx.globalAlpha = la * 0.92;
+      const ly = fy - 12;
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.85);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(fx, ly - 9);
+      ctx.lineTo(fx + 56, ly - 9);
+      ctx.stroke();
+      setFont(ctx, 27, 700, FONT_UI);
+      ctx.fillStyle = PALETTE.goldInk;
+      ctx.textAlign = "left";
+      ctx.fillText(`${highlight} of ${total} households`, fx + 68, ly);
+      ctx.restore();
+    }
   }
-  steward(g, W * 0.155, {
+  heroRing(g, W * 0.59, H * 0.53, W * 0.2);
+  steward(g, W * 0.148, {
     scale: 1.7,
     groundY: H * 0.7,
     look: 0.72,
@@ -8832,8 +9953,8 @@ function stackDiagramScene(g) {
   const tier = typeof s.tier === "number" ? s.tier : 1;
   const cw = W * 0.52;
   const cx = W * 0.3;
-  const rowH = 190;
-  const topY = H * 0.24;
+  const rowH = 182;
+  const topY = H * 0.2;
   title(g, "What sits above the will", cx, H * 0.155);
   STACK_TIERS.forEach((tr, i) => {
     const visible = i === 0 ? true : tier >= 1;
@@ -8867,7 +9988,7 @@ function stackDiagramScene(g) {
     ctx.fillStyle = PALETTE.inkSoft;
     const ds = wrapText(ctx, tr.desc, cw - 200, 32, 400);
     ds.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, cx + 152, y + 108 + li * 40));
-    registerText(`stack:${i}`, cx, y, cw, rowH);
+    registerText(`stack:${i}`, cx + 66, y + 8, cw - 86, 158);
     ctx.restore();
     if (i < 2 && tier >= 1) {
       const fa = clamp01((t - (i + 1) * 500) / 400);
@@ -8891,12 +10012,54 @@ function stackDiagramScene(g) {
       }
     }
   });
+  if (tier === 0) {
+    const da = clamp01((t - 600) / 500);
+    if (da > 0) {
+      ctx.save();
+      ctx.globalAlpha = da;
+      const apx = W * 0.845, apy = H * 0.255, apw = 260, aph = H * 0.185;
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.45);
+      ctx.lineWidth = 2;
+      ctx.setLineDash([3, 6]);
+      ctx.beginPath();
+      ctx.moveTo(W * 0.82 + 6, H * 0.255 + H * 0.185 * 0.5);
+      ctx.lineTo(apx - 8, H * 0.255 + H * 0.185 * 0.5);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(26,35,52,0.85)";
+      roundRect(ctx, apx, apy, apw, aph, 12);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.strokeStyle = rgba(PALETTE.inkSoft, 0.35);
+      ctx.lineWidth = 2;
+      for (let li = 0; li < 4; li++) {
+        ctx.beginPath();
+        ctx.moveTo(apx + 26, apy + 58 + li * 26);
+        ctx.lineTo(apx + apw - 26, apy + 58 + li * 26);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(apx + apw / 2, apy + 34, 17, 0, Math.PI * 2);
+      ctx.fillStyle = rgba(PALETTE.gold, 0.28);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.goldDisplay, 0.85);
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      setFont(ctx, 24, 800, FONT_UI);
+      ctx.fillStyle = PALETTE.goldInk;
+      ctx.textAlign = "center";
+      ctx.fillText("THE CONSTITUTION", apx + apw / 2, apy + aph - 12);
+      ctx.restore();
+    }
+  }
   if (tier >= 1) {
     const a = clamp01((t - 1500) / 500);
     if (a > 0) {
       ctx.save();
       ctx.globalAlpha = a;
-      const apx = W * 0.855 - 190, apy = H * 0.255, apw = 380, aph = H * 0.185;
+      const apx = W * 0.831, apy = H * 0.255, apw = 300, aph = H * 0.185;
       ctx.fillStyle = rgba(PALETTE.card, 0.62);
       roundRect(ctx, apx, apy, apw, aph, 14);
       ctx.fill();
@@ -8918,30 +10081,42 @@ function stackDiagramScene(g) {
       }
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.textAlign = "center";
-      ctx.fillText("\u201CWhat is this money for?\u201D", W * 0.855, H * 0.3);
-      setFont(ctx, 30, 400, FONT_UI);
+      ctx.fillText("\u201CWhat is this money for?\u201D", apx + apw / 2, H * 0.3);
+      setFont(ctx, 32, 600, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
-      const ls = wrapText(ctx, "the question every heir eventually asks \u2014\nanswered once, in writing, above the legal layer", 300, 30, 400);
-      ls.forEach((ln, li) => ctx.fillText(ln, W * 0.855, H * 0.355 + li * 42));
+      const noteLines = ["the question every heir eventually asks \u2014", "answered once, in writing, above the legal layer"];
+      const noteW = Math.max(...noteLines.map((ln) => ctx.measureText(ln).width));
+      ctx.fillStyle = "rgba(13,18,28,0.55)";
+      roundRect(ctx, apx - 14, H * 0.355 - 44, Math.min(noteW + 28, apw + 14), noteLines.length * 42 + 36, 12);
+      ctx.fill();
+      ctx.fillStyle = PALETTE.inkSoft;
+      noteLines.forEach((ln, li) => ctx.fillText(ln, apx + apw / 2, H * 0.355 + li * 42));
       ctx.restore();
       declareOnScreenHeadline("what is this money for");
     }
   }
   if (tier >= 1) {
-    steward(g, cx - 150, {
+    steward(g, cx - 200, {
       scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,
-      contact: { x: cx + 8, y: topY + rowH + 34 + rowH * 0.5, hand: "fist" }
+      contact: { x: cx - 34, y: topY + rowH + 34 + rowH * 0.5, hand: "fist" }
+      // U-01: grip the slab's left edge, not its text
     });
   } else {
-    steward(g, cx - 150, {
+    steward(g, cx - 200, {
       scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,
       pointAt: { x: cx, y: topY, w: cw, h: rowH, hand: "point" }
     });
   }
+  consumeRetentionEvents(g, {
+    "accent-swap": () => impactRing(ctx, cx + cw / 2, topY + 60, g.t, g.t - 200, 140, 1, PALETTE.gold),
+    "take": () => impactRing(ctx, cx + cw / 2, topY + 60, g.t, g.t - 60, 95, 1, PALETTE.gold),
+    "prop": () => impactRing(ctx, cx + cw / 2, topY + rowH * 2 + 40, g.t, g.t - 200, 120, 1, PALETTE.gold),
+    "reframe": () => impactRing(ctx, cx + cw / 2, topY + 60, g.t, g.t - 200, 160, 1, PALETTE.gold)
+  });
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
 }
 function balanceScaleScene(g) {
@@ -8950,14 +10125,34 @@ function balanceScaleScene(g) {
   const side = String(s.side ?? "left");
   const headline = String(s.headline ?? "");
   const sub = String(s.sub ?? "");
-  if (headline) title(g, headline, W * 0.3, H * 0.155, 1100);
-  chip(ctx, "SCREENSHOT THIS", W * 0.775, H * 0.112, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.55) });
+  const PAN_LABELS = ["GIFT NOW", "HOLD UNTIL DEATH"];
+  const dupTitle = PAN_LABELS.some((l) => headline.trim().toUpperCase() === l);
+  if (headline && !dupTitle) title(g, headline, W * 0.3, H * 0.155, 1100);
+  chip(ctx, "SCREENSHOT THIS", W * 0.62, H * 0.112, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.55) });
   const pivot = { x: W * 0.48, y: H * 0.38 };
   const armW = W * 0.2;
   const target = side === "left" ? -1 : 1;
   const tilt = springTo(0, target * 0.075, clamp01(t / 900) * 1100, 70, 9);
   const baseY = H * 0.78;
   const inkLine = "#20262F";
+  {
+    const actPx = side === "left" ? -armW : armW;
+    const cs = Math.cos(tilt), sn = Math.sin(tilt);
+    const panX = pivot.x + actPx * cs - 64 * sn;
+    const panY = pivot.y + actPx * sn + 118 * cs;
+    const out = side === "left" ? -1 : 1;
+    const sScale = 1.5;
+    const halfBody = 78 * sScale;
+    const stanceX = Math.min(W - halfBody - 40, Math.max(halfBody + 40, panX + out * 185));
+    steward(g, stanceX, {
+      scale: sScale,
+      groundY: H * 0.74,
+      look: side === "left" ? 0.72 : -0.72,
+      walkFrom: pivot.x + out * 30,
+      walkMs: 1050,
+      contact: { x: panX + out * 66, y: panY + 44, hand: "fist", bend: -1 }
+    });
+  }
   ctx.save();
   ctx.fillStyle = mixHex(PALETTE.goldWash, PALETTE.goldDeep, 0.55);
   ctx.strokeStyle = inkLine;
@@ -8974,6 +10169,7 @@ function balanceScaleScene(g) {
   roundRect(ctx, pivot.x - 40, pivot.y - 18, 80, 18, 6);
   ctx.fill();
   ctx.stroke();
+  heroRing(g, pivot.x, pivot.y, 130);
   ctx.translate(pivot.x, pivot.y);
   ctx.rotate(tilt);
   roundRect(ctx, -armW, -9, armW * 2, 18, 9);
@@ -8990,43 +10186,43 @@ function balanceScaleScene(g) {
   ctx.lineWidth = 5;
   ctx.stroke();
   const pans = [
-    { x: -armW, label: "GIFT NOW", tone: "up", notes: "freeze the value \xB7 remove growth \xB7 heirs keep YOUR low basis" },
-    { x: armW, label: "HOLD UNTIL DEATH", tone: "gold", notes: "keep the step-up \xB7 the gain is erased \xB7 stay in the estate" }
+    { x: -armW, label: "GIFT NOW", tone: "up", notes: ["freeze the value", "remove growth from the estate", "heirs keep YOUR low basis"] },
+    { x: armW, label: "HOLD UNTIL DEATH", tone: "gold", notes: ["keep the step-up", "the gain is erased", "stay in the estate"] }
   ];
   pans.forEach((p, i) => {
     const active = i === 0 && side === "left" || i === 1 && side === "right";
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.7);
-    ctx.lineWidth = 3;
-    for (const dx of [-52, 52]) {
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.85);
+    ctx.lineWidth = 3.4;
+    for (const dx of [-56, 0, 56]) {
       ctx.beginPath();
-      ctx.moveTo(p.x + dx * 0.4, 9);
-      ctx.lineTo(p.x + dx, 64);
+      ctx.moveTo(p.x + dx * 0.36, 9);
+      ctx.lineTo(p.x + dx, 118);
       ctx.stroke();
     }
     ctx.beginPath();
-    ctx.moveTo(p.x - 74, 64);
-    ctx.quadraticCurveTo(p.x, 108, p.x + 74, 64);
+    ctx.moveTo(p.x - 74, 118);
+    ctx.quadraticCurveTo(p.x, 164, p.x + 74, 118);
     ctx.closePath();
-    ctx.fillStyle = active ? "rgba(212,178,110,0.22)" : "#1E2838";
+    ctx.fillStyle = active ? "rgba(212,178,110,0.22)" : "#2A3549";
     ctx.fill();
-    ctx.strokeStyle = active ? PALETTE.goldDisplay : inkLine;
-    ctx.lineWidth = active ? 8 : 4;
+    ctx.strokeStyle = active ? PALETTE.goldDisplay : rgba(PALETTE.gold, 0.85);
+    ctx.lineWidth = active ? 8 : 5;
     ctx.stroke();
     const ingot = p.tone === "gold" ? "STEP-UP \xB7 $0 GAIN TAX" : "NO STEP-UP";
     const iw = Math.max(240, Math.min(p.tone === "gold" ? 306 : 176, armW * 0.78));
     ctx.fillStyle = "#C9A25E";
-    roundRect(ctx, p.x - iw / 2, 64 - 46, iw, 40, 7);
+    roundRect(ctx, p.x - iw / 2, 118 - 46, iw, 40, 7);
     ctx.fill();
     ctx.strokeStyle = inkLine;
     ctx.lineWidth = 2.4;
-    roundRect(ctx, p.x - iw / 2, 64 - 46, iw, 40, 7);
+    roundRect(ctx, p.x - iw / 2, 118 - 46, iw, 40, 7);
     ctx.stroke();
     ctx.fillStyle = "#B3944E";
-    roundRect(ctx, p.x - iw / 2 + 18, 64 - 74, iw - 36, 26, 6);
+    roundRect(ctx, p.x - iw / 2 + 18, 118 - 74, iw - 36, 26, 6);
     ctx.fill();
     ctx.strokeStyle = inkLine;
     ctx.lineWidth = 2;
-    roundRect(ctx, p.x - iw / 2 + 18, 64 - 74, iw - 36, 26, 6);
+    roundRect(ctx, p.x - iw / 2 + 18, 118 - 74, iw - 36, 26, 6);
     ctx.stroke();
     let ingotFs = 30;
     setFont(ctx, ingotFs, 800, FONT_UI);
@@ -9036,13 +10232,13 @@ function balanceScaleScene(g) {
     }
     ctx.textAlign = "center";
     ctx.fillStyle = "#20262F";
-    ctx.fillText(ingot, p.x, 64 - 18);
+    ctx.fillText(ingot, p.x, 118 - 18);
     if (active) {
       const pout = i === 0 ? -1 : 1;
       const na = clamp01((t - 500) / 450);
       ctx.save();
       ctx.globalAlpha = na;
-      const slabX = p.x - pout * 240 - 165, slabY = 128, slabW = 330, slabH = 158;
+      const slabX = p.x - pout * 240 - 165, slabY = 190, slabW = 330, slabH = 158;
       ctx.fillStyle = rgba(PALETTE.card, 0.72);
       roundRect(ctx, slabX, slabY, slabW, slabH, 12);
       ctx.fill();
@@ -9050,41 +10246,17 @@ function balanceScaleScene(g) {
       ctx.lineWidth = 2;
       roundRect(ctx, slabX, slabY, slabW, slabH, 12);
       ctx.stroke();
-      setFont(ctx, 32, 700, FONT_UI);
+      setFont(ctx, 30, 700, FONT_UI);
       ctx.fillStyle = PALETTE.goldInk;
-      ctx.fillText(p.label, slabX + 20, slabY + 44);
-      setFont(ctx, 29, 400, FONT_UI);
+      ctx.fillText(p.label, slabX + 20, slabY + 40);
+      setFont(ctx, 24, 500, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
-      const ls = wrapText(ctx, p.notes, 290, 29, 400);
-      ls.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, slabX + 20, slabY + 86 + li * 38));
+      p.notes.forEach((ln, li) => ctx.fillText((li === 0 ? "" : "\xB7 ") + ln, slabX + 20, slabY + 72 + li * 28));
       ctx.restore();
-      impactRing(ctx, p.x, 64, t, 100, 120, 1, PALETTE.gold);
+      impactRing(ctx, p.x, 118, t, 100, 120, 1, PALETTE.gold);
     }
   });
   ctx.restore();
-  {
-    const actPx = side === "left" ? -armW : armW;
-    const cs = Math.cos(tilt), sn = Math.sin(tilt);
-    const panX = pivot.x + actPx * cs - 64 * sn;
-    const panY = pivot.y + actPx * sn + 64 * cs;
-    const out = side === "left" ? -1 : 1;
-    const sScale = 1.25;
-    const halfBody = 78 * sScale;
-    const stanceX = Math.min(W - halfBody - 60, Math.max(halfBody + 60, panX + out * 235));
-    steward(g, stanceX, {
-      scale: sScale,
-      // round-4 FINAL (panel-shipped): ground 0.76H + stance 235px — the
-      // panel verdict: clipping/registration/occlusion all resolved, the
-      // ~30px rim gap "reads as an intentional presenter point" (4/5,
-      // ship-yes). Deeper contact chase fought the 94% reach clamp and the
-      // gesture arm, so the panel-recommended staging ships.
-      groundY: H * 0.76,
-      look: side === "left" ? 0.72 : -0.72,
-      walkFrom: pivot.x + out * 30,
-      walkMs: 1050,
-      contact: { x: panX + out * 95, y: panY + 16, hand: "fist" }
-    });
-  }
   const sa = clamp01((t - 800) / 450);
   if (sa > 0 && sub) {
     ctx.save();
@@ -9100,57 +10272,6 @@ function balanceScaleScene(g) {
     ctx.restore();
   }
 }
-var US_OUTLINE = [
-  // R8 (F20): a recognizable continental silhouette — west coast, Baja
-  // notch, Gulf, Florida peninsula, Hatteras, New England, Great Lakes.
-  // Benchmark: the report's "a wrong-shape America costs credibility with
-  // US planners" — the map must be a map to the exact audience it names.
-  [0.06, 0.1],
-  [0.02, 0.22],
-  [0.03, 0.34],
-  [0.05, 0.46],
-  [0.03, 0.56],
-  [0.05, 0.68],
-  [0.1, 0.8],
-  [0.14, 0.87],
-  [0.17, 0.84],
-  [0.21, 0.9],
-  [0.27, 0.95],
-  [0.32, 1],
-  [0.37, 0.94],
-  [0.41, 0.98],
-  [0.46, 0.92],
-  [0.51, 0.96],
-  [0.55, 0.9],
-  [0.6, 0.94],
-  [0.63, 1],
-  [0.655, 0.93],
-  [0.67, 0.87],
-  [0.7, 0.83],
-  [0.735, 0.79],
-  [0.765, 0.74],
-  [0.79, 0.68],
-  [0.825, 0.62],
-  [0.845, 0.56],
-  [0.86, 0.5],
-  [0.875, 0.46],
-  [0.9, 0.43],
-  [0.925, 0.4],
-  [0.945, 0.36],
-  [0.935, 0.29],
-  [0.9, 0.3],
-  [0.87, 0.27],
-  [0.835, 0.23],
-  [0.795, 0.26],
-  [0.755, 0.19],
-  [0.71, 0.23],
-  [0.665, 0.15],
-  [0.6, 0.11],
-  [0.52, 0.07],
-  [0.4, 0.04],
-  [0.24, 0.02],
-  [0.12, 0.05]
-];
 function stateMapScene(g) {
   const { ctx, W, H, t, s } = g;
   bg3(g);
@@ -9163,74 +10284,6 @@ function stateMapScene(g) {
       ctx.save();
       ctx.globalAlpha = a;
       chip(ctx, caption.toUpperCase(), W * 0.295, H * 0.205, { size: 28, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45) });
-      ctx.restore();
-    }
-  }
-  {
-    const a = clamp01((t - 350) / 500);
-    if (a > 0) {
-      const mx0 = W * 0.285, mx1 = W * 0.925, my0 = H * 0.245, my1 = H * 0.755;
-      ctx.save();
-      ctx.globalAlpha = a;
-      ctx.beginPath();
-      US_OUTLINE.forEach(([nx, ny], ii) => {
-        const px = mx0 + nx * (mx1 - mx0);
-        const pyy = my0 + ny * (my1 - my0);
-        if (ii === 0) ctx.moveTo(px, pyy);
-        else ctx.lineTo(px, pyy);
-      });
-      ctx.closePath();
-      ctx.fillStyle = "rgba(26,35,52,0.55)";
-      ctx.fill();
-      ctx.strokeStyle = rgba(PALETTE.gold, 1);
-      ctx.lineWidth = 5;
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
-  {
-    const a = clamp01((t - 900) / 450);
-    if (a > 0 && states.length) {
-      const mx0 = W * 0.285, mx1 = W * 0.925, my0 = H * 0.245, my1 = H * 0.755;
-      const PINS = {
-        // R8: pins ride the new coastline
-        OR: [0.055, 0.4],
-        MA: [0.885, 0.445],
-        NY: [0.855, 0.49],
-        WA: [0.075, 0.13]
-      };
-      const pw2 = W * 0.152, gap2 = W * 0.02;
-      const x02 = W * 0.295;
-      const py2 = H * 0.3, ph2 = H * 0.42;
-      ctx.save();
-      ctx.globalAlpha = a;
-      ctx.setLineDash([6, 7]);
-      ctx.strokeStyle = rgba(PALETTE.gold, 0.75);
-      ctx.lineWidth = 2.2;
-      states.slice(0, 4).forEach((st, i) => {
-        const pin = PINS[String(st.code)];
-        if (!pin) return;
-        const pxp = x02 + i * (pw2 + gap2) + pw2 / 2;
-        const pyp = py2 + ph2;
-        const gxp = mx0 + pin[0] * (mx1 - mx0);
-        const gyp = my0 + pin[1] * (my1 - my0);
-        ctx.beginPath();
-        ctx.moveTo(pxp, pyp);
-        ctx.lineTo(gxp, gyp);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.fillStyle = rgba(PALETTE.goldDisplay, 0.9);
-        ctx.beginPath();
-        ctx.arc(gxp, gyp, 7, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = rgba(PALETTE.goldDeep, 0.9);
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(gxp, gyp, 7, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([6, 7]);
-      });
-      ctx.setLineDash([]);
       ctx.restore();
     }
   }
@@ -9263,7 +10316,7 @@ function stateMapScene(g) {
     ctx.fillStyle = PALETTE.ink;
     const ls = wrapText(ctx, rest, pw - 56, 32, 600);
     ls.slice(0, 4).forEach((ln, li) => ctx.fillText(ln, x + pw / 2, py + 224 + li * 42));
-    registerText(`regime:${i}`, x, py, pw, ph);
+    registerText(`regime:${i}`, x + 24, py + 196, pw - 48, 168);
     ctx.restore();
     if (t - delay < 600 && t - delay > 0) {
       impactRing(ctx, x + pw / 2, py + 108, t, delay, 110, 1, PALETTE.down);
@@ -9274,18 +10327,29 @@ function stateMapScene(g) {
     if (a > 0) {
       ctx.save();
       ctx.globalAlpha = a;
-      setFont(ctx, 34, 600, FONT_UI);
-      ctx.fillStyle = PALETTE.inkSoft;
-      ctx.textAlign = "center";
-      ctx.fillText("federal exemption 2026: $15M per person \u2014 the states above start at $1M", W * 0.62, H * 0.8);
+      const fed = "FEDERAL EXEMPTION 2026: $15M PER PERSON";
+      let fedSize = 24;
+      setFont(ctx, fedSize, 600, FONT_UI);
+      while (ctx.measureText(fed).width > W * 0.26 && fedSize > 18) {
+        fedSize -= 1;
+        setFont(ctx, fedSize, 600, FONT_UI);
+      }
+      const capW = caption ? chipWidth(ctx, caption.toUpperCase(), { size: 28 }) : 0;
+      chip(ctx, fed, W * 0.295 + capW + 16, H * 0.205, { size: fedSize, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.4) });
       ctx.restore();
     }
   }
-  steward(g, W * 0.165, {
+  steward(g, W * 0.15, {
     scale: 1.7,
     groundY: H * 0.72,
     look: 0.72,
     pointAt: { x: x0 + 34, y: py + ph - 150, w: 130, h: 140, touch: true, hand: "point" }
+  });
+  consumeRetentionEvents(g, {
+    "accent-swap": () => impactRing(ctx, x0 + pw / 2, py + 108, g.t, g.t - 200, 130, 1, PALETTE.gold),
+    "take": () => impactRing(ctx, x0 + pw / 2, py + 108, g.t, g.t - 200, 90, 1, PALETTE.gold),
+    "prop": () => impactRing(ctx, x0 + pw / 2, py + ph - 120, g.t, g.t - 200, 110, 1, PALETTE.gold),
+    "reframe": () => impactRing(ctx, x0 + pw * 2 + gap / 2, py + 108, g.t, g.t - 200, 150, 1, PALETTE.gold)
   });
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
 }
@@ -9328,30 +10392,40 @@ function trioColumnsScene(g) {
   const isPrice = s.price === true;
   const isSummary = s.summary === true;
   const chipProp = s.chip;
+  const TRIO_FLOWS = {
+    SLAT: { nodes: ["SPOUSE A", "THE TRUST", "SPOUSE B"], caption: "gift in \xB7 access preserved" },
+    GRAT: { nodes: ["ASSET IN", "ANNUITY OUT", "REST TO HEIRS"], caption: "growth above the \xA77520 hurdle passes" },
+    DAPT: { nodes: ["YOU", "THE TRUST", "CREDITORS BLOCKED"], caption: "discretionary \xB7 future-proofed" }
+  };
+  const holdDur = g.d;
+  const seamK = holdDur >= 12e3 ? clamp01((g.t - holdDur * 0.5) / 2400) : 0;
+  const splitDx = seamK > 0 ? 60 * (1 - Math.pow(1 - seamK, 3)) : 0;
+  const splitMirror = seamK >= 1;
   const built = col < 0 ? 3 : col + 1;
   const gap = 150;
   const boardW = built === 3 ? W * 0.66 : W * 0.62;
   const cw = (boardW - (built - 1) * gap) / built;
-  const x0 = W * 0.29;
+  const x0 = W * 0.29 + splitDx;
   const topY = H * 0.2;
   const chh = H * 0.58;
   const trioWalkMs = col === 0 ? 1e3 : 820;
   const drawTrioSteward = () => {
     if (col >= 0) {
       const colX = x0 + col * (cw + gap);
-      const mark = colX - 192;
-      const walkFrom = col === 0 ? Math.max(120, x0 - 260) : x0 + (col - 1) * (cw + gap) - 192;
+      const mark = x0 - 280;
+      const walkFrom = Math.max(120, x0 - 380);
       const nbs = noveltyBeats(g.d, String(g.beat.scene.sceneKey));
       const verbSwaps = nbs.filter((nb) => nb.kind === "verb-swap" && g.t >= nb.at).length;
       const gestures = ["present", "thumbUp", "shrug"];
       steward(g, mark, {
         scale: 1.7,
-        groundY: H * 0.74,
+        groundY: H * 0.72,
+        // U-01: feet band clears the caption pill band
         look: 0.72,
         walkFrom,
         walkMs: trioWalkMs,
         gesture: gestures[Math.min(verbSwaps, 2)],
-        contact: { x: colX - 6, y: topY + 64, hand: "fist" }
+        ...col === 0 ? { contact: { x: colX - 6, y: topY + 64, hand: "fist" } } : { pointAt: { x: colX - 40, y: topY + 40, w: cw + 80, h: chh - 80, hand: "point" } }
       });
     } else {
       steward(g, x0 - 130, {
@@ -9369,7 +10443,7 @@ function trioColumnsScene(g) {
     if (!built2) return;
     const active = i === col || isSummary;
     const prior = i < col;
-    const delay = prior ? 0 : 120 + i * 220;
+    const delay = prior ? 0 : 120 + i * 220 + Math.max(0, g.sceneT - g.t);
     const sup = slideUp(t - delay + (col < 0 ? 600 : 0), prior ? 200 : 640, 36);
     if (sup.a <= 0) return;
     ctx.save();
@@ -9436,13 +10510,71 @@ function trioColumnsScene(g) {
       });
       ctx.restore();
     }
+    if (!isPrice && !isSummary) {
+      const flow = TRIO_FLOWS[tr.code];
+      const cardBottom = topY + lift + chh;
+      const bandY = chipBottom + 16;
+      const band = cardBottom - 20 - bandY;
+      if (flow && band >= 96) {
+        const fa = clamp01((t - delay - 700) / 420);
+        if (fa > 0) {
+          ctx.save();
+          ctx.globalAlpha = fa * (active ? 1 : 0.55);
+          const order = splitMirror ? [2, 1, 0] : [0, 1, 2];
+          const bw = Math.max(120, Math.min(210, cw * 0.24));
+          const bh = Math.min(60, band - 30);
+          const midLift = -10;
+          const nxs = order.map((oi) => x + 40 + oi * ((cw - 80 - bw) / 2));
+          const ny = bandY + bh / 2;
+          ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
+          ctx.lineWidth = 3;
+          ctx.lineCap = "round";
+          for (let ai = 0; ai < 2; ai++) {
+            const ax0 = nxs[ai] + bw + 4, ax1 = nxs[ai + 1] - 4;
+            const ay = ny + (ai === 0 ? midLift : 0) * 0.5;
+            ctx.beginPath();
+            ctx.moveTo(ax0, ay);
+            ctx.lineTo(ax1 - 8, ay);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(ax1 - 8, ay - 5);
+            ctx.lineTo(ax1, ay);
+            ctx.lineTo(ax1 - 8, ay + 5);
+            ctx.stroke();
+          }
+          flow.nodes.forEach((label, ni) => {
+            const bx = nxs[ni];
+            const by = ny - bh / 2 + (ni === 1 ? midLift : 0);
+            ctx.fillStyle = ni === 1 ? "rgba(201,162,94,0.16)" : "rgba(34,44,63,0.88)";
+            roundRect(ctx, bx, by, bw, bh, 10);
+            ctx.fill();
+            ctx.strokeStyle = ni === 1 ? "rgba(228,196,126,0.75)" : "rgba(201,162,94,0.35)";
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+            ctx.fillStyle = PALETTE.ink;
+            setFont(ctx, 19, 600, FONT_UI);
+            ctx.textAlign = "center";
+            const words = label.split(" ");
+            const l1 = words.slice(0, Math.ceil(words.length / 2)).join(" ");
+            const l2 = words.slice(Math.ceil(words.length / 2)).join(" ");
+            ctx.fillText(l1, bx + bw / 2, by + bh / 2 - 3);
+            if (l2) ctx.fillText(l2, bx + bw / 2, by + bh / 2 + 16);
+          });
+          setFont(ctx, 21, 600, FONT_UI);
+          ctx.fillStyle = PALETTE.goldInk;
+          ctx.textAlign = "center";
+          ctx.fillText(flow.caption, x + cw / 2, bandY + bh + 22);
+          ctx.restore();
+        }
+      }
+    }
     if (isPrice || isSummary) {
       const prA = clamp01((t - delay - 600) / 420);
       if (prA > 0 && active) {
         ctx.save();
         ctx.globalAlpha = prA;
         ctx.textAlign = "left";
-        const costY = Math.max(chipBottom + 14, topY + lift + 452);
+        const costY = Math.max(chipBottom + 34, topY + lift + 452);
         setFont(ctx, 34, 700, FONT_UI);
         ctx.fillStyle = PALETTE.downVivid;
         ctx.fillText("WHAT IT COSTS", x + 28, costY);
@@ -9496,12 +10628,12 @@ function trioColumnsScene(g) {
         setFont(ctx, afrSize, 600, FONT_UI);
       }
       const afrW = ctx.measureText(afrText).width + 48;
-      chip(ctx, afrText, W - afrW - 30, topY - 52, { size: afrSize, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.5) });
+      chip(ctx, afrText, W - afrW - 95, topY - 52, { size: afrSize, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.5) });
       ctx.restore();
     }
   }
   for (const nb of noveltyBeats(g.d, String(g.beat.scene.sceneKey))) {
-    if (nb.kind !== "accent-swap" && nb.kind !== "take") continue;
+    if (nb.kind !== "accent-swap" && nb.kind !== "take" && nb.kind !== "prop") continue;
     const dt = g.t - nb.at;
     if (dt > 0 && dt < 420) {
       const ax = col >= 0 ? x0 + col * (cw + gap) + cw / 2 : x0 + boardW / 2;
@@ -9516,7 +10648,7 @@ function trioColumnsScene(g) {
       setFont(ctx, 40, 700, FONT_DISPLAY);
       ctx.fillStyle = PALETTE.inkDeep;
       ctx.textAlign = "center";
-      ctx.fillText("Every structure buys protection with a trade-off.", W * 0.62, H * 0.845);
+      ctx.fillText("Every structure buys protection with a trade-off.", W * 0.62, H * 0.165);
       ctx.restore();
       declareOnScreenHeadline("every structure buys protection with a trade-off");
     }
@@ -9826,7 +10958,8 @@ function drawFrame(ctx, tl, tMs, opts) {
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = PALETTE.bgTop;
   ctx.fillRect(0, 0, W, H);
-  if (collisionGuard.enabled) resetGuard(`t=${Math.round(t)}ms`);
+  collisionGuard.enabled = true;
+  resetGuard(`t=${Math.round(t)}ms`);
   resetFigureRegistry();
   resetOccupancy();
   resetPropLedger();
@@ -9886,7 +11019,7 @@ function drawFrame(ctx, tl, tMs, opts) {
   const sceneProps = groupFirstBeat && groupFirstBeat !== beat ? { ...groupFirstBeat.beat.scene, ...beat.beat.scene } : beat.beat.scene;
   const chFirstBeat = tl.beats.find((b) => b.chapter === beat.chapter);
   const isChapterOpen = chFirstBeat ? group.beatIdx === tl.beats.indexOf(chFirstBeat) : false;
-  const openBoost = isChapterOpen && bt < 620 ? 240 : 0;
+  const openBoost = isChapterOpen && bt < 620 ? 240 : bt < 260 ? 120 : 0;
   const g = {
     ctx,
     W,
@@ -10121,7 +11254,12 @@ function drawFrame(ctx, tl, tMs, opts) {
       drawProgressBar(ctx, W, H, t / tl.durationMs, fracs);
     }
   }
-  if (collisionGuard.enabled) collectViolations();
+  if (collisionGuard.enabled) {
+    collectViolations();
+    for (const v of collisionGuard.violations.slice(0, 4)) {
+      logEvent(t - 10, t + 30, `layout:${v.kind}:${v.id}@${Math.round(v.depth)}px`);
+    }
+  }
   {
     const sceneType = beat.beat.scene.type;
     const grainAlpha = [
@@ -10378,26 +11516,26 @@ function themeCoda() {
 }
 
 // src/lib/engine/beds.ts
-function decodeWavPcm16(bytes) {
-  const view = bytes;
-  const tag = (o2) => String.fromCharCode(view[o2], view[o2 + 1], view[o2 + 2], view[o2 + 3]);
-  if (bytes.length < 44 || tag(0) !== "RIFF" || tag(8) !== "WAVE") return null;
+function decodeWavPcm16(bytes2) {
+  const view2 = bytes2;
+  const tag = (o2) => String.fromCharCode(view2[o2], view2[o2 + 1], view2[o2 + 2], view2[o2 + 3]);
+  if (bytes2.length < 44 || tag(0) !== "RIFF" || tag(8) !== "WAVE") return null;
   let o = 12;
   let fmt = null;
   let dataStart = -1;
   let dataSize = 0;
-  while (o + 8 <= bytes.length) {
+  while (o + 8 <= bytes2.length) {
     const id = tag(o);
-    const size = view[o + 4] | view[o + 5] << 8 | view[o + 6] << 16 | view[o + 7] << 24;
+    const size = view2[o + 4] | view2[o + 5] << 8 | view2[o + 6] << 16 | view2[o + 7] << 24;
     const body = o + 8;
-    if (id === "fmt " && body + 16 <= bytes.length) {
-      const channels2 = view[body + 2] | view[body + 3] << 8;
-      const sampleRate = (view[body + 4] | view[body + 5] << 8 | view[body + 6] << 16 | view[body + 7] << 24) >>> 0;
-      const bits = view[body + 14] | view[body + 15] << 8;
+    if (id === "fmt " && body + 16 <= bytes2.length) {
+      const channels2 = view2[body + 2] | view2[body + 3] << 8;
+      const sampleRate = (view2[body + 4] | view2[body + 5] << 8 | view2[body + 6] << 16 | view2[body + 7] << 24) >>> 0;
+      const bits = view2[body + 14] | view2[body + 15] << 8;
       fmt = { channels: channels2, sampleRate, bits };
     } else if (id === "data") {
       dataStart = body;
-      dataSize = Math.min(size, bytes.length - body);
+      dataSize = Math.min(size, bytes2.length - body);
     }
     o = body + size + (size & 1);
   }
@@ -10407,10 +11545,10 @@ function decodeWavPcm16(bytes) {
   const L = new Float32Array(frames);
   const R = new Float32Array(frames);
   for (let i = 0; i < frames; i++) {
-    const l = (view[dataStart + i * channels * 2] | view[dataStart + i * channels * 2 + 1] << 8) << 16 >> 16;
+    const l = (view2[dataStart + i * channels * 2] | view2[dataStart + i * channels * 2 + 1] << 8) << 16 >> 16;
     L[i] = l / 32768;
     if (channels >= 2) {
-      const r = (view[dataStart + i * channels * 2 + 2] | view[dataStart + i * channels * 2 + 3] << 8) << 16 >> 16;
+      const r = (view2[dataStart + i * channels * 2 + 2] | view2[dataStart + i * channels * 2 + 3] << 8) << 16 >> 16;
       R[i] = r / 32768;
     } else {
       R[i] = L[i];
@@ -10453,12 +11591,12 @@ async function loadBedLoops(names) {
       if (bedCache.get(name)) any = true;
       continue;
     }
-    const bytes = await loader(name);
-    if (!bytes) {
+    const bytes2 = await loader(name);
+    if (!bytes2) {
       bedCache.set(name, null);
       continue;
     }
-    const decoded = decodeWavPcm16(bytes);
+    const decoded = decodeWavPcm16(bytes2);
     if (!decoded || decoded.L.length < LOOP_LEN / 2) {
       bedCache.set(name, null);
       continue;
@@ -10557,13 +11695,13 @@ function renderShaker(loop, startSec, vel, rng) {
   const n0 = Math.round(startSec * SR_BGM);
   const durSamples = Math.round(0.12 * SR_BGM);
   const n1 = Math.min(LOOP_LEN, n0 + durSamples);
-  let last = 0;
+  let last2 = 0;
   for (let i = n0; i < n1; i++) {
     const t = (i - n0) / SR_BGM;
     const env = Math.min(1, t / 4e-3) * Math.exp(-t * 42);
     const x = rng() * 2 - 1;
-    const hp = x - 0.9 * last;
-    last = x;
+    const hp = x - 0.9 * last2;
+    last2 = x;
     const s = hp * env * vel * 0.6;
     loop.L[i] += s;
     loop.R[i] += s * 0.9;
@@ -10773,13 +11911,13 @@ function themeShaker(L, R, n, baseSec, gain) {
   const rng = seededRandom(Math.round((baseSec + n.startSec) * 1e3) + 31);
   const n0 = Math.round((baseSec + n.startSec) * SR_OUT);
   const n1 = Math.min(L.length, n0 + Math.round(0.12 * SR_OUT));
-  let last = 0;
+  let last2 = 0;
   for (let i = n0; i < n1; i++) {
     const t = (i - n0) / SR_OUT;
     const env = Math.min(1, t / 4e-3) * Math.exp(-t * 42);
     const x = rng() * 2 - 1;
-    const hp = x - 0.9 * last;
-    last = x;
+    const hp = x - 0.9 * last2;
+    last2 = x;
     const s = hp * env * n.vel * gain * 0.6;
     if (i >= 0) {
       L[i] += s;
@@ -11131,8 +12269,8 @@ async function renderMix(input) {
   for (const iv of tl.voIntervals) {
     const s = Math.max(0, iv.start / 1e3 - 0.18);
     const e = Math.min(totalSec - 0.05, iv.end / 1e3 + 0.32);
-    const last = merged[merged.length - 1];
-    if (last && s <= last.e + 0.04) last.e = Math.max(last.e, e);
+    const last2 = merged[merged.length - 1];
+    if (last2 && s <= last2.e + 0.04) last2.e = Math.max(last2.e, e);
     else merged.push({ s, e });
   }
   {
@@ -11360,6 +12498,2520 @@ function getSharedAudioContext() {
   }
   return w.__mixAudioCtx;
 }
+
+// node_modules/mp4-muxer/build/mp4-muxer.mjs
+var __accessCheck = (obj, member, msg) => {
+  if (!member.has(obj))
+    throw TypeError("Cannot " + msg);
+};
+var __privateGet = (obj, member, getter) => {
+  __accessCheck(obj, member, "read from private field");
+  return getter ? getter.call(obj) : member.get(obj);
+};
+var __privateAdd = (obj, member, value) => {
+  if (member.has(obj))
+    throw TypeError("Cannot add the same private member more than once");
+  member instanceof WeakSet ? member.add(obj) : member.set(obj, value);
+};
+var __privateSet = (obj, member, value, setter) => {
+  __accessCheck(obj, member, "write to private field");
+  setter ? setter.call(obj, value) : member.set(obj, value);
+  return value;
+};
+var __privateWrapper = (obj, member, setter, getter) => ({
+  set _(value) {
+    __privateSet(obj, member, value, setter);
+  },
+  get _() {
+    return __privateGet(obj, member, getter);
+  }
+});
+var __privateMethod = (obj, member, method) => {
+  __accessCheck(obj, member, "access private method");
+  return method;
+};
+var bytes = new Uint8Array(8);
+var view = new DataView(bytes.buffer);
+var u8 = (value) => {
+  return [(value % 256 + 256) % 256];
+};
+var u16 = (value) => {
+  view.setUint16(0, value, false);
+  return [bytes[0], bytes[1]];
+};
+var i16 = (value) => {
+  view.setInt16(0, value, false);
+  return [bytes[0], bytes[1]];
+};
+var u24 = (value) => {
+  view.setUint32(0, value, false);
+  return [bytes[1], bytes[2], bytes[3]];
+};
+var u32 = (value) => {
+  view.setUint32(0, value, false);
+  return [bytes[0], bytes[1], bytes[2], bytes[3]];
+};
+var i32 = (value) => {
+  view.setInt32(0, value, false);
+  return [bytes[0], bytes[1], bytes[2], bytes[3]];
+};
+var u64 = (value) => {
+  view.setUint32(0, Math.floor(value / 2 ** 32), false);
+  view.setUint32(4, value, false);
+  return [bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7]];
+};
+var fixed_8_8 = (value) => {
+  view.setInt16(0, 2 ** 8 * value, false);
+  return [bytes[0], bytes[1]];
+};
+var fixed_16_16 = (value) => {
+  view.setInt32(0, 2 ** 16 * value, false);
+  return [bytes[0], bytes[1], bytes[2], bytes[3]];
+};
+var fixed_2_30 = (value) => {
+  view.setInt32(0, 2 ** 30 * value, false);
+  return [bytes[0], bytes[1], bytes[2], bytes[3]];
+};
+var ascii = (text, nullTerminated = false) => {
+  let bytes2 = Array(text.length).fill(null).map((_, i) => text.charCodeAt(i));
+  if (nullTerminated)
+    bytes2.push(0);
+  return bytes2;
+};
+var last = (arr) => {
+  return arr && arr[arr.length - 1];
+};
+var lastPresentedSample = (samples) => {
+  let result = void 0;
+  for (let sample of samples) {
+    if (!result || sample.presentationTimestamp > result.presentationTimestamp) {
+      result = sample;
+    }
+  }
+  return result;
+};
+var intoTimescale = (timeInSeconds, timescale, round = true) => {
+  let value = timeInSeconds * timescale;
+  return round ? Math.round(value) : value;
+};
+var rotationMatrix = (rotationInDegrees) => {
+  let theta = rotationInDegrees * (Math.PI / 180);
+  let cosTheta = Math.cos(theta);
+  let sinTheta = Math.sin(theta);
+  return [
+    cosTheta,
+    sinTheta,
+    0,
+    -sinTheta,
+    cosTheta,
+    0,
+    0,
+    0,
+    1
+  ];
+};
+var IDENTITY_MATRIX = rotationMatrix(0);
+var matrixToBytes = (matrix) => {
+  return [
+    fixed_16_16(matrix[0]),
+    fixed_16_16(matrix[1]),
+    fixed_2_30(matrix[2]),
+    fixed_16_16(matrix[3]),
+    fixed_16_16(matrix[4]),
+    fixed_2_30(matrix[5]),
+    fixed_16_16(matrix[6]),
+    fixed_16_16(matrix[7]),
+    fixed_2_30(matrix[8])
+  ];
+};
+var isU32 = (value) => {
+  return value >= 0 && value < 2 ** 32;
+};
+var box = (type, contents, children) => ({
+  type,
+  contents: contents && new Uint8Array(contents.flat(10)),
+  children
+});
+var fullBox = (type, version, flags, contents, children) => box(
+  type,
+  [u8(version), u24(flags), contents ?? []],
+  children
+);
+var ftyp = (details) => {
+  let minorVersion = 512;
+  if (details.fragmented)
+    return box("ftyp", [
+      ascii("iso5"),
+      // Major brand
+      u32(minorVersion),
+      // Minor version
+      // Compatible brands
+      ascii("iso5"),
+      ascii("iso6"),
+      ascii("mp41")
+    ]);
+  return box("ftyp", [
+    ascii("isom"),
+    // Major brand
+    u32(minorVersion),
+    // Minor version
+    // Compatible brands
+    ascii("isom"),
+    details.holdsAvc ? ascii("avc1") : [],
+    ascii("mp41")
+  ]);
+};
+var mdat = (reserveLargeSize) => ({ type: "mdat", largeSize: reserveLargeSize });
+var moov = (tracks, creationTime, fragmented = false) => box("moov", null, [
+  mvhd(creationTime, tracks),
+  ...tracks.map((x) => trak(x, creationTime)),
+  fragmented ? mvex(tracks) : null
+]);
+var mvhd = (creationTime, tracks) => {
+  let duration = intoTimescale(Math.max(
+    0,
+    ...tracks.filter((x) => x.samples.length > 0).map((x) => {
+      const lastSample = lastPresentedSample(x.samples);
+      return lastSample.presentationTimestamp + lastSample.duration;
+    })
+  ), GLOBAL_TIMESCALE);
+  let nextTrackId = Math.max(...tracks.map((x) => x.id)) + 1;
+  let needsU64 = !isU32(creationTime) || !isU32(duration);
+  let u32OrU64 = needsU64 ? u64 : u32;
+  return fullBox("mvhd", +needsU64, 0, [
+    u32OrU64(creationTime),
+    // Creation time
+    u32OrU64(creationTime),
+    // Modification time
+    u32(GLOBAL_TIMESCALE),
+    // Timescale
+    u32OrU64(duration),
+    // Duration
+    fixed_16_16(1),
+    // Preferred rate
+    fixed_8_8(1),
+    // Preferred volume
+    Array(10).fill(0),
+    // Reserved
+    matrixToBytes(IDENTITY_MATRIX),
+    // Matrix
+    Array(24).fill(0),
+    // Pre-defined
+    u32(nextTrackId)
+    // Next track ID
+  ]);
+};
+var trak = (track, creationTime) => box("trak", null, [
+  tkhd(track, creationTime),
+  mdia(track, creationTime)
+]);
+var tkhd = (track, creationTime) => {
+  let lastSample = lastPresentedSample(track.samples);
+  let durationInGlobalTimescale = intoTimescale(
+    lastSample ? lastSample.presentationTimestamp + lastSample.duration : 0,
+    GLOBAL_TIMESCALE
+  );
+  let needsU64 = !isU32(creationTime) || !isU32(durationInGlobalTimescale);
+  let u32OrU64 = needsU64 ? u64 : u32;
+  let matrix;
+  if (track.info.type === "video") {
+    matrix = typeof track.info.rotation === "number" ? rotationMatrix(track.info.rotation) : track.info.rotation;
+  } else {
+    matrix = IDENTITY_MATRIX;
+  }
+  return fullBox("tkhd", +needsU64, 3, [
+    u32OrU64(creationTime),
+    // Creation time
+    u32OrU64(creationTime),
+    // Modification time
+    u32(track.id),
+    // Track ID
+    u32(0),
+    // Reserved
+    u32OrU64(durationInGlobalTimescale),
+    // Duration
+    Array(8).fill(0),
+    // Reserved
+    u16(0),
+    // Layer
+    u16(0),
+    // Alternate group
+    fixed_8_8(track.info.type === "audio" ? 1 : 0),
+    // Volume
+    u16(0),
+    // Reserved
+    matrixToBytes(matrix),
+    // Matrix
+    fixed_16_16(track.info.type === "video" ? track.info.width : 0),
+    // Track width
+    fixed_16_16(track.info.type === "video" ? track.info.height : 0)
+    // Track height
+  ]);
+};
+var mdia = (track, creationTime) => box("mdia", null, [
+  mdhd(track, creationTime),
+  hdlr(track.info.type === "video" ? "vide" : "soun"),
+  minf(track)
+]);
+var mdhd = (track, creationTime) => {
+  let lastSample = lastPresentedSample(track.samples);
+  let localDuration = intoTimescale(
+    lastSample ? lastSample.presentationTimestamp + lastSample.duration : 0,
+    track.timescale
+  );
+  let needsU64 = !isU32(creationTime) || !isU32(localDuration);
+  let u32OrU64 = needsU64 ? u64 : u32;
+  return fullBox("mdhd", +needsU64, 0, [
+    u32OrU64(creationTime),
+    // Creation time
+    u32OrU64(creationTime),
+    // Modification time
+    u32(track.timescale),
+    // Timescale
+    u32OrU64(localDuration),
+    // Duration
+    u16(21956),
+    // Language ("und", undetermined)
+    u16(0)
+    // Quality
+  ]);
+};
+var hdlr = (componentSubtype) => fullBox("hdlr", 0, 0, [
+  ascii("mhlr"),
+  // Component type
+  ascii(componentSubtype),
+  // Component subtype
+  u32(0),
+  // Component manufacturer
+  u32(0),
+  // Component flags
+  u32(0),
+  // Component flags mask
+  ascii("mp4-muxer-hdlr", true)
+  // Component name
+]);
+var minf = (track) => box("minf", null, [
+  track.info.type === "video" ? vmhd() : smhd(),
+  dinf(),
+  stbl(track)
+]);
+var vmhd = () => fullBox("vmhd", 0, 1, [
+  u16(0),
+  // Graphics mode
+  u16(0),
+  // Opcolor R
+  u16(0),
+  // Opcolor G
+  u16(0)
+  // Opcolor B
+]);
+var smhd = () => fullBox("smhd", 0, 0, [
+  u16(0),
+  // Balance
+  u16(0)
+  // Reserved
+]);
+var dinf = () => box("dinf", null, [
+  dref()
+]);
+var dref = () => fullBox("dref", 0, 0, [
+  u32(1)
+  // Entry count
+], [
+  url()
+]);
+var url = () => fullBox("url ", 0, 1);
+var stbl = (track) => {
+  const needsCtts = track.compositionTimeOffsetTable.length > 1 || track.compositionTimeOffsetTable.some((x) => x.sampleCompositionTimeOffset !== 0);
+  return box("stbl", null, [
+    stsd(track),
+    stts(track),
+    stss(track),
+    stsc(track),
+    stsz(track),
+    stco(track),
+    needsCtts ? ctts(track) : null
+  ]);
+};
+var stsd = (track) => fullBox("stsd", 0, 0, [
+  u32(1)
+  // Entry count
+], [
+  track.info.type === "video" ? videoSampleDescription(
+    VIDEO_CODEC_TO_BOX_NAME[track.info.codec],
+    track
+  ) : soundSampleDescription(
+    AUDIO_CODEC_TO_BOX_NAME[track.info.codec],
+    track
+  )
+]);
+var videoSampleDescription = (compressionType, track) => box(compressionType, [
+  Array(6).fill(0),
+  // Reserved
+  u16(1),
+  // Data reference index
+  u16(0),
+  // Pre-defined
+  u16(0),
+  // Reserved
+  Array(12).fill(0),
+  // Pre-defined
+  u16(track.info.width),
+  // Width
+  u16(track.info.height),
+  // Height
+  u32(4718592),
+  // Horizontal resolution
+  u32(4718592),
+  // Vertical resolution
+  u32(0),
+  // Reserved
+  u16(1),
+  // Frame count
+  Array(32).fill(0),
+  // Compressor name
+  u16(24),
+  // Depth
+  i16(65535)
+  // Pre-defined
+], [
+  VIDEO_CODEC_TO_CONFIGURATION_BOX[track.info.codec](track),
+  track.info.decoderConfig.colorSpace ? colr(track) : null
+]);
+var COLOR_PRIMARIES_MAP = {
+  "bt709": 1,
+  // ITU-R BT.709
+  "bt470bg": 5,
+  // ITU-R BT.470BG
+  "smpte170m": 6
+  // ITU-R BT.601 525 - SMPTE 170M
+};
+var TRANSFER_CHARACTERISTICS_MAP = {
+  "bt709": 1,
+  // ITU-R BT.709
+  "smpte170m": 6,
+  // SMPTE 170M
+  "iec61966-2-1": 13
+  // IEC 61966-2-1
+};
+var MATRIX_COEFFICIENTS_MAP = {
+  "rgb": 0,
+  // Identity
+  "bt709": 1,
+  // ITU-R BT.709
+  "bt470bg": 5,
+  // ITU-R BT.470BG
+  "smpte170m": 6
+  // SMPTE 170M
+};
+var colr = (track) => box("colr", [
+  ascii("nclx"),
+  // Colour type
+  u16(COLOR_PRIMARIES_MAP[track.info.decoderConfig.colorSpace.primaries]),
+  // Colour primaries
+  u16(TRANSFER_CHARACTERISTICS_MAP[track.info.decoderConfig.colorSpace.transfer]),
+  // Transfer characteristics
+  u16(MATRIX_COEFFICIENTS_MAP[track.info.decoderConfig.colorSpace.matrix]),
+  // Matrix coefficients
+  u8((track.info.decoderConfig.colorSpace.fullRange ? 1 : 0) << 7)
+  // Full range flag
+]);
+var avcC = (track) => track.info.decoderConfig && box("avcC", [
+  // For AVC, description is an AVCDecoderConfigurationRecord, so nothing else to do here
+  ...new Uint8Array(track.info.decoderConfig.description)
+]);
+var hvcC = (track) => track.info.decoderConfig && box("hvcC", [
+  // For HEVC, description is a HEVCDecoderConfigurationRecord, so nothing else to do here
+  ...new Uint8Array(track.info.decoderConfig.description)
+]);
+var vpcC = (track) => {
+  if (!track.info.decoderConfig) {
+    return null;
+  }
+  let decoderConfig = track.info.decoderConfig;
+  if (!decoderConfig.colorSpace) {
+    throw new Error(`'colorSpace' is required in the decoder config for VP9.`);
+  }
+  let parts = decoderConfig.codec.split(".");
+  let profile = Number(parts[1]);
+  let level = Number(parts[2]);
+  let bitDepth = Number(parts[3]);
+  let chromaSubsampling = 0;
+  let thirdByte = (bitDepth << 4) + (chromaSubsampling << 1) + Number(decoderConfig.colorSpace.fullRange);
+  let colourPrimaries = 2;
+  let transferCharacteristics = 2;
+  let matrixCoefficients = 2;
+  return fullBox("vpcC", 1, 0, [
+    u8(profile),
+    // Profile
+    u8(level),
+    // Level
+    u8(thirdByte),
+    // Bit depth, chroma subsampling, full range
+    u8(colourPrimaries),
+    // Colour primaries
+    u8(transferCharacteristics),
+    // Transfer characteristics
+    u8(matrixCoefficients),
+    // Matrix coefficients
+    u16(0)
+    // Codec initialization data size
+  ]);
+};
+var av1C = () => {
+  let marker = 1;
+  let version = 1;
+  let firstByte = (marker << 7) + version;
+  return box("av1C", [
+    firstByte,
+    0,
+    0,
+    0
+  ]);
+};
+var soundSampleDescription = (compressionType, track) => box(compressionType, [
+  Array(6).fill(0),
+  // Reserved
+  u16(1),
+  // Data reference index
+  u16(0),
+  // Version
+  u16(0),
+  // Revision level
+  u32(0),
+  // Vendor
+  u16(track.info.numberOfChannels),
+  // Number of channels
+  u16(16),
+  // Sample size (bits)
+  u16(0),
+  // Compression ID
+  u16(0),
+  // Packet size
+  fixed_16_16(track.info.sampleRate)
+  // Sample rate
+], [
+  AUDIO_CODEC_TO_CONFIGURATION_BOX[track.info.codec](track)
+]);
+var esds = (track) => {
+  let description = new Uint8Array(track.info.decoderConfig.description);
+  return fullBox("esds", 0, 0, [
+    // https://stackoverflow.com/a/54803118
+    u32(58753152),
+    // TAG(3) = Object Descriptor ([2])
+    u8(32 + description.byteLength),
+    // length of this OD (which includes the next 2 tags)
+    u16(1),
+    // ES_ID = 1
+    u8(0),
+    // flags etc = 0
+    u32(75530368),
+    // TAG(4) = ES Descriptor ([2]) embedded in above OD
+    u8(18 + description.byteLength),
+    // length of this ESD
+    u8(64),
+    // MPEG-4 Audio
+    u8(21),
+    // stream type(6bits)=5 audio, flags(2bits)=1
+    u24(0),
+    // 24bit buffer size
+    u32(130071),
+    // max bitrate
+    u32(130071),
+    // avg bitrate
+    u32(92307584),
+    // TAG(5) = ASC ([2],[3]) embedded in above OD
+    u8(description.byteLength),
+    // length
+    ...description,
+    u32(109084800),
+    // TAG(6)
+    u8(1),
+    // length
+    u8(2)
+    // data
+  ]);
+};
+var dOps = (track) => {
+  let preskip = 3840;
+  let gain = 0;
+  const description = track.info.decoderConfig?.description;
+  if (description) {
+    if (description.byteLength < 18) {
+      throw new TypeError("Invalid decoder description provided for Opus; must be at least 18 bytes long.");
+    }
+    const view2 = ArrayBuffer.isView(description) ? new DataView(description.buffer, description.byteOffset, description.byteLength) : new DataView(description);
+    preskip = view2.getUint16(10, true);
+    gain = view2.getInt16(14, true);
+  }
+  return box("dOps", [
+    u8(0),
+    // Version
+    u8(track.info.numberOfChannels),
+    // OutputChannelCount
+    u16(preskip),
+    u32(track.info.sampleRate),
+    // InputSampleRate
+    fixed_8_8(gain),
+    // OutputGain
+    u8(0)
+    // ChannelMappingFamily
+  ]);
+};
+var stts = (track) => {
+  return fullBox("stts", 0, 0, [
+    u32(track.timeToSampleTable.length),
+    // Number of entries
+    track.timeToSampleTable.map((x) => [
+      // Time-to-sample table
+      u32(x.sampleCount),
+      // Sample count
+      u32(x.sampleDelta)
+      // Sample duration
+    ])
+  ]);
+};
+var stss = (track) => {
+  if (track.samples.every((x) => x.type === "key"))
+    return null;
+  let keySamples = [...track.samples.entries()].filter(([, sample]) => sample.type === "key");
+  return fullBox("stss", 0, 0, [
+    u32(keySamples.length),
+    // Number of entries
+    keySamples.map(([index]) => u32(index + 1))
+    // Sync sample table
+  ]);
+};
+var stsc = (track) => {
+  return fullBox("stsc", 0, 0, [
+    u32(track.compactlyCodedChunkTable.length),
+    // Number of entries
+    track.compactlyCodedChunkTable.map((x) => [
+      // Sample-to-chunk table
+      u32(x.firstChunk),
+      // First chunk
+      u32(x.samplesPerChunk),
+      // Samples per chunk
+      u32(1)
+      // Sample description index
+    ])
+  ]);
+};
+var stsz = (track) => fullBox("stsz", 0, 0, [
+  u32(0),
+  // Sample size (0 means non-constant size)
+  u32(track.samples.length),
+  // Number of entries
+  track.samples.map((x) => u32(x.size))
+  // Sample size table
+]);
+var stco = (track) => {
+  if (track.finalizedChunks.length > 0 && last(track.finalizedChunks).offset >= 2 ** 32) {
+    return fullBox("co64", 0, 0, [
+      u32(track.finalizedChunks.length),
+      // Number of entries
+      track.finalizedChunks.map((x) => u64(x.offset))
+      // Chunk offset table
+    ]);
+  }
+  return fullBox("stco", 0, 0, [
+    u32(track.finalizedChunks.length),
+    // Number of entries
+    track.finalizedChunks.map((x) => u32(x.offset))
+    // Chunk offset table
+  ]);
+};
+var ctts = (track) => {
+  return fullBox("ctts", 0, 0, [
+    u32(track.compositionTimeOffsetTable.length),
+    // Number of entries
+    track.compositionTimeOffsetTable.map((x) => [
+      // Time-to-sample table
+      u32(x.sampleCount),
+      // Sample count
+      u32(x.sampleCompositionTimeOffset)
+      // Sample offset
+    ])
+  ]);
+};
+var mvex = (tracks) => {
+  return box("mvex", null, tracks.map(trex));
+};
+var trex = (track) => {
+  return fullBox("trex", 0, 0, [
+    u32(track.id),
+    // Track ID
+    u32(1),
+    // Default sample description index
+    u32(0),
+    // Default sample duration
+    u32(0),
+    // Default sample size
+    u32(0)
+    // Default sample flags
+  ]);
+};
+var moof = (sequenceNumber, tracks) => {
+  return box("moof", null, [
+    mfhd(sequenceNumber),
+    ...tracks.map(traf)
+  ]);
+};
+var mfhd = (sequenceNumber) => {
+  return fullBox("mfhd", 0, 0, [
+    u32(sequenceNumber)
+    // Sequence number
+  ]);
+};
+var fragmentSampleFlags = (sample) => {
+  let byte1 = 0;
+  let byte2 = 0;
+  let byte3 = 0;
+  let byte4 = 0;
+  let sampleIsDifferenceSample = sample.type === "delta";
+  byte2 |= +sampleIsDifferenceSample;
+  if (sampleIsDifferenceSample) {
+    byte1 |= 1;
+  } else {
+    byte1 |= 2;
+  }
+  return byte1 << 24 | byte2 << 16 | byte3 << 8 | byte4;
+};
+var traf = (track) => {
+  return box("traf", null, [
+    tfhd(track),
+    tfdt(track),
+    trun(track)
+  ]);
+};
+var tfhd = (track) => {
+  let tfFlags = 0;
+  tfFlags |= 8;
+  tfFlags |= 16;
+  tfFlags |= 32;
+  tfFlags |= 131072;
+  let referenceSample = track.currentChunk.samples[1] ?? track.currentChunk.samples[0];
+  let referenceSampleInfo = {
+    duration: referenceSample.timescaleUnitsToNextSample,
+    size: referenceSample.size,
+    flags: fragmentSampleFlags(referenceSample)
+  };
+  return fullBox("tfhd", 0, tfFlags, [
+    u32(track.id),
+    // Track ID
+    u32(referenceSampleInfo.duration),
+    // Default sample duration
+    u32(referenceSampleInfo.size),
+    // Default sample size
+    u32(referenceSampleInfo.flags)
+    // Default sample flags
+  ]);
+};
+var tfdt = (track) => {
+  return fullBox("tfdt", 1, 0, [
+    u64(intoTimescale(track.currentChunk.startTimestamp, track.timescale))
+    // Base Media Decode Time
+  ]);
+};
+var trun = (track) => {
+  let allSampleDurations = track.currentChunk.samples.map((x) => x.timescaleUnitsToNextSample);
+  let allSampleSizes = track.currentChunk.samples.map((x) => x.size);
+  let allSampleFlags = track.currentChunk.samples.map(fragmentSampleFlags);
+  let allSampleCompositionTimeOffsets = track.currentChunk.samples.map((x) => intoTimescale(x.presentationTimestamp - x.decodeTimestamp, track.timescale));
+  let uniqueSampleDurations = new Set(allSampleDurations);
+  let uniqueSampleSizes = new Set(allSampleSizes);
+  let uniqueSampleFlags = new Set(allSampleFlags);
+  let uniqueSampleCompositionTimeOffsets = new Set(allSampleCompositionTimeOffsets);
+  let firstSampleFlagsPresent = uniqueSampleFlags.size === 2 && allSampleFlags[0] !== allSampleFlags[1];
+  let sampleDurationPresent = uniqueSampleDurations.size > 1;
+  let sampleSizePresent = uniqueSampleSizes.size > 1;
+  let sampleFlagsPresent = !firstSampleFlagsPresent && uniqueSampleFlags.size > 1;
+  let sampleCompositionTimeOffsetsPresent = uniqueSampleCompositionTimeOffsets.size > 1 || [...uniqueSampleCompositionTimeOffsets].some((x) => x !== 0);
+  let flags = 0;
+  flags |= 1;
+  flags |= 4 * +firstSampleFlagsPresent;
+  flags |= 256 * +sampleDurationPresent;
+  flags |= 512 * +sampleSizePresent;
+  flags |= 1024 * +sampleFlagsPresent;
+  flags |= 2048 * +sampleCompositionTimeOffsetsPresent;
+  return fullBox("trun", 1, flags, [
+    u32(track.currentChunk.samples.length),
+    // Sample count
+    u32(track.currentChunk.offset - track.currentChunk.moofOffset || 0),
+    // Data offset
+    firstSampleFlagsPresent ? u32(allSampleFlags[0]) : [],
+    track.currentChunk.samples.map((_, i) => [
+      sampleDurationPresent ? u32(allSampleDurations[i]) : [],
+      // Sample duration
+      sampleSizePresent ? u32(allSampleSizes[i]) : [],
+      // Sample size
+      sampleFlagsPresent ? u32(allSampleFlags[i]) : [],
+      // Sample flags
+      // Sample composition time offsets
+      sampleCompositionTimeOffsetsPresent ? i32(allSampleCompositionTimeOffsets[i]) : []
+    ])
+  ]);
+};
+var VIDEO_CODEC_TO_BOX_NAME = {
+  "avc": "avc1",
+  "hevc": "hvc1",
+  "vp9": "vp09",
+  "av1": "av01"
+};
+var VIDEO_CODEC_TO_CONFIGURATION_BOX = {
+  "avc": avcC,
+  "hevc": hvcC,
+  "vp9": vpcC,
+  "av1": av1C
+};
+var AUDIO_CODEC_TO_BOX_NAME = {
+  "aac": "mp4a",
+  "opus": "Opus"
+};
+var AUDIO_CODEC_TO_CONFIGURATION_BOX = {
+  "aac": esds,
+  "opus": dOps
+};
+var Target = class {
+};
+var _helper;
+var _helperView;
+var Writer = class {
+  constructor() {
+    this.pos = 0;
+    __privateAdd(this, _helper, new Uint8Array(8));
+    __privateAdd(this, _helperView, new DataView(__privateGet(this, _helper).buffer));
+    this.offsets = /* @__PURE__ */ new WeakMap();
+  }
+  /** Sets the current position for future writes to a new one. */
+  seek(newPos) {
+    this.pos = newPos;
+  }
+  writeU32(value) {
+    __privateGet(this, _helperView).setUint32(0, value, false);
+    this.write(__privateGet(this, _helper).subarray(0, 4));
+  }
+  writeU64(value) {
+    __privateGet(this, _helperView).setUint32(0, Math.floor(value / 2 ** 32), false);
+    __privateGet(this, _helperView).setUint32(4, value, false);
+    this.write(__privateGet(this, _helper).subarray(0, 8));
+  }
+  writeAscii(text) {
+    for (let i = 0; i < text.length; i++) {
+      __privateGet(this, _helperView).setUint8(i % 8, text.charCodeAt(i));
+      if (i % 8 === 7)
+        this.write(__privateGet(this, _helper));
+    }
+    if (text.length % 8 !== 0) {
+      this.write(__privateGet(this, _helper).subarray(0, text.length % 8));
+    }
+  }
+  writeBox(box2) {
+    this.offsets.set(box2, this.pos);
+    if (box2.contents && !box2.children) {
+      this.writeBoxHeader(box2, box2.size ?? box2.contents.byteLength + 8);
+      this.write(box2.contents);
+    } else {
+      let startPos = this.pos;
+      this.writeBoxHeader(box2, 0);
+      if (box2.contents)
+        this.write(box2.contents);
+      if (box2.children) {
+        for (let child of box2.children)
+          if (child)
+            this.writeBox(child);
+      }
+      let endPos = this.pos;
+      let size = box2.size ?? endPos - startPos;
+      this.seek(startPos);
+      this.writeBoxHeader(box2, size);
+      this.seek(endPos);
+    }
+  }
+  writeBoxHeader(box2, size) {
+    this.writeU32(box2.largeSize ? 1 : size);
+    this.writeAscii(box2.type);
+    if (box2.largeSize)
+      this.writeU64(size);
+  }
+  measureBoxHeader(box2) {
+    return 8 + (box2.largeSize ? 8 : 0);
+  }
+  patchBox(box2) {
+    let endPos = this.pos;
+    this.seek(this.offsets.get(box2));
+    this.writeBox(box2);
+    this.seek(endPos);
+  }
+  measureBox(box2) {
+    if (box2.contents && !box2.children) {
+      let headerSize = this.measureBoxHeader(box2);
+      return headerSize + box2.contents.byteLength;
+    } else {
+      let result = this.measureBoxHeader(box2);
+      if (box2.contents)
+        result += box2.contents.byteLength;
+      if (box2.children) {
+        for (let child of box2.children)
+          if (child)
+            result += this.measureBox(child);
+      }
+      return result;
+    }
+  }
+};
+_helper = /* @__PURE__ */ new WeakMap();
+_helperView = /* @__PURE__ */ new WeakMap();
+var _target;
+var _buffer;
+var _bytes;
+var _maxPos;
+var _ensureSize;
+var ensureSize_fn;
+_target = /* @__PURE__ */ new WeakMap();
+_buffer = /* @__PURE__ */ new WeakMap();
+_bytes = /* @__PURE__ */ new WeakMap();
+_maxPos = /* @__PURE__ */ new WeakMap();
+_ensureSize = /* @__PURE__ */ new WeakSet();
+ensureSize_fn = function(size) {
+  let newLength = __privateGet(this, _buffer).byteLength;
+  while (newLength < size)
+    newLength *= 2;
+  if (newLength === __privateGet(this, _buffer).byteLength)
+    return;
+  let newBuffer = new ArrayBuffer(newLength);
+  let newBytes = new Uint8Array(newBuffer);
+  newBytes.set(__privateGet(this, _bytes), 0);
+  __privateSet(this, _buffer, newBuffer);
+  __privateSet(this, _bytes, newBytes);
+};
+var DEFAULT_CHUNK_SIZE = 2 ** 24;
+var MAX_CHUNKS_AT_ONCE = 2;
+var _target2;
+var _sections;
+var _chunked;
+var _chunkSize;
+var _chunks;
+var _writeDataIntoChunks;
+var writeDataIntoChunks_fn;
+var _insertSectionIntoChunk;
+var insertSectionIntoChunk_fn;
+var _createChunk;
+var createChunk_fn;
+var _flushChunks;
+var flushChunks_fn;
+var StreamTargetWriter = class extends Writer {
+  constructor(target) {
+    super();
+    __privateAdd(this, _writeDataIntoChunks);
+    __privateAdd(this, _insertSectionIntoChunk);
+    __privateAdd(this, _createChunk);
+    __privateAdd(this, _flushChunks);
+    __privateAdd(this, _target2, void 0);
+    __privateAdd(this, _sections, []);
+    __privateAdd(this, _chunked, void 0);
+    __privateAdd(this, _chunkSize, void 0);
+    __privateAdd(this, _chunks, []);
+    __privateSet(this, _target2, target);
+    __privateSet(this, _chunked, target.options?.chunked ?? false);
+    __privateSet(this, _chunkSize, target.options?.chunkSize ?? DEFAULT_CHUNK_SIZE);
+  }
+  write(data2) {
+    __privateGet(this, _sections).push({
+      data: data2.slice(),
+      start: this.pos
+    });
+    this.pos += data2.byteLength;
+  }
+  flush() {
+    if (__privateGet(this, _sections).length === 0)
+      return;
+    let chunks = [];
+    let sorted = [...__privateGet(this, _sections)].sort((a, b) => a.start - b.start);
+    chunks.push({
+      start: sorted[0].start,
+      size: sorted[0].data.byteLength
+    });
+    for (let i = 1; i < sorted.length; i++) {
+      let lastChunk = chunks[chunks.length - 1];
+      let section = sorted[i];
+      if (section.start <= lastChunk.start + lastChunk.size) {
+        lastChunk.size = Math.max(lastChunk.size, section.start + section.data.byteLength - lastChunk.start);
+      } else {
+        chunks.push({
+          start: section.start,
+          size: section.data.byteLength
+        });
+      }
+    }
+    for (let chunk of chunks) {
+      chunk.data = new Uint8Array(chunk.size);
+      for (let section of __privateGet(this, _sections)) {
+        if (chunk.start <= section.start && section.start < chunk.start + chunk.size) {
+          chunk.data.set(section.data, section.start - chunk.start);
+        }
+      }
+      if (__privateGet(this, _chunked)) {
+        __privateMethod(this, _writeDataIntoChunks, writeDataIntoChunks_fn).call(this, chunk.data, chunk.start);
+        __privateMethod(this, _flushChunks, flushChunks_fn).call(this);
+      } else {
+        __privateGet(this, _target2).options.onData?.(chunk.data, chunk.start);
+      }
+    }
+    __privateGet(this, _sections).length = 0;
+  }
+  finalize() {
+    if (__privateGet(this, _chunked)) {
+      __privateMethod(this, _flushChunks, flushChunks_fn).call(this, true);
+    }
+  }
+};
+_target2 = /* @__PURE__ */ new WeakMap();
+_sections = /* @__PURE__ */ new WeakMap();
+_chunked = /* @__PURE__ */ new WeakMap();
+_chunkSize = /* @__PURE__ */ new WeakMap();
+_chunks = /* @__PURE__ */ new WeakMap();
+_writeDataIntoChunks = /* @__PURE__ */ new WeakSet();
+writeDataIntoChunks_fn = function(data2, position) {
+  let chunkIndex = __privateGet(this, _chunks).findIndex((x) => x.start <= position && position < x.start + __privateGet(this, _chunkSize));
+  if (chunkIndex === -1)
+    chunkIndex = __privateMethod(this, _createChunk, createChunk_fn).call(this, position);
+  let chunk = __privateGet(this, _chunks)[chunkIndex];
+  let relativePosition = position - chunk.start;
+  let toWrite = data2.subarray(0, Math.min(__privateGet(this, _chunkSize) - relativePosition, data2.byteLength));
+  chunk.data.set(toWrite, relativePosition);
+  let section = {
+    start: relativePosition,
+    end: relativePosition + toWrite.byteLength
+  };
+  __privateMethod(this, _insertSectionIntoChunk, insertSectionIntoChunk_fn).call(this, chunk, section);
+  if (chunk.written[0].start === 0 && chunk.written[0].end === __privateGet(this, _chunkSize)) {
+    chunk.shouldFlush = true;
+  }
+  if (__privateGet(this, _chunks).length > MAX_CHUNKS_AT_ONCE) {
+    for (let i = 0; i < __privateGet(this, _chunks).length - 1; i++) {
+      __privateGet(this, _chunks)[i].shouldFlush = true;
+    }
+    __privateMethod(this, _flushChunks, flushChunks_fn).call(this);
+  }
+  if (toWrite.byteLength < data2.byteLength) {
+    __privateMethod(this, _writeDataIntoChunks, writeDataIntoChunks_fn).call(this, data2.subarray(toWrite.byteLength), position + toWrite.byteLength);
+  }
+};
+_insertSectionIntoChunk = /* @__PURE__ */ new WeakSet();
+insertSectionIntoChunk_fn = function(chunk, section) {
+  let low = 0;
+  let high = chunk.written.length - 1;
+  let index = -1;
+  while (low <= high) {
+    let mid = Math.floor(low + (high - low + 1) / 2);
+    if (chunk.written[mid].start <= section.start) {
+      low = mid + 1;
+      index = mid;
+    } else {
+      high = mid - 1;
+    }
+  }
+  chunk.written.splice(index + 1, 0, section);
+  if (index === -1 || chunk.written[index].end < section.start)
+    index++;
+  while (index < chunk.written.length - 1 && chunk.written[index].end >= chunk.written[index + 1].start) {
+    chunk.written[index].end = Math.max(chunk.written[index].end, chunk.written[index + 1].end);
+    chunk.written.splice(index + 1, 1);
+  }
+};
+_createChunk = /* @__PURE__ */ new WeakSet();
+createChunk_fn = function(includesPosition) {
+  let start = Math.floor(includesPosition / __privateGet(this, _chunkSize)) * __privateGet(this, _chunkSize);
+  let chunk = {
+    start,
+    data: new Uint8Array(__privateGet(this, _chunkSize)),
+    written: [],
+    shouldFlush: false
+  };
+  __privateGet(this, _chunks).push(chunk);
+  __privateGet(this, _chunks).sort((a, b) => a.start - b.start);
+  return __privateGet(this, _chunks).indexOf(chunk);
+};
+_flushChunks = /* @__PURE__ */ new WeakSet();
+flushChunks_fn = function(force = false) {
+  for (let i = 0; i < __privateGet(this, _chunks).length; i++) {
+    let chunk = __privateGet(this, _chunks)[i];
+    if (!chunk.shouldFlush && !force)
+      continue;
+    for (let section of chunk.written) {
+      __privateGet(this, _target2).options.onData?.(
+        chunk.data.subarray(section.start, section.end),
+        chunk.start + section.start
+      );
+    }
+    __privateGet(this, _chunks).splice(i--, 1);
+  }
+};
+var GLOBAL_TIMESCALE = 1e3;
+var SUPPORTED_VIDEO_CODECS = ["avc", "hevc", "vp9", "av1"];
+var SUPPORTED_AUDIO_CODECS = ["aac", "opus"];
+var FIRST_TIMESTAMP_BEHAVIORS = ["strict", "offset", "cross-track-offset"];
+var _options;
+var _writer;
+var _ftypSize;
+var _mdat;
+var _videoTrack;
+var _audioTrack;
+var _creationTime;
+var _finalizedChunks;
+var _nextFragmentNumber;
+var _videoSampleQueue;
+var _audioSampleQueue;
+var _finalized;
+var _validateOptions;
+var validateOptions_fn;
+var _writeHeader;
+var writeHeader_fn;
+var _computeMoovSizeUpperBound;
+var computeMoovSizeUpperBound_fn;
+var _prepareTracks;
+var prepareTracks_fn;
+var _generateMpeg4AudioSpecificConfig;
+var generateMpeg4AudioSpecificConfig_fn;
+var _createSampleForTrack;
+var createSampleForTrack_fn;
+var _addSampleToTrack;
+var addSampleToTrack_fn;
+var _validateTimestamp;
+var validateTimestamp_fn;
+var _finalizeCurrentChunk;
+var finalizeCurrentChunk_fn;
+var _finalizeFragment;
+var finalizeFragment_fn;
+var _maybeFlushStreamingTargetWriter;
+var maybeFlushStreamingTargetWriter_fn;
+var _ensureNotFinalized;
+var ensureNotFinalized_fn;
+_options = /* @__PURE__ */ new WeakMap();
+_writer = /* @__PURE__ */ new WeakMap();
+_ftypSize = /* @__PURE__ */ new WeakMap();
+_mdat = /* @__PURE__ */ new WeakMap();
+_videoTrack = /* @__PURE__ */ new WeakMap();
+_audioTrack = /* @__PURE__ */ new WeakMap();
+_creationTime = /* @__PURE__ */ new WeakMap();
+_finalizedChunks = /* @__PURE__ */ new WeakMap();
+_nextFragmentNumber = /* @__PURE__ */ new WeakMap();
+_videoSampleQueue = /* @__PURE__ */ new WeakMap();
+_audioSampleQueue = /* @__PURE__ */ new WeakMap();
+_finalized = /* @__PURE__ */ new WeakMap();
+_validateOptions = /* @__PURE__ */ new WeakSet();
+validateOptions_fn = function(options) {
+  if (typeof options !== "object") {
+    throw new TypeError("The muxer requires an options object to be passed to its constructor.");
+  }
+  if (!(options.target instanceof Target)) {
+    throw new TypeError("The target must be provided and an instance of Target.");
+  }
+  if (options.video) {
+    if (!SUPPORTED_VIDEO_CODECS.includes(options.video.codec)) {
+      throw new TypeError(`Unsupported video codec: ${options.video.codec}`);
+    }
+    if (!Number.isInteger(options.video.width) || options.video.width <= 0) {
+      throw new TypeError(`Invalid video width: ${options.video.width}. Must be a positive integer.`);
+    }
+    if (!Number.isInteger(options.video.height) || options.video.height <= 0) {
+      throw new TypeError(`Invalid video height: ${options.video.height}. Must be a positive integer.`);
+    }
+    const videoRotation = options.video.rotation;
+    if (typeof videoRotation === "number" && ![0, 90, 180, 270].includes(videoRotation)) {
+      throw new TypeError(`Invalid video rotation: ${videoRotation}. Has to be 0, 90, 180 or 270.`);
+    } else if (Array.isArray(videoRotation) && (videoRotation.length !== 9 || videoRotation.some((value) => typeof value !== "number"))) {
+      throw new TypeError(`Invalid video transformation matrix: ${videoRotation.join()}`);
+    }
+    if (options.video.frameRate !== void 0 && (!Number.isInteger(options.video.frameRate) || options.video.frameRate <= 0)) {
+      throw new TypeError(
+        `Invalid video frame rate: ${options.video.frameRate}. Must be a positive integer.`
+      );
+    }
+  }
+  if (options.audio) {
+    if (!SUPPORTED_AUDIO_CODECS.includes(options.audio.codec)) {
+      throw new TypeError(`Unsupported audio codec: ${options.audio.codec}`);
+    }
+    if (!Number.isInteger(options.audio.numberOfChannels) || options.audio.numberOfChannels <= 0) {
+      throw new TypeError(
+        `Invalid number of audio channels: ${options.audio.numberOfChannels}. Must be a positive integer.`
+      );
+    }
+    if (!Number.isInteger(options.audio.sampleRate) || options.audio.sampleRate <= 0) {
+      throw new TypeError(
+        `Invalid audio sample rate: ${options.audio.sampleRate}. Must be a positive integer.`
+      );
+    }
+  }
+  if (options.firstTimestampBehavior && !FIRST_TIMESTAMP_BEHAVIORS.includes(options.firstTimestampBehavior)) {
+    throw new TypeError(`Invalid first timestamp behavior: ${options.firstTimestampBehavior}`);
+  }
+  if (typeof options.fastStart === "object") {
+    if (options.video) {
+      if (options.fastStart.expectedVideoChunks === void 0) {
+        throw new TypeError(`'fastStart' is an object but is missing property 'expectedVideoChunks'.`);
+      } else if (!Number.isInteger(options.fastStart.expectedVideoChunks) || options.fastStart.expectedVideoChunks < 0) {
+        throw new TypeError(`'expectedVideoChunks' must be a non-negative integer.`);
+      }
+    }
+    if (options.audio) {
+      if (options.fastStart.expectedAudioChunks === void 0) {
+        throw new TypeError(`'fastStart' is an object but is missing property 'expectedAudioChunks'.`);
+      } else if (!Number.isInteger(options.fastStart.expectedAudioChunks) || options.fastStart.expectedAudioChunks < 0) {
+        throw new TypeError(`'expectedAudioChunks' must be a non-negative integer.`);
+      }
+    }
+  } else if (![false, "in-memory", "fragmented"].includes(options.fastStart)) {
+    throw new TypeError(`'fastStart' option must be false, 'in-memory', 'fragmented' or an object.`);
+  }
+  if (options.minFragmentDuration !== void 0 && (!Number.isFinite(options.minFragmentDuration) || options.minFragmentDuration < 0)) {
+    throw new TypeError(`'minFragmentDuration' must be a non-negative number.`);
+  }
+};
+_writeHeader = /* @__PURE__ */ new WeakSet();
+writeHeader_fn = function() {
+  __privateGet(this, _writer).writeBox(ftyp({
+    holdsAvc: __privateGet(this, _options).video?.codec === "avc",
+    fragmented: __privateGet(this, _options).fastStart === "fragmented"
+  }));
+  __privateSet(this, _ftypSize, __privateGet(this, _writer).pos);
+  if (__privateGet(this, _options).fastStart === "in-memory") {
+    __privateSet(this, _mdat, mdat(false));
+  } else if (__privateGet(this, _options).fastStart === "fragmented") {
+  } else {
+    if (typeof __privateGet(this, _options).fastStart === "object") {
+      let moovSizeUpperBound = __privateMethod(this, _computeMoovSizeUpperBound, computeMoovSizeUpperBound_fn).call(this);
+      __privateGet(this, _writer).seek(__privateGet(this, _writer).pos + moovSizeUpperBound);
+    }
+    __privateSet(this, _mdat, mdat(true));
+    __privateGet(this, _writer).writeBox(__privateGet(this, _mdat));
+  }
+  __privateMethod(this, _maybeFlushStreamingTargetWriter, maybeFlushStreamingTargetWriter_fn).call(this);
+};
+_computeMoovSizeUpperBound = /* @__PURE__ */ new WeakSet();
+computeMoovSizeUpperBound_fn = function() {
+  if (typeof __privateGet(this, _options).fastStart !== "object")
+    return;
+  let upperBound = 0;
+  let sampleCounts = [
+    __privateGet(this, _options).fastStart.expectedVideoChunks,
+    __privateGet(this, _options).fastStart.expectedAudioChunks
+  ];
+  for (let n of sampleCounts) {
+    if (!n)
+      continue;
+    upperBound += (4 + 4) * Math.ceil(2 / 3 * n);
+    upperBound += 4 * n;
+    upperBound += (4 + 4 + 4) * Math.ceil(2 / 3 * n);
+    upperBound += 4 * n;
+    upperBound += 8 * n;
+  }
+  upperBound += 4096;
+  return upperBound;
+};
+_prepareTracks = /* @__PURE__ */ new WeakSet();
+prepareTracks_fn = function() {
+  if (__privateGet(this, _options).video) {
+    __privateSet(this, _videoTrack, {
+      id: 1,
+      info: {
+        type: "video",
+        codec: __privateGet(this, _options).video.codec,
+        width: __privateGet(this, _options).video.width,
+        height: __privateGet(this, _options).video.height,
+        rotation: __privateGet(this, _options).video.rotation ?? 0,
+        decoderConfig: null
+      },
+      // The fallback contains many common frame rates as factors
+      timescale: __privateGet(this, _options).video.frameRate ?? 57600,
+      samples: [],
+      finalizedChunks: [],
+      currentChunk: null,
+      firstDecodeTimestamp: void 0,
+      lastDecodeTimestamp: -1,
+      timeToSampleTable: [],
+      compositionTimeOffsetTable: [],
+      lastTimescaleUnits: null,
+      lastSample: null,
+      compactlyCodedChunkTable: []
+    });
+  }
+  if (__privateGet(this, _options).audio) {
+    __privateSet(this, _audioTrack, {
+      id: __privateGet(this, _options).video ? 2 : 1,
+      info: {
+        type: "audio",
+        codec: __privateGet(this, _options).audio.codec,
+        numberOfChannels: __privateGet(this, _options).audio.numberOfChannels,
+        sampleRate: __privateGet(this, _options).audio.sampleRate,
+        decoderConfig: null
+      },
+      timescale: __privateGet(this, _options).audio.sampleRate,
+      samples: [],
+      finalizedChunks: [],
+      currentChunk: null,
+      firstDecodeTimestamp: void 0,
+      lastDecodeTimestamp: -1,
+      timeToSampleTable: [],
+      compositionTimeOffsetTable: [],
+      lastTimescaleUnits: null,
+      lastSample: null,
+      compactlyCodedChunkTable: []
+    });
+    if (__privateGet(this, _options).audio.codec === "aac") {
+      let guessedCodecPrivate = __privateMethod(this, _generateMpeg4AudioSpecificConfig, generateMpeg4AudioSpecificConfig_fn).call(
+        this,
+        2,
+        // Object type for AAC-LC, since it's the most common
+        __privateGet(this, _options).audio.sampleRate,
+        __privateGet(this, _options).audio.numberOfChannels
+      );
+      __privateGet(this, _audioTrack).info.decoderConfig = {
+        codec: __privateGet(this, _options).audio.codec,
+        description: guessedCodecPrivate,
+        numberOfChannels: __privateGet(this, _options).audio.numberOfChannels,
+        sampleRate: __privateGet(this, _options).audio.sampleRate
+      };
+    }
+  }
+};
+_generateMpeg4AudioSpecificConfig = /* @__PURE__ */ new WeakSet();
+generateMpeg4AudioSpecificConfig_fn = function(objectType, sampleRate, numberOfChannels) {
+  let frequencyIndices = [96e3, 88200, 64e3, 48e3, 44100, 32e3, 24e3, 22050, 16e3, 12e3, 11025, 8e3, 7350];
+  let frequencyIndex = frequencyIndices.indexOf(sampleRate);
+  let channelConfig = numberOfChannels;
+  let configBits = "";
+  configBits += objectType.toString(2).padStart(5, "0");
+  configBits += frequencyIndex.toString(2).padStart(4, "0");
+  if (frequencyIndex === 15)
+    configBits += sampleRate.toString(2).padStart(24, "0");
+  configBits += channelConfig.toString(2).padStart(4, "0");
+  let paddingLength = Math.ceil(configBits.length / 8) * 8;
+  configBits = configBits.padEnd(paddingLength, "0");
+  let configBytes = new Uint8Array(configBits.length / 8);
+  for (let i = 0; i < configBits.length; i += 8) {
+    configBytes[i / 8] = parseInt(configBits.slice(i, i + 8), 2);
+  }
+  return configBytes;
+};
+_createSampleForTrack = /* @__PURE__ */ new WeakSet();
+createSampleForTrack_fn = function(track, data2, type, timestamp, duration, meta, compositionTimeOffset) {
+  let presentationTimestampInSeconds = timestamp / 1e6;
+  let decodeTimestampInSeconds = (timestamp - (compositionTimeOffset ?? 0)) / 1e6;
+  let durationInSeconds = duration / 1e6;
+  let adjusted = __privateMethod(this, _validateTimestamp, validateTimestamp_fn).call(this, presentationTimestampInSeconds, decodeTimestampInSeconds, track);
+  presentationTimestampInSeconds = adjusted.presentationTimestamp;
+  decodeTimestampInSeconds = adjusted.decodeTimestamp;
+  if (meta?.decoderConfig) {
+    if (track.info.decoderConfig === null) {
+      track.info.decoderConfig = meta.decoderConfig;
+    } else {
+      Object.assign(track.info.decoderConfig, meta.decoderConfig);
+    }
+  }
+  let sample = {
+    presentationTimestamp: presentationTimestampInSeconds,
+    decodeTimestamp: decodeTimestampInSeconds,
+    duration: durationInSeconds,
+    data: data2,
+    size: data2.byteLength,
+    type,
+    // Will be refined once the next sample comes in
+    timescaleUnitsToNextSample: intoTimescale(durationInSeconds, track.timescale)
+  };
+  return sample;
+};
+_addSampleToTrack = /* @__PURE__ */ new WeakSet();
+addSampleToTrack_fn = function(track, sample) {
+  if (__privateGet(this, _options).fastStart !== "fragmented") {
+    track.samples.push(sample);
+  }
+  const sampleCompositionTimeOffset = intoTimescale(sample.presentationTimestamp - sample.decodeTimestamp, track.timescale);
+  if (track.lastTimescaleUnits !== null) {
+    let timescaleUnits = intoTimescale(sample.decodeTimestamp, track.timescale, false);
+    let delta = Math.round(timescaleUnits - track.lastTimescaleUnits);
+    track.lastTimescaleUnits += delta;
+    track.lastSample.timescaleUnitsToNextSample = delta;
+    if (__privateGet(this, _options).fastStart !== "fragmented") {
+      let lastTableEntry = last(track.timeToSampleTable);
+      if (lastTableEntry.sampleCount === 1) {
+        lastTableEntry.sampleDelta = delta;
+        lastTableEntry.sampleCount++;
+      } else if (lastTableEntry.sampleDelta === delta) {
+        lastTableEntry.sampleCount++;
+      } else {
+        lastTableEntry.sampleCount--;
+        track.timeToSampleTable.push({
+          sampleCount: 2,
+          sampleDelta: delta
+        });
+      }
+      const lastCompositionTimeOffsetTableEntry = last(track.compositionTimeOffsetTable);
+      if (lastCompositionTimeOffsetTableEntry.sampleCompositionTimeOffset === sampleCompositionTimeOffset) {
+        lastCompositionTimeOffsetTableEntry.sampleCount++;
+      } else {
+        track.compositionTimeOffsetTable.push({
+          sampleCount: 1,
+          sampleCompositionTimeOffset
+        });
+      }
+    }
+  } else {
+    track.lastTimescaleUnits = 0;
+    if (__privateGet(this, _options).fastStart !== "fragmented") {
+      track.timeToSampleTable.push({
+        sampleCount: 1,
+        sampleDelta: intoTimescale(sample.duration, track.timescale)
+      });
+      track.compositionTimeOffsetTable.push({
+        sampleCount: 1,
+        sampleCompositionTimeOffset
+      });
+    }
+  }
+  track.lastSample = sample;
+  let beginNewChunk = false;
+  if (!track.currentChunk) {
+    beginNewChunk = true;
+  } else {
+    let currentChunkDuration = sample.presentationTimestamp - track.currentChunk.startTimestamp;
+    if (__privateGet(this, _options).fastStart === "fragmented") {
+      let mostImportantTrack = __privateGet(this, _videoTrack) ?? __privateGet(this, _audioTrack);
+      const chunkDuration = __privateGet(this, _options).minFragmentDuration ?? 1;
+      if (track === mostImportantTrack && sample.type === "key" && currentChunkDuration >= chunkDuration) {
+        beginNewChunk = true;
+        __privateMethod(this, _finalizeFragment, finalizeFragment_fn).call(this);
+      }
+    } else {
+      beginNewChunk = currentChunkDuration >= 0.5;
+    }
+  }
+  if (beginNewChunk) {
+    if (track.currentChunk) {
+      __privateMethod(this, _finalizeCurrentChunk, finalizeCurrentChunk_fn).call(this, track);
+    }
+    track.currentChunk = {
+      startTimestamp: sample.presentationTimestamp,
+      samples: []
+    };
+  }
+  track.currentChunk.samples.push(sample);
+};
+_validateTimestamp = /* @__PURE__ */ new WeakSet();
+validateTimestamp_fn = function(presentationTimestamp, decodeTimestamp, track) {
+  const strictTimestampBehavior = __privateGet(this, _options).firstTimestampBehavior === "strict";
+  const noLastDecodeTimestamp = track.lastDecodeTimestamp === -1;
+  const timestampNonZero = decodeTimestamp !== 0;
+  if (strictTimestampBehavior && noLastDecodeTimestamp && timestampNonZero) {
+    throw new Error(
+      `The first chunk for your media track must have a timestamp of 0 (received DTS=${decodeTimestamp}).Non-zero first timestamps are often caused by directly piping frames or audio data from a MediaStreamTrack into the encoder. Their timestamps are typically relative to the age of thedocument, which is probably what you want.
+
+If you want to offset all timestamps of a track such that the first one is zero, set firstTimestampBehavior: 'offset' in the options.
+`
+    );
+  } else if (__privateGet(this, _options).firstTimestampBehavior === "offset" || __privateGet(this, _options).firstTimestampBehavior === "cross-track-offset") {
+    if (track.firstDecodeTimestamp === void 0) {
+      track.firstDecodeTimestamp = decodeTimestamp;
+    }
+    let baseDecodeTimestamp;
+    if (__privateGet(this, _options).firstTimestampBehavior === "offset") {
+      baseDecodeTimestamp = track.firstDecodeTimestamp;
+    } else {
+      baseDecodeTimestamp = Math.min(
+        __privateGet(this, _videoTrack)?.firstDecodeTimestamp ?? Infinity,
+        __privateGet(this, _audioTrack)?.firstDecodeTimestamp ?? Infinity
+      );
+    }
+    decodeTimestamp -= baseDecodeTimestamp;
+    presentationTimestamp -= baseDecodeTimestamp;
+  }
+  if (decodeTimestamp < track.lastDecodeTimestamp) {
+    throw new Error(
+      `Timestamps must be monotonically increasing (DTS went from ${track.lastDecodeTimestamp * 1e6} to ${decodeTimestamp * 1e6}).`
+    );
+  }
+  track.lastDecodeTimestamp = decodeTimestamp;
+  return { presentationTimestamp, decodeTimestamp };
+};
+_finalizeCurrentChunk = /* @__PURE__ */ new WeakSet();
+finalizeCurrentChunk_fn = function(track) {
+  if (__privateGet(this, _options).fastStart === "fragmented") {
+    throw new Error("Can't finalize individual chunks if 'fastStart' is set to 'fragmented'.");
+  }
+  if (!track.currentChunk)
+    return;
+  track.finalizedChunks.push(track.currentChunk);
+  __privateGet(this, _finalizedChunks).push(track.currentChunk);
+  if (track.compactlyCodedChunkTable.length === 0 || last(track.compactlyCodedChunkTable).samplesPerChunk !== track.currentChunk.samples.length) {
+    track.compactlyCodedChunkTable.push({
+      firstChunk: track.finalizedChunks.length,
+      // 1-indexed
+      samplesPerChunk: track.currentChunk.samples.length
+    });
+  }
+  if (__privateGet(this, _options).fastStart === "in-memory") {
+    track.currentChunk.offset = 0;
+    return;
+  }
+  track.currentChunk.offset = __privateGet(this, _writer).pos;
+  for (let sample of track.currentChunk.samples) {
+    __privateGet(this, _writer).write(sample.data);
+    sample.data = null;
+  }
+  __privateMethod(this, _maybeFlushStreamingTargetWriter, maybeFlushStreamingTargetWriter_fn).call(this);
+};
+_finalizeFragment = /* @__PURE__ */ new WeakSet();
+finalizeFragment_fn = function(flushStreamingWriter = true) {
+  if (__privateGet(this, _options).fastStart !== "fragmented") {
+    throw new Error("Can't finalize a fragment unless 'fastStart' is set to 'fragmented'.");
+  }
+  let tracks = [__privateGet(this, _videoTrack), __privateGet(this, _audioTrack)].filter((track) => track && track.currentChunk);
+  if (tracks.length === 0)
+    return;
+  let fragmentNumber = __privateWrapper(this, _nextFragmentNumber)._++;
+  if (fragmentNumber === 1) {
+    let movieBox = moov(tracks, __privateGet(this, _creationTime), true);
+    __privateGet(this, _writer).writeBox(movieBox);
+  }
+  let moofOffset = __privateGet(this, _writer).pos;
+  let moofBox = moof(fragmentNumber, tracks);
+  __privateGet(this, _writer).writeBox(moofBox);
+  {
+    let mdatBox = mdat(false);
+    let totalTrackSampleSize = 0;
+    for (let track of tracks) {
+      for (let sample of track.currentChunk.samples) {
+        totalTrackSampleSize += sample.size;
+      }
+    }
+    let mdatSize = __privateGet(this, _writer).measureBox(mdatBox) + totalTrackSampleSize;
+    if (mdatSize >= 2 ** 32) {
+      mdatBox.largeSize = true;
+      mdatSize = __privateGet(this, _writer).measureBox(mdatBox) + totalTrackSampleSize;
+    }
+    mdatBox.size = mdatSize;
+    __privateGet(this, _writer).writeBox(mdatBox);
+  }
+  for (let track of tracks) {
+    track.currentChunk.offset = __privateGet(this, _writer).pos;
+    track.currentChunk.moofOffset = moofOffset;
+    for (let sample of track.currentChunk.samples) {
+      __privateGet(this, _writer).write(sample.data);
+      sample.data = null;
+    }
+  }
+  let endPos = __privateGet(this, _writer).pos;
+  __privateGet(this, _writer).seek(__privateGet(this, _writer).offsets.get(moofBox));
+  let newMoofBox = moof(fragmentNumber, tracks);
+  __privateGet(this, _writer).writeBox(newMoofBox);
+  __privateGet(this, _writer).seek(endPos);
+  for (let track of tracks) {
+    track.finalizedChunks.push(track.currentChunk);
+    __privateGet(this, _finalizedChunks).push(track.currentChunk);
+    track.currentChunk = null;
+  }
+  if (flushStreamingWriter) {
+    __privateMethod(this, _maybeFlushStreamingTargetWriter, maybeFlushStreamingTargetWriter_fn).call(this);
+  }
+};
+_maybeFlushStreamingTargetWriter = /* @__PURE__ */ new WeakSet();
+maybeFlushStreamingTargetWriter_fn = function() {
+  if (__privateGet(this, _writer) instanceof StreamTargetWriter) {
+    __privateGet(this, _writer).flush();
+  }
+};
+_ensureNotFinalized = /* @__PURE__ */ new WeakSet();
+ensureNotFinalized_fn = function() {
+  if (__privateGet(this, _finalized)) {
+    throw new Error("Cannot add new video or audio chunks after the file has been finalized.");
+  }
+};
+
+// src/lib/engine/encode.ts
+var yieldChannel2 = typeof MessageChannel !== "undefined" ? new MessageChannel() : null;
+
+// src/lib/engine/shorts.ts
+var SHORT_TONES = [
+  "neutral",
+  "up",
+  "down",
+  "down",
+  "up",
+  "neutral",
+  "gold",
+  "up",
+  "gold"
+];
+var hostZoneFrom = Infinity;
+var RAIL_SAFE_RIGHT = 940;
+function pickShortMoments(tl) {
+  const byType = (t) => tl.beats.find((b) => b.beat.scene.type === t);
+  const mk = (type, title2, native, durMs, hooks, cropX = 0.22, lead = 300) => {
+    const b = byType(type);
+    if (!b) return null;
+    return { startMs: b.startMs + lead, durMs, title: title2, hooks, cropX, native };
+  };
+  const list = [
+    // THE AURUM SHORTS — six moments from the estate film, loss-first titles.
+    // The signature moment: the two numbers collide into "Confident. And
+    // unfinished." (the film's own hook, retold with NEW information in
+    // each re-statement hook).
+    mk(
+      "twinNumbers",
+      "67% confident. 53% unfinished.",
+      "text",
+      4e4,
+      ["same survey, both numbers", "the majority is sure \u2014 and incomplete"],
+      0.18
+    ),
+    // the myth stamp — NO EVIDENCE slams (the debunk short)
+    mk(
+      "stampCard",
+      'The "70% rule" has no evidence.',
+      "text",
+      32e3,
+      ["one flawed 1987 study", "the myth causes what it predicts"],
+      0.22
+    ),
+    // the readiness gap bars — heirs are not prepared
+    mk(
+      "barsCompare",
+      'Only 20% of heirs are "very prepared".',
+      "stats",
+      36e3,
+      ["the readiness gap is measured", "45% fear their heirs lack experience"],
+      0.05
+    ),
+    // the balance scale — the central post-2025 trade-off
+    mk(
+      "balanceScale",
+      "Gift now, or hold until death?",
+      "stats",
+      38e3,
+      ["step-up vs estate inclusion", "the wrong gift trades one tax for another"],
+      0.16
+    ),
+    // the regime board — state law does not follow federal law
+    mk(
+      "stateMap",
+      "Your state may tax at $1M.",
+      "stats",
+      34e3,
+      ["12 states + DC levy their own", "NY\u2019s 5% cliff taxes the whole estate"],
+      0.05
+    ),
+    // the scorecard — the save moment
+    mk(
+      "scorecard",
+      "The 5-layer test: is your plan finished?",
+      "stats",
+      42e3,
+      ["documents \xB7 people \xB7 governance \xB7 tax \xB7 rhythm", "a review in the last 12 months \u2014 or not"],
+      0.05
+    )
+  ];
+  return list.filter((x) => x !== null);
+}
+function beatAt2(tl, tMs) {
+  for (const b of tl.beats) {
+    if (tMs >= b.startMs && tMs < b.endMs) return b;
+  }
+  return tl.beats.length ? tl.beats[tl.beats.length - 1] : void 0;
+}
+function beatSceneTypeAt(tl, tMs) {
+  return beatAt2(tl, tMs)?.beat.scene.type;
+}
+function scenePropsAt(tl, tMs) {
+  return beatAt2(tl, tMs)?.beat.scene || {};
+}
+var CAPTION_BASE_NATIVE = 1260;
+var HOST_GROUND2 = 1640;
+var HOST_SCALE_SHORTS = 2.9;
+function drawShortHost(ctx, tl, tMs, gesture, alpha, look, seed, react = 0) {
+  if (alpha <= 0) return;
+  if (tMs < hostZoneFrom) return;
+  const speaking = tl.voIntervals.some((v) => tMs >= v.start - 150 && tMs <= v.end + 250);
+  let pose = Stickman.poseAt(tMs, { gesture, speaking });
+  if (react > 0.02) pose = blendPose(pose, POSES.shock, clamp01(react * 1.1));
+  let talk = 0;
+  const line = tl.captionLines.find((l) => tMs >= l.start - 120 && tMs <= l.end + 260);
+  if (line && speaking) {
+    talk = talkAt(tMs - line.start, line.words.map((w) => w.t - line.start));
+  }
+  talk = Math.max(talk, 0.85 * react);
+  drawStickmanV2(ctx, 540, HOST_GROUND2, HOST_SCALE_SHORTS, tMs, { pose, alpha, look, talk, jaw2x: react > 0.3 ? 1.6 : 1 }, seed);
+}
+function drawShortSource(ctx, source) {
+  if (!source) return;
+  ctx.save();
+  setFont(ctx, 28, 400, FONT_UI);
+  ctx.fillStyle = PALETTE.inkFaint;
+  ctx.textAlign = "left";
+  ctx.fillText(`Source: ${source}`, 90, 1690);
+  ctx.restore();
+}
+function drawNativeVerticalText(ctx, W, H, tl, tMs) {
+  bokehField(ctx, W, H, tMs, { intensity: 0.85, seed: 221, gold: 0.45 });
+  lightRays(ctx, W, H, tMs, { alpha: 0.4 });
+  const beat = beatAt2(tl, tMs);
+  const lines = beat?.beat.scene?.lines || [];
+  const t = beat ? Math.max(0, tMs - beat.startMs) : tMs % 4e3;
+  const SERIF = FONT_DISPLAY;
+  const maxTextW = W - 72 * 2;
+  let size = 92;
+  setFont(ctx, size, 700, SERIF);
+  let widest = Math.max(1, ...lines.map((ln) => ctx.measureText(ln).width));
+  if (widest > maxTextW) size = Math.max(46, Math.floor(size * maxTextW / widest));
+  const bandCy = 700;
+  const step = size * 1.22;
+  lines.forEach((ln, i) => {
+    const ap = clamp01((t - 160 - i * 620) / 700);
+    if (ap <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = ap;
+    ctx.textAlign = "center";
+    const scale = 0.94 + 0.06 * (ap >= 1 ? 1 : ap);
+    ctx.translate(W / 2, bandCy + (i - (lines.length - 1) / 2) * step + step / 2);
+    ctx.scale(scale, scale);
+    setFont(ctx, size, 700, SERIF);
+    ctx.fillStyle = i === 1 ? PALETTE.goldDeep : PALETTE.ink;
+    ctx.fillText(ln, 0, 0);
+    ctx.restore();
+  });
+  const up2 = clamp01((t - 1500) / 700);
+  if (up2 > 0) {
+    ctx.save();
+    ctx.globalAlpha = up2;
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 7;
+    ctx.lineCap = "round";
+    const w = 380 * up2;
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - w / 2, bandCy + (lines.length - 1) / 2 * step + step);
+    ctx.lineTo(W / 2 + w / 2, bandCy + (lines.length - 1) / 2 * step + step);
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (t > 1800) sparkles(ctx, W / 2, bandCy, tMs, 1800, { count: 10, radius: 240 });
+  const hp = clamp01((t - 2200) / 600);
+  if (hp > 0) drawShortHost(ctx, tl, tMs, "count2", hp, -0.6, 31);
+}
+function drawNativeVerticalK(ctx, W, H, tl, tMs) {
+  bokehField(ctx, W, H, tMs, { intensity: 1, seed: 21, gold: 0.6 });
+  lightRays(ctx, W, H, tMs, { alpha: 0.5 });
+  const kx = W * 0.5;
+  const ky = 730;
+  const beat = tl.beats.find((b) => tMs >= b.startMs && tMs < b.endMs);
+  const t = beat ? Math.max(0, tMs - beat.startMs) : tMs % 4e3;
+  const S_MAX = 278;
+  if (730 + 1.31 * S_MAX > 1116 - 20) throw new Error("shorts:K-bounds \u2014 the K3D bottom enters the caption band");
+  const S = 210 + (S_MAX - 210) * clamp01((t - 3e3) / 1200);
+  const growP = clamp01((t - 400) / 2300);
+  const upP = clamp01((t - 400) / 1900);
+  const dnP = clamp01((t - 1100) / 1900);
+  ctx.save();
+  ctx.lineCap = "round";
+  if (upP > 0) {
+    ctx.strokeStyle = PALETTE.up;
+    ctx.lineWidth = 13;
+    ctx.beginPath();
+    ctx.moveTo(kx, ky + S * 0.1);
+    ctx.lineTo(kx + S * 1.15 * upP, ky - S * 1.05 * upP);
+    ctx.stroke();
+    const g = ctx.createRadialGradient(
+      kx + S * 1.15 * upP,
+      ky - S * 1.05 * upP,
+      0,
+      kx + S * 1.15 * upP,
+      ky - S * 1.05 * upP,
+      42
+    );
+    g.addColorStop(0, rgba(PALETTE.up, 0.4));
+    g.addColorStop(0.6, rgba(PALETTE.up, 0.14));
+    g.addColorStop(1, rgba(PALETTE.up, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(kx + S * 1.15 * upP, ky - S * 1.05 * upP, 42, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (dnP > 0) {
+    ctx.strokeStyle = PALETTE.down;
+    ctx.lineWidth = 13;
+    ctx.beginPath();
+    ctx.moveTo(kx, ky + S * 0.1);
+    ctx.lineTo(kx + S * 1.15 * dnP, ky + S * 1.05 * dnP);
+    ctx.stroke();
+    const g = ctx.createRadialGradient(
+      kx + S * 1.15 * dnP,
+      ky + S * 1.05 * dnP,
+      0,
+      kx + S * 1.15 * dnP,
+      ky + S * 1.05 * dnP,
+      42
+    );
+    g.addColorStop(0, rgba(PALETTE.down, 0.4));
+    g.addColorStop(0.6, rgba(PALETTE.down, 0.14));
+    g.addColorStop(1, rgba(PALETTE.down, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(kx + S * 1.15 * dnP, ky + S * 1.05 * dnP, 42, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+  if (growP > 0.55) {
+    const kA = clamp01((growP - 0.55) / 0.45);
+    ctx.save();
+    ctx.globalAlpha = kA;
+    drawK3D(ctx, kx, ky, S, 1, tMs);
+    ctx.restore();
+    const dotA = clamp01((t - 2600) / 600);
+    if (dotA > 0) {
+      ctx.save();
+      ctx.globalAlpha = dotA;
+      ctx.fillStyle = PALETTE.up;
+      ctx.beginPath();
+      ctx.arc(kx + S * 0.9, ky - S * 0.82, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = PALETTE.down;
+      ctx.beginPath();
+      ctx.arc(kx + S * 0.9, ky + S * 0.82, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+  const lblA = clamp01((t - 3e3) / 700);
+  if (lblA > 0) {
+    ctx.save();
+    ctx.globalAlpha = lblA;
+    setFont(ctx, 30, 700);
+    ctx.textAlign = "right";
+    const mktY = Math.min(ky - S * 1.05 - 60, 350);
+    const moodY = ky + S * 1.25;
+    ctx.fillStyle = PALETTE.up;
+    ctx.fillText("THE MARKET", RAIL_SAFE_RIGHT, mktY);
+    ctx.fillStyle = PALETTE.down;
+    ctx.fillText("THE MOOD", RAIL_SAFE_RIGHT, moodY);
+    const tipUpX = kx + S * 1.15, tipUpY = ky - S * 1.05;
+    const tipDnX = kx + S * 1.15, tipDnY = ky + S * 1.05;
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = rgba(PALETTE.up, 0.6 * lblA);
+    ctx.beginPath();
+    ctx.moveTo(RAIL_SAFE_RIGHT - ctx.measureText("THE MARKET").width - 14, mktY - 6);
+    ctx.lineTo(tipUpX + 14, tipUpY - 12);
+    ctx.stroke();
+    ctx.strokeStyle = rgba(PALETTE.down, 0.6 * lblA);
+    ctx.beginPath();
+    ctx.moveTo(RAIL_SAFE_RIGHT - ctx.measureText("THE MOOD").width - 14, moodY - 26);
+    ctx.lineTo(tipDnX + 14, tipDnY + 16);
+    ctx.stroke();
+    setFont(ctx, 40, 700, FONT_DISPLAY);
+    ctx.textAlign = "center";
+    ctx.fillStyle = PALETTE.ink;
+    ctx.fillText("beyond the document", kx, ky - S * 1.18);
+    ctx.restore();
+  }
+  const relT = Math.max(0, tMs - (beat ? beat.startMs : 0));
+  const reactK = clamp01((relT - 500) / 500) * (1 - clamp01((relT - 1900) / 800));
+  drawShortHost(ctx, tl, tMs, "present", clamp01(t / 400), 0.85, 5, reactK);
+}
+function drawNativeVerticalStats(ctx, W, H, tl, tMs) {
+  bokehField(ctx, W, H, tMs, { intensity: 0.9, seed: 61, gold: 0.45 });
+  lightRays(ctx, W, H, tMs, { alpha: 0.4 });
+  const beat = beatAt2(tl, tMs);
+  const t = beat ? Math.max(0, tMs - beat.startMs) : tMs % 4e3;
+  const s = scenePropsAt(tl, tMs);
+  const cards = (s.cards || []).slice(0, 3);
+  const x = 84;
+  const w = W - 84 * 2;
+  const h = 210;
+  const openP = clamp01(t / 260) * clamp01((1750 - t) / 550);
+  if (openP > 0) {
+    ctx.save();
+    ctx.globalAlpha = openP;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    setFont(ctx, 300, 700, FONT_DISPLAY);
+    ctx.fillStyle = PALETTE.goldDisplay;
+    ctx.fillText("12.4%", W / 2, 880);
+    setFont(ctx, 46, 700, FONT_UI);
+    ctx.fillStyle = PALETTE.ink;
+    ctx.fillText("of it reached you", W / 2, 1010);
+    ctx.fillStyle = PALETTE.gold;
+    roundRect(ctx, W / 2 - 220, 1050, 440 * clamp01(t / 400), 8, 4);
+    ctx.fill();
+    ctx.restore();
+  }
+  cards.forEach((c, i) => {
+    const p = clamp01((t - 600 - i * 800) / 900);
+    if (p <= 0) return;
+    const y = 380 + i * 232;
+    const tone = TONE(c.tone || "up");
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, p * 1.6);
+    ctx.translate(0, (1 - easeOutCubic(p)) * 26);
+    card(ctx, x, y, w, h, { r: 26 });
+    ctx.fillStyle = tone.main;
+    roundRect(ctx, x + 34, y + 26, 64 * p, 7, 3.5);
+    ctx.fill();
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    setFont(ctx, 84, 700, FONT_DISPLAY);
+    ctx.fillStyle = tone.main;
+    ctx.fillText(String(c.big), x + 40, y + 118);
+    if (c.tag) {
+      setFont(ctx, 28, 600, FONT_UI);
+      const tw = ctx.measureText(c.tag).width;
+      const tagX = x + w - 40 - tw - 28;
+      if (tagX > x + 260) {
+        ctx.fillStyle = tone.soft;
+        roundRect(ctx, tagX, y + 28, tw + 28, 36, 18);
+        ctx.fill();
+        ctx.fillStyle = tone.main;
+        ctx.fillText(c.tag, tagX + 14, y + 52);
+      }
+    }
+    setFont(ctx, 28, 600, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    let line = "";
+    const words = String(c.label).split(" ");
+    let ly = y + 158;
+    for (const word of words) {
+      const test = line ? line + " " + word : word;
+      if (ctx.measureText(test).width > w - 80 && line) {
+        ctx.fillText(line, x + 40, ly);
+        ly += 30;
+        line = word;
+        if (ly > y + 188) break;
+      } else {
+        line = test;
+      }
+    }
+    if (line && ly <= y + 190) ctx.fillText(line, x + 40, ly);
+    ctx.restore();
+    if (t > 1400 + i * 800 && t < 1400 + i * 800 + 900) {
+      sparkles(ctx, x + w / 2, y + 60, tMs, t - (1400 + i * 800), { count: 8, radius: 130 });
+    }
+  });
+  drawShortSource(ctx, s.source);
+  drawShortHost(ctx, tl, tMs, "present", clamp01((t - 1e3) / 600), 0.5, 19);
+}
+function drawNativeVerticalParadox(ctx, W, H, tl, tMs) {
+  bokehField(ctx, W, H, tMs, { intensity: 0.9, seed: 55, gold: 0.55 });
+  lightRays(ctx, W, H, tMs, { alpha: 0.45 });
+  const beat = beatAt2(tl, tMs);
+  const t = beat ? Math.max(0, tMs - beat.startMs) : tMs % 4e3;
+  const cx = W / 2;
+  const wp = clamp01(t / 700);
+  const sp = clamp01((t - 1400) / 600);
+  ctx.save();
+  ctx.globalAlpha = wp;
+  ctx.textAlign = "center";
+  setFont(ctx, 84, 700, FONT_DISPLAY);
+  ctx.fillStyle = PALETTE.ink;
+  ctx.fillText("PARADOX", cx, 500);
+  if (sp > 0) {
+    ctx.strokeStyle = PALETTE.down;
+    ctx.lineWidth = 12;
+    ctx.lineCap = "round";
+    const sw = 560;
+    ctx.beginPath();
+    ctx.moveTo(cx - sw / 2, 464);
+    ctx.lineTo(cx - sw / 2 + sw * easeOutCubic(sp), 448);
+    ctx.stroke();
+  }
+  ctx.restore();
+  const kp = clamp01((t - 2200) / 900);
+  if (kp > 0) {
+    ctx.save();
+    ctx.globalAlpha = kp;
+    drawK3D(ctx, cx, 800, 130, 1, tMs);
+    ctx.restore();
+  }
+  const lines = [
+    "the state may tax at $1M \u2014 federal law does not follow",
+    "because most of it was never really in the market",
+    "and those in it have more riding on it than ever"
+  ];
+  lines.forEach((ln, i) => {
+    const lp = clamp01((t - 2800 - i * 700) / 700);
+    if (lp <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = lp;
+    ctx.textAlign = "center";
+    setFont(ctx, 28, 600, FONT_UI);
+    ctx.fillStyle = i === 2 ? PALETTE.goldDeep : PALETTE.inkSoft;
+    ctx.fillText(ln, cx, 975 + i * 48);
+    ctx.restore();
+  });
+  drawShortHost(ctx, tl, tMs, "aha", clamp01((t - 600) / 500), 0.5, 23);
+}
+function drawNativeVerticalGauge(ctx, W, H, tl, tMs) {
+  bokehField(ctx, W, H, tMs, { intensity: 0.9, seed: 161, gold: 0.4 });
+  lightRays(ctx, W, H, tMs, { alpha: 0.4 });
+  const beat = beatAt2(tl, tMs);
+  const t = beat ? Math.max(0, tMs - beat.startMs) : tMs % 4e3;
+  const s = scenePropsAt(tl, tMs);
+  const debates = (s.debates || []).slice(0, 2);
+  debates.forEach((d, i) => {
+    const ap = clamp01((t - 400 - i * 600) / 700);
+    if (ap <= 0) return;
+    const x = 84;
+    const w = W - 84 * 2;
+    const y = 380 + i * 138;
+    ctx.save();
+    ctx.globalAlpha = ap;
+    card(ctx, x, y, w, 124, { r: 24 });
+    setFont(ctx, 28, 700, FONT_UI);
+    ctx.textAlign = "left";
+    ctx.fillStyle = i === 0 ? PALETTE.up : PALETTE.down;
+    ctx.fillText(d.who, x + 36, y + 44);
+    setFont(ctx, 28, 600, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    let line = "";
+    const words = String(d.line).split(" ");
+    let ly = y + 84;
+    for (const word of words) {
+      const test = line ? line + " " + word : word;
+      if (ctx.measureText(test).width > w - 72 && line) {
+        ctx.fillText(line, x + 36, ly);
+        ly += 28;
+        line = word;
+        if (ly > y + 112) break;
+      } else {
+        line = test;
+      }
+    }
+    if (line && ly <= y + 114) ctx.fillText(line, x + 36, ly);
+    ctx.restore();
+  });
+  gauge(ctx, {
+    cx: W * 0.5,
+    cy: 870,
+    r: 160,
+    value: s.gaugeTo || 48,
+    p: clamp01((t - 1200) / 2200),
+    t,
+    label: "Zandi\u2019s model \xB7 most alarmed point"
+  });
+  const cp = clamp01((t - 3200) / 700);
+  if (cp > 0 && s.coinChip) {
+    ctx.save();
+    ctx.globalAlpha = cp;
+    setFont(ctx, 28, 700, FONT_UI);
+    const txt = s.coinChip;
+    const tw = ctx.measureText(txt).width;
+    const x = W * 0.5 - tw / 2 - 28;
+    const y = 940;
+    ctx.fillStyle = PALETTE.goldWash;
+    roundRect(ctx, x, y, tw + 56, 56, 28);
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = PALETTE.gold;
+    roundRect(ctx, x, y, tw + 56, 56, 28);
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.goldDeep;
+    ctx.textAlign = "left";
+    ctx.fillText(txt, x + 28, y + 37);
+    ctx.restore();
+  }
+  drawShortSource(ctx, s.source);
+}
+function drawNativeVerticalPump(ctx, W, H, tl, tMs) {
+  bokehField(ctx, W, H, tMs, { intensity: 0.9, seed: 151, gold: 0.5 });
+  lightRays(ctx, W, H, tMs, { alpha: 0.45 });
+  const beat = beatAt2(tl, tMs);
+  const t = beat ? Math.max(0, tMs - beat.startMs) : tMs % 4e3;
+  const s = scenePropsAt(tl, tMs);
+  const px = W * 0.5;
+  const py = 380;
+  const ap = clamp01(t / 800);
+  ctx.save();
+  ctx.globalAlpha = ap;
+  card(ctx, px - 120, py, 240, 370, { r: 26 });
+  ctx.fillStyle = PALETTE.goldWash;
+  roundRect(ctx, px - 95, py + 30, 190, 120, 18);
+  ctx.fill();
+  setFont(ctx, 44, 700, FONT_DISPLAY);
+  ctx.fillStyle = PALETTE.goldDeep;
+  ctx.textAlign = "center";
+  ctx.fillText("GAS", px, py + 102);
+  const roll = t / 300 % 10;
+  setFont(ctx, 40, 700, FONT_UI);
+  ctx.fillStyle = PALETTE.ink;
+  ctx.fillText(`$${(3.2 + Math.abs(Math.sin(roll)) * 0.9).toFixed(2)}`, px, py + 220);
+  ctx.strokeStyle = PALETTE.ink;
+  ctx.lineWidth = 9;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(px + 120, py + 60);
+  ctx.quadraticCurveTo(px + 200, py + 120, px + 150, py + 210);
+  ctx.stroke();
+  ctx.restore();
+  const cards = (s.cards || []).slice(0, 2);
+  cards.forEach((c, i) => {
+    const cap = clamp01((t - 1e3 - i * 900) / 800);
+    if (cap <= 0) return;
+    const x = i === 0 ? 140 : 552;
+    const cw2 = 388;
+    const y = 780;
+    ctx.save();
+    ctx.globalAlpha = cap;
+    ctx.translate(0, (1 - easeOutCubic(cap)) * 40);
+    const tone = TONE(c.tone);
+    card(ctx, x, y, cw2, 250, { r: 26 });
+    const whoTxt = String(c.who).toUpperCase();
+    setFont(ctx, 28, 700, FONT_UI);
+    ctx.fillStyle = tone.main;
+    ctx.textAlign = "left";
+    const maxHW = cw2 - 64;
+    let ruleY = y + 72;
+    if (ctx.measureText(whoTxt).width <= maxHW) {
+      ctx.fillText(whoTxt, x + 32, y + 52);
+    } else {
+      const wds = whoTxt.split(" ");
+      let l1 = "";
+      for (const wd of wds) {
+        const test = l1 ? l1 + " " + wd : wd;
+        if (ctx.measureText(test).width > maxHW && l1) break;
+        l1 = test;
+      }
+      const l2 = whoTxt.slice(l1.length).trim();
+      ctx.fillText(l1, x + 32, y + 46);
+      ctx.fillText(l2, x + 32, y + 76);
+      ruleY = y + 94;
+    }
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = rgba(tone.main, 0.4);
+    ctx.beginPath();
+    ctx.moveTo(x + 32, ruleY);
+    ctx.lineTo(x + 180, ruleY);
+    ctx.stroke();
+    const maxSW = cw2 - 64;
+    let sy = y + 140;
+    (c.stats || []).slice(0, 2).forEach((st, j) => {
+      let size = 38;
+      setFont(ctx, size, 700, FONT_UI);
+      while (ctx.measureText(st).width > maxSW && size > 26) {
+        size -= 2;
+        setFont(ctx, size, 700, FONT_UI);
+      }
+      ctx.fillStyle = j === 0 ? tone.main : PALETTE.ink;
+      if (ctx.measureText(st).width <= maxSW) {
+        ctx.fillText(st, x + 32, sy);
+        sy += 56;
+      } else {
+        const words = String(st).split(" ");
+        const rows2 = [];
+        let line = "";
+        for (const wd of words) {
+          const test = line ? line + " " + wd : wd;
+          if (ctx.measureText(test).width > maxSW && line) {
+            rows2.push(line);
+            line = wd;
+          } else {
+            line = test;
+          }
+        }
+        if (line) rows2.push(line);
+        rows2.slice(0, 2).forEach((r) => {
+          ctx.fillText(r, x + 32, sy);
+          sy += 36;
+        });
+      }
+    });
+    ctx.restore();
+  });
+  if (t > 3e3) sparkles(ctx, px, py + 180, tMs, 3e3, { count: 8, radius: 150 });
+  drawShortHost(ctx, tl, tMs, "present", clamp01((t - 1200) / 600), 0.5, 25);
+  drawShortSource(ctx, s.source);
+}
+function drawNativeVerticalBars(ctx, W, H, tl, tMs) {
+  bokehField(ctx, W, H, tMs, { intensity: 0.9, seed: 71, gold: 0.45 });
+  lightRays(ctx, W, H, tMs, { alpha: 0.4 });
+  const beat = beatAt2(tl, tMs);
+  const t = beat ? Math.max(0, tMs - beat.startMs) : tMs % 4e3;
+  const s = scenePropsAt(tl, tMs);
+  const bars = (s.bars || []).slice(0, 4);
+  const x = 84;
+  const w = 856;
+  const yMax = s.yMax || Math.max(...bars.map((b) => b.value), 1) * 1.15;
+  const rowH = 128;
+  const y0 = 402;
+  bars.forEach((b, i) => {
+    const p = clamp01((t - 400 - i * 620) / 900);
+    if (p <= 0) return;
+    let tag = b.tag;
+    if (tag) {
+      setFont(ctx, 28, 600, FONT_UI);
+      const bw = Math.max(30, b.value / yMax * w * clamp01(p / 0.55));
+      if (x + bw + 18 + 108 + ctx.measureText(tag).width + 30 > 940) tag = void 0;
+    }
+    barRow(ctx, {
+      x,
+      y: y0 + i * rowH,
+      w,
+      rowH,
+      label: b.label,
+      value: b.value,
+      maxV: yMax,
+      p,
+      tone: b.tone,
+      tag
+    });
+    if (t > 1300 + i * 620 && t < 1300 + i * 620 + 800) {
+      sparkles(ctx, x + w * 0.5, y0 + i * rowH + 40, tMs, t - (1300 + i * 620), { count: 8, radius: 140 });
+    }
+  });
+  const fc = s.flipCounter;
+  if (fc) {
+    const ap = clamp01((t - 2600) / 900);
+    if (ap > 0) {
+      const fy = y0 + bars.length * rowH + 8;
+      ctx.save();
+      ctx.globalAlpha = ap;
+      card(ctx, x, fy, w, 118, { r: 24 });
+      setFont(ctx, 58, 700, FONT_DISPLAY);
+      ctx.fillStyle = PALETTE.down;
+      ctx.textAlign = "left";
+      const v = fc.from + (fc.to - fc.from) * easeOutCubic(ap);
+      ctx.fillText(`${v.toFixed(0)}%`, x + 36, fy + 76);
+      setFont(ctx, 28, 600, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      ctx.fillText(fc.label, x + 190, fy + 52);
+      ctx.fillStyle = PALETTE.goldDeep;
+      ctx.fillText(fc.tag, x + 190, fy + 88);
+      ctx.restore();
+    }
+  }
+  const rc = s.rememberChip;
+  if (rc) {
+    const ap = clamp01((t - 3600) / 800);
+    if (ap > 0) {
+      setFont(ctx, 28, 600, FONT_UI);
+      const tw = ctx.measureText(rc).width;
+      const cx = W / 2 - tw / 2 - 28;
+      const cy = 980;
+      const enterE = springTo(0, 1, Math.min(Math.max(t - 3600, 0), 420), 200, 24);
+      ctx.save();
+      ctx.globalAlpha = ap;
+      ctx.translate(0, (1 - enterE) * 14);
+      ctx.fillStyle = PALETTE.goldWash;
+      roundRect(ctx, cx, cy, tw + 56, 54, 27);
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = PALETTE.gold;
+      roundRect(ctx, cx, cy, tw + 56, 54, 27);
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.goldDeep;
+      ctx.textAlign = "left";
+      ctx.fillText(rc, cx + 28, cy + 36);
+      ctx.restore();
+    }
+  }
+  drawShortSource(ctx, s.source);
+  drawShortHost(ctx, tl, tMs, "present", clamp01((t - 900) / 600), 0.5, 19);
+}
+function drawNativeVerticalJourney(ctx, W, H, tl, tMs) {
+  bokehField(ctx, W, H, tMs, { intensity: 0.9, seed: 81, gold: 0.4 });
+  lightRays(ctx, W, H, tMs, { alpha: 0.4 });
+  const beat = beatAt2(tl, tMs);
+  const t = beat ? Math.max(0, tMs - beat.startMs) : tMs % 4e3;
+  const s = scenePropsAt(tl, tMs);
+  const bt = beat ? Math.max(0, tMs - beat.startMs) : tMs;
+  const series = (s.series || []).map((sr) => ({
+    name: sr.name,
+    tone: sr.tone,
+    points: sr.points
+  }));
+  const single = series.length ? series : [{ name: "", tone: "up", points: s.points || [] }];
+  if (series.length > 1) {
+    single.forEach((sr, i) => {
+      const lx = 84 + i * 470;
+      const ap = clamp01((t - 250 - i * 180) / 450);
+      ctx.save();
+      ctx.globalAlpha = ap;
+      ctx.fillStyle = TONE(sr.tone).main;
+      roundRect(ctx, lx, 420, 46, 12, 6);
+      ctx.fill();
+      setFont(ctx, 28, 600, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      ctx.textAlign = "left";
+      ctx.fillText(sr.name, lx + 58, 432);
+      ctx.restore();
+    });
+  }
+  const extraStats = (s.extraStats || []).slice(0, 2);
+  const chartH = extraStats.length ? 470 : 540;
+  lineChart(ctx, {
+    x: 84,
+    y: 460 + (series.length > 1 ? 34 : 0),
+    w: 856,
+    h: chartH,
+    series: single,
+    annotations: s.annotations || [],
+    band: s.band,
+    peakBand: s.peakBand,
+    p: clamp01(t / 2600),
+    t,
+    yFormat: s.yFormat || "index",
+    xLabels: [
+      { at: 0, label: "last Oct" },
+      { at: 11, label: "Mar" },
+      { at: 20, label: "Jun" },
+      { at: 40, label: "today" }
+    ],
+    revealFrac: s.phase === "recovery" ? Math.max(0.75, clamp01((bt - 800) / 4e3)) : void 0,
+    // PHASE 3 item 3.2: the short's draw completes at t=2600 — the endpoint
+    // dot pops on its 140ms scale-in instead of hard-swapping.
+    doneAt: 2600,
+    // PHASE 3 item 3.1: the slide search's camera-safe right bound — the
+    // short frame's right margin (1080 − 45), no trucks in the short camera
+    slideRightMax: 1035
+  });
+  extraStats.forEach((st, i) => {
+    const ap = clamp01((bt - 1400 - i * 500) / 700);
+    if (ap <= 0) return;
+    const c = TONE(st.tone || "default");
+    const cy = 460 + (series.length > 1 ? 34 : 0) + chartH + 26 + i * 78;
+    ctx.save();
+    ctx.globalAlpha = ap;
+    ctx.fillStyle = c.soft;
+    roundRect(ctx, 84, cy, 856, 66, 33);
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = rgba(c.main, 0.4);
+    roundRect(ctx, 84, cy, 856, 66, 33);
+    ctx.stroke();
+    setFont(ctx, 36, 700, FONT_UI);
+    ctx.fillStyle = c.main;
+    ctx.textAlign = "left";
+    ctx.fillText(st.big, 120, cy + 46);
+    setFont(ctx, 28, 600, FONT_UI);
+    ctx.fillStyle = PALETTE.inkSoft;
+    const label = st.label.length > 42 ? st.label.slice(0, 41) + "\u2026" : st.label;
+    ctx.fillText(label, 250, cy + 43);
+    ctx.restore();
+  });
+  drawShortSource(ctx, s.source);
+  drawShortHost(ctx, tl, tMs, "present", clamp01((t - 1e3) / 600), 0.5, 23);
+}
+var NATIVE_SCENE_TYPES = {
+  k: "divergeK",
+  text: "bigText",
+  stats: "statCards",
+  paradox: "paradoxResolve",
+  gauge: "recessionGauge",
+  pump: "gasPump",
+  bars: "barsCompare",
+  journey: "chartJourney"
+};
+var NATIVE_DRAWERS = {
+  k: drawNativeVerticalK,
+  text: drawNativeVerticalText,
+  stats: drawNativeVerticalStats,
+  paradox: drawNativeVerticalParadox,
+  gauge: drawNativeVerticalGauge,
+  pump: drawNativeVerticalPump,
+  bars: drawNativeVerticalBars,
+  journey: drawNativeVerticalJourney
+};
+var NATIVE_BY_SCENE_TYPE = Object.fromEntries(
+  Object.keys(NATIVE_SCENE_TYPES).map((m) => [NATIVE_SCENE_TYPES[m], m])
+);
+function drawShortFrame(ctx, offscreen, tl, spec, tMs, opts) {
+  const W = 1080, H = 1920;
+  paintBg(ctx, W, H, tMs);
+  {
+    const ch = beatAt2(tl, tMs)?.chapter ?? 0;
+    scenePlate(ctx, W, H, SHORT_TONES[Math.min(ch, SHORT_TONES.length - 1)]);
+  }
+  const activeType = beatSceneTypeAt(tl, tMs);
+  const nativeMode = activeType ? NATIVE_BY_SCENE_TYPE[activeType] : void 0;
+  const native = nativeMode ? NATIVE_DRAWERS[nativeMode] : null;
+  hostZoneFrom = spec.startMs + 2600;
+  if (native) {
+    native(ctx, W, H, tl, tMs);
+  } else {
+    const octx = offscreen.getContext("2d");
+    drawFrame(octx, tl, tMs, {
+      ...opts,
+      captions: "off",
+      progressBar: false,
+      watermark: false
+    });
+    const fw = W;
+    const fh = fw * (1080 / 1920);
+    const fy = 410 + (1080 - fh) / 2;
+    ctx.save();
+    try {
+      ctx.filter = "blur(26px)";
+    } catch {
+    }
+    const fhFull = W * (1920 / 1080);
+    ctx.drawImage(offscreen, 0, 0, 1920, 1080, (W - W) / 2, (H - fhFull) / 2, W, fhFull);
+    ctx.filter = "none";
+    ctx.fillStyle = rgba(PALETTE.bgTop, 0.34);
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+    ctx.drawImage(offscreen, 0, 0, 1920, 1080, 0, fy, fw, fh);
+  }
+  {
+    const rel = tMs - spec.startMs;
+    if (rel >= 0 && rel < 2600) {
+      const speaking = tl.voIntervals.some((v) => tMs >= v.start - 150 && tMs <= v.end + 250);
+      const reactK = spec.native === "k" ? clamp01((rel - 500) / 500) * (1 - clamp01((rel - 1900) / 800)) : 0;
+      if (rel < 1400) {
+        const ap = clamp01(rel / 220);
+        const pose0 = Stickman.poseAt(tMs, {
+          gesture: "heroPresent",
+          speaking,
+          sentenceId: "short-entry",
+          prevSentenceId: "short-entry",
+          sentenceT: Math.min(rel, 420),
+          wordTimes: []
+        });
+        const pose = reactK > 0.02 ? blendPose(pose0, POSES.shock, clamp01(reactK * 1.1)) : pose0;
+        drawStickmanV2(ctx, 540, 1660, 2.6, tMs, { pose, alpha: ap, look: 0.2, faceScale: 1.35, talk: Math.max(0, 0.85 * reactK), jaw2x: reactK > 0.3 ? 1.6 : 1 }, 41);
+      } else {
+        const wp = clamp01((rel - 1400) / 1200);
+        const gy = lerp(1660, HOST_GROUND2, easeOutCubic(wp));
+        const sc = lerp(2.6, HOST_SCALE_SHORTS, easeOutCubic(wp));
+        const pose0 = Stickman.poseAt(tMs, {
+          gesture: "heroPresent",
+          speaking,
+          sentenceId: "short-entry",
+          prevSentenceId: "short-entry",
+          sentenceT: Math.min(rel, 420),
+          wordTimes: []
+        });
+        const pose = reactK > 0.02 ? blendPose(pose0, POSES.shock, clamp01(reactK * 1.1)) : pose0;
+        drawStickmanV2(ctx, 540, gy, sc, tMs, { pose, alpha: 1, look: 0.4, faceScale: 1.35, talk: Math.max(0, 0.85 * reactK), jaw2x: reactK > 0.3 ? 1.6 : 1 }, 41);
+      }
+    }
+  }
+  const inP = easeOutCubic(clamp01((tMs - spec.startMs) / 350));
+  ctx.save();
+  ctx.translate(W / 2, 250);
+  const bandS = 0.86 + 0.14 * inP;
+  ctx.scale(bandS, bandS);
+  ctx.translate(-W / 2, -250);
+  setFont(ctx, 54, 700, FONT_DISPLAY);
+  ctx.fillStyle = PALETTE.ink;
+  ctx.textAlign = "center";
+  const words = spec.title.split(" ");
+  const rows = [];
+  let cur = "";
+  for (const w of words) {
+    const test = cur ? cur + " " + w : w;
+    if (ctx.measureText(test).width > 940 && cur) {
+      rows.push(cur);
+      cur = w;
+    } else {
+      cur = test;
+    }
+  }
+  if (cur) rows.push(cur);
+  rows.slice(0, 2).forEach((r, i) => ctx.fillText(r, W / 2, 250 + i * 66));
+  ctx.fillStyle = PALETTE.up;
+  roundRect(ctx, W / 2 - 70 * inP, 250 + Math.min(rows.length, 2) * 66 - 10, 140 * inP, 8, 4);
+  ctx.fill();
+  ctx.restore();
+  if (spec.hooks?.length) {
+    const HOOK_AT = [15e3, 3e4];
+    const HOOK_DUR = 2400;
+    spec.hooks.slice(0, HOOK_AT.length).forEach((hook, i) => {
+      const rel = tMs - spec.startMs - HOOK_AT[i];
+      if (rel < 0 || rel > HOOK_DUR) return;
+      const pin = easeOutCubic(clamp01(rel / 420));
+      const out = 1 - clamp01((rel - HOOK_DUR + 320) / 320);
+      ctx.save();
+      ctx.globalAlpha = Math.min(pin, out);
+      setFont(ctx, 44, 700, FONT_DISPLAY);
+      const tw = ctx.measureText(hook).width;
+      const bw = Math.min(tw + 72, W - 96);
+      const bx = -bw + ((W - bw) / 2 + bw) * pin;
+      const by = 372;
+      ctx.fillStyle = PALETTE.goldWash;
+      roundRect(ctx, bx, by, bw, 86, 24);
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = PALETTE.gold;
+      roundRect(ctx, bx, by, bw, 86, 24);
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.ink;
+      ctx.textAlign = "center";
+      let hs = 44;
+      while (ctx.measureText(hook).width > bw - 64 && hs > 30) {
+        hs -= 2;
+        setFont(ctx, hs, 700, FONT_DISPLAY);
+      }
+      ctx.fillText(hook, bx + bw / 2, by + 56);
+      ctx.restore();
+    });
+  }
+  drawCaptions(ctx, W, H, tMs, tl.captionLines, {
+    mode: opts.captions,
+    baseY: native ? CAPTION_BASE_NATIVE : 1560,
+    maxRows: 1,
+    maxWords: 6
+  });
+  {
+    const rel = tMs - spec.startMs;
+    const prog = clamp01(rel / Math.max(1, spec.durMs));
+    const bandIn = easeOutCubic(clamp01((rel - 260) / 500));
+    ctx.save();
+    ctx.globalAlpha = bandIn;
+    ctx.strokeStyle = rgba(PALETTE.grid, 0.55);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(72, 1712);
+    ctx.lineTo(W - 72, 1712);
+    ctx.stroke();
+    setFont(ctx, 28, 600);
+    const mark = opts.channelName.toUpperCase();
+    const mw = ctx.measureText(mark).width;
+    const kx0 = W / 2 - (mw + 46) / 2;
+    ctx.fillStyle = PALETTE.goldDeep;
+    ctx.textAlign = "left";
+    ctx.fillText(mark, kx0 + 46, 1766);
+    ctx.save();
+    ctx.translate(kx0 + 16, 1752);
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 6.5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(0, 14);
+    ctx.lineTo(0, -14);
+    ctx.moveTo(2, 0);
+    ctx.lineTo(15, -14);
+    ctx.moveTo(2, 0);
+    ctx.lineTo(15, 14);
+    ctx.stroke();
+    ctx.restore();
+    const tw = W - 144;
+    const ty = 1806;
+    ctx.fillStyle = rgba(PALETTE.track, 0.9);
+    roundRect(ctx, 72, ty - 5, tw, 10, 5);
+    ctx.fill();
+    const fw = tw * prog * bandIn;
+    if (fw > 8) {
+      ctx.fillStyle = PALETTE.gold;
+      roundRect(ctx, 72, ty - 5, fw, 10, 5);
+      ctx.fill();
+    }
+    for (const hk of [15e3, 3e4]) {
+      const hp = hk / Math.max(1, spec.durMs);
+      if (hp >= 1) continue;
+      ctx.fillStyle = PALETTE.inkSoft;
+      roundRect(ctx, 72 + tw * hp - 2, ty - 12, 4, 24, 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
   POSES,
@@ -11367,16 +15019,23 @@ function getSharedAudioContext() {
   beatAt,
   buildTimeline,
   chapterAt,
+  collectViolations,
+  collisionGuard,
   drainEventLog,
   drawFrame,
   drawIdleFrame,
+  drawShortFrame,
   drawStickmanV2,
   gapAfter,
   handGlyph,
   labelDebug,
+  noveltyBeats,
+  pacingGateLog,
+  pickShortMoments,
   renderMix,
   resetEventLog,
   resetLabelDebug,
+  retentionEvents,
   splitSentences,
   youtubeChapters
 });

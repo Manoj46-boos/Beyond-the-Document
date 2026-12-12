@@ -351,7 +351,7 @@ export function chip(
   } & { reg?: { x: number; y: number } } = {}
 ): number {
   const {
-    size = 32,
+    size: sizeReq = 32,
     padX = 22,
     padY = 13,
     bg = PALETTE.chipBg,
@@ -361,6 +361,9 @@ export function chip(
     alpha = 1,
     iconDot,
   } = opts;
+  // U-8a: the 24px chip floor — measure ≡ draw at the same clamped register
+  // (mirrors chipWidth; the pill can never be measured narrower than its text)
+  const size = Math.max(sizeReq, 24);
   ctx.save();
   ctx.globalAlpha = alpha;
   setFont(ctx, size, weight);
@@ -416,7 +419,14 @@ export function chipWidth(
   text: string,
   opts: { size?: number; padX?: number; iconDot?: boolean } = {}
 ): number {
-  const { size = 28, padX = 22, iconDot } = opts;
+  const { padX = 22, iconDot } = opts;
+  // U-8a (this review — THE CHIP FLOOR, MEASURE ≡ DRAW): every chip measures
+  // and draws at the SAME clamped size — a 24px legibility floor (the widest
+  // chip in the film, the scale's ground-rule line, still fits its 0.55W
+  // bound at 24px). Callers may request 18; the pill and its text always
+  // land on the same register, so the pill can never be measured narrower
+  // than its drawn text.
+  const size = Math.max(opts.size ?? 28, 24);
   setFont(ctx, size, 600);
   return ctx.measureText(text).width + padX * 2 + (iconDot ? size * 0.9 + 10 : 0);
 }

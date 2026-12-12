@@ -1101,7 +1101,10 @@ export function pieChart(
         : TONE(s.tone);
       const tone = toneObj.main;
       const isHi = !!s.tone && s.tone !== 'muted';
-      const pop = 1 + (isHi ? easeOutBack(appeared) * 0.028 : 0);
+      // U-8g (this review): the hero wedge's landing pop 0.028 → 0.09 — at
+      // 3% over 400ms the donut built but never "landed" as an event (the
+      // bars' own overshoot register); 9% reads at 30fps like the bars do.
+      const pop = 1 + (isHi ? easeOutBack(appeared) * 0.09 : 0);
       const rr = r * pop * (0.94 + 0.06 * easeOutQuad(appeared));
       ctx.save();
       // v8: the "other" segment — track color at 0.62 (was warm greige at

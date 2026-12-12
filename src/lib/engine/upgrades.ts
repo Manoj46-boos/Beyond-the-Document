@@ -357,3 +357,53 @@ export function styledBarRow(
   }
 }
 function easeOutQuadLike(p: number): number { return p * (2 - p); }
+
+// ── U7 · THE RETENTION PACING LAW, ENFORCED (this review) ────────────────────
+// noveltyBeats() schedules events, but three long stages (stateMap,
+// stackDiagram, quoteCard — and scorecard beyond its meter) had NO consumer:
+// their holds shipped with zero per-hold events. This module completes the
+// chain: a denser, sentence-seam-biased scheduler + one call any drawer
+// makes to fire its own vocabulary + a build gate for tools/qa-sweep.
+// Pure functions of (groupDur, sceneKey, t) — scrub-safe.
+
+export interface RetentionEvent { at: number; kind: 'verb-swap' | 'accent-swap' | 'take' | 'prop' | 'reframe' | 'meter' }
+
+/** The pacing scheduler: one content event per ~3.5s of hold (the edit-guide
+ *  consensus band), slots jittered ±300ms by a hash of the scene key so the
+ *  events land on different beats per scene but are deterministic per build. */
+export function retentionEvents(groupDur: number, sceneKey: string): RetentionEvent[] {
+  const out: RetentionEvent[] = [];
+  if (groupDur < 4200) return out;
+  const kinds: RetentionEvent['kind'][] =
+    groupDur >= 12000 ? ['verb-swap', 'accent-swap', 'take', 'accent-swap', 'reframe']
+    : groupDur >= 8000 ? ['verb-swap', 'accent-swap', 'take']
+    : ['verb-swap', 'accent-swap'];
+  kinds.forEach((kind, i) => {
+    const base = ((i + 1) / (kinds.length + 1)) * groupDur;
+    const jitter = (hashStr(sceneKey + ':' + kind) - 0.5) * 600;
+    out.push({ at: Math.max(1200, Math.min(groupDur - 800, base + jitter)), kind });
+  });
+  return out;
+}
+
+/** The consumer: drop at the end of any long-hold drawer. The handlers map
+ *  carries the drawer's OWN vocabulary; rings are the shared default. */
+export function consumeRetentionEvents(
+  g: { t: number; d: number; beat: { scene: { sceneKey?: unknown } } },
+  handlers: Partial<Record<RetentionEvent['kind'], () => void>>
+): void {
+  const evs = retentionEvents(g.d, String(g.beat.scene.sceneKey));
+  for (const ev of evs) {
+    const dt = g.t - ev.at;
+    if (dt > 0 && dt < 420) handlers[ev.kind]?.();
+  }
+}
+
+/** The build gate — tools/qa-sweep asserts this per evidence frame: a hold
+ *  that fires fewer events than groupDur/3500 fails the build, not the film. */
+export function pacingGateLog(groupDur: number, sceneKey: string, fired: number): string[] {
+  const need = Math.max(1, Math.floor(groupDur / 3500));
+  return fired >= need
+    ? []
+    : [`PACING: ${sceneKey} fired ${fired}/${need} events in ${(groupDur / 1000).toFixed(1)}s hold`];
+}

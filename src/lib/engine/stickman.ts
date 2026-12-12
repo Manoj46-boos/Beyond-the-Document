@@ -617,6 +617,18 @@ export class Stickman {
           // as one of the three body-action hero events.
           headYaw: (pose.headYaw ?? 0) + accent * 3.5 + full * HERO.headLeadDeg,
         };
+        // U-2.7 (this review — NO PRESENTING INTO DEAD SPACE): the
+        // counter-arm flare above (lAU − accent·26 − arc·14) can push the
+        // off arm past the body line toward the CONTENT-AWAY side — the
+        // frame then reads "the presenter gestures away from his own
+        // headline" (the up-left arm on the cl-bridge beats). With a
+        // pointBias the counter-arm clamps to a subtle counterbalance that
+        // never crosses the body line; mirrored for 'left'. Pure f(t).
+        if (opts.pointBias === 'right') {
+          pose = { ...pose, lAU: Math.max(pose.lAU, -12), lAL: Math.max(pose.lAL ?? 0, -16) };
+        } else if (opts.pointBias === 'left') {
+          pose = { ...pose, rAU: Math.min(pose.rAU, 12), rAL: Math.min(pose.rAL ?? 0, 16) };
+        }
       } else {
         // legacy fallback (no sentence data — e.g. the shorts cutter):
         // the PANEL-12 spring cycle among the three open poses
@@ -773,11 +785,17 @@ export class Stickman {
       // B11: the knee drives -44 (was -50) and the ankle flexes toe-UP
       // (-16) — the swing leg leads with the HEEL like a walked step, not
       // the pointed-toe kick the audit named the goose-step.
-      { at: 0.10, lu: -6,  ll: -44, lift: 15, toe: -10, root: -2, lean: 4,  chin: 0 },
+      // U-2.6 (this review — NO LEG CROSS): the pass knee softens -44 →
+      // -34 — at -44 the swing shin crossed the stance shin mid-pass (the
+      // X silhouette the walk strip caught); -34 keeps the knee-high pass
+      // with the shins inside the shoulder line.
+      { at: 0.10, lu: -6,  ll: -34, lift: 15, toe: -10, root: -2, lean: 4,  chin: 0 },
       // mid-swing — the thigh sweeps forward, the foot clears the ground
-      { at: 0.25, lu: 12,  ll: -30, lift: 17, toe: -10, root: -3, lean: 3,  chin: 0 },
+      { at: 0.25, lu: 12,  ll: -26, lift: 17, toe: -10, root: -3, lean: 3,  chin: 0 },
       // REACH — the leg extends, the heel presents ahead
-      { at: 0.40, lu: 25,  ll: -6,  lift: 4,  toe: -9,  root: 2,  lean: 4,  chin: -2 },
+      // U-2.6: the reach thigh 25 → 20 — the stride stays wide without the
+      // plant leg's shin crossing the trailing leg at the contact frame.
+      { at: 0.40, lu: 20,  ll: -6,  lift: 4,  toe: -9,  root: 2,  lean: 4,  chin: -2 },
       // CONTACT — the lunge: leg extended ahead, heel strikes, body LOW,
       // the chin tucks INTO the plant
       // P1 (Verdict report — MOTION RE-REGISTRATION): the vertical extremes
@@ -785,7 +803,7 @@ export class Stickman {
       // beats differ in head height by >= 4% of the figure at the 320 twin —
       // the verdict's acceptance test. The ground anchor keeps the planted
       // foot ON the line (rootY stays the stance leg's reach).
-      { at: 0.50, lu: 27,  ll: 2,   lift: 0,  toe: -9,  root: 12, lean: 5,  chin: -4 },
+      { at: 0.50, lu: 23,  ll: 2,   lift: 0,  toe: -9,  root: 12, lean: 5,  chin: -4 },
       // DOWN — the absorb: weight lands, the knee flexes, pelvis LOWEST
       { at: 0.60, lu: 18,  ll: -18, lift: 0,  toe: -4,  root: 18, lean: 4,  chin: -2 },
       // P1 — THE 2-FRAME HOLD ON THE DOWN KEY: a duplicate DOWN at 0.645

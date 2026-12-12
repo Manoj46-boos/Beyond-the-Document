@@ -1276,13 +1276,17 @@ export function heroImpact(
   cy: number,
   t: number,
   t0: number,
-  opts: { r?: number; col?: string; debris?: number; shakeAmp?: number } = {}
+  opts: { r?: number; col?: string; debris?: number; shakeAmp?: number; ring?: boolean } = {}
 ): { dx: number; dy: number } {
   const r = opts.r ?? 320;
   const col = opts.col ?? PALETTE.gold;
   const nDebris = opts.debris ?? 9;
   // the double ring — the strike + its echo
-  impactRing(ctx, cx, cy, t, t0, r, 1.3, col);
+  // U-8e (this review): impact rings read around a POINT (a numeral, a
+  // card) — fired around a 3-line statement block the ring rendered as a
+  // random decorative oval enclosing the text (the k-450s frame). Call
+  // sites can now suppress the ring and keep the debris + shake.
+  if (opts.ring !== false) impactRing(ctx, cx, cy, t, t0, r, 1.3, col);
   const age = t - t0;
   // the debris — gold shards fly out on eased radial paths, decaying
   if (age >= 0 && age < 460) {

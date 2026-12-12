@@ -2085,7 +2085,12 @@ export function drawStickmanV2(
     // never outsizes the shin at the side stagings either — the report's
     // "wedge length −15% at rigs < 1.4".
     ctx.scale(scale < 1.4 ? 0.74 : 0.85, scale < 1.4 ? 0.74 : 0.85);
-    ctx.fillStyle = col;
+    // U-2.3 (this review — SHOES BECOME SHOES): the wedge filled with the
+    // limb ink (ivory), so the shoe had no contrast against the shin and
+    // read as a bare ivory foot. It now fills with the TROUSER navy — a
+    // dark shoe on the ivory leg — while the ivory mid-sole band and the
+    // shadow sole line stay (the two-tone sneaker read).
+    ctx.fillStyle = OUTFIT.trouser;
     ctx.beginPath();
     // 100-JUDGE VISUAL AUDIT (Fix 1 — THE CLEAN WEDGE): the old four-curve
     // blob (heel counter + toe cap + instep dips) read as a clown shoe at
@@ -2477,9 +2482,14 @@ export function drawStickmanV2(
     if (!prof && !worker) {
       const thigh = (sgn: number): void => {
         const cxm = sgn * wH * 0.52;
-        const hT = 0.02, hB = -0.52;             // waist → knee (round-2 panel
-        const wT = wH * 0.46, wB = wH * 0.30;    // note: mid-thigh read as
-        ctx.beginPath();                         // shorts — full trousers)
+        // U-2.2 (this review — FULL TROUSERS): the wedge ran waist →
+        // mid-thigh, so the shin drew as a bare ivory stick ("white
+        // stockings"). It now runs waist → ANKLE and tapers hard (wB
+        // 0.30 → 0.17), a real trouser leg; the ivory limb only shows at
+        // the hand, head and the trouser break.
+        const hT = 0.02, hB = -0.94;             // waist → ankle
+        const wT = wH * 0.46, wB = wH * 0.17;    // tapered trouser leg
+        ctx.beginPath();
         ctx.moveTo(tx0 + tdx * hT + tnx * (cxm - wT), ty0 + tdy * hT + tny * (cxm - wT));
         ctx.lineTo(tx0 + tdx * hT + tnx * (cxm + wT), ty0 + tdy * hT + tny * (cxm + wT));
         ctx.lineTo(tx0 + tdx * hB + tnx * (cxm + wB), ty0 + tdy * hB + tny * (cxm + wB));

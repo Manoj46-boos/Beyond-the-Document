@@ -164,6 +164,17 @@ function drawSteward(
   // V10: the walk-out stays INSIDE the frame — the body clamps to its
   // half-width so seeks/pauses never land on a half-cropped figure; the
   // last 120ms fades him instead of sliding him under the frame edge.
+  // U-2.7 round-2 (panel): the away-gesture clamp applies on the HOST path
+  // too — the cl-bridge beat still flung the arm up-left into dead space
+  // (the sentence-branch clamp in poseAt only covers data-room stewards).
+  {
+    const tgt = opts.pointAt ?? opts.contact;
+    if (tgt) {
+      const rightward = (opts.look ?? 0) >= 0 || (tgt.x ?? 0) >= x;
+      if (rightward) pose = { ...pose, lAU: Math.max(pose.lAU ?? 0, -12), lAL: Math.max(pose.lAL ?? 0, -16) };
+      else pose = { ...pose, rAU: Math.min(pose.rAU ?? 0, 12), rAL: Math.min(pose.rAL ?? 0, 16) };
+    }
+  }
   const exitP = camState.exitCharP;
   let exitFade = 1;
   if (exitP > 0) {
@@ -346,24 +357,20 @@ export function hostScene(g: SceneCtx): void {
   const mode = HOST_STAGINGS[g.chapterIdx % HOST_STAGINGS.length];
   const deskMode = mode === 'desk' || s.stage === 'desk';
   const twoShot = mode === 'twoShot' && s.stage !== 'desk'; // R3: shelf furniture + two-shot coexist (reviewer gap: ch2 lost its companion)
-  drawSteward(g, side, {
-    gesture: (s.gesture as string) ?? 'present',
-    expression: (s.expression as string) ?? undefined,
-    entrance: (s.entrance as string) ?? 'walk',
-    walkMs: (s.walkMs as number) ?? undefined,
-    // desk mode: the steward stands AT the desk edge (a clear shift, not a
-    // new silhouette) and carries his material — the satchel ships here too.
-    xShift: deskMode ? W * 0.045 : 0,
-    satchel: deskMode,
-    pointAt: { x: colX, y: headY - 60, w: colW, h: 280, hand: 'point', enforce: true },
-    blockWalk: true,
-  });
   // R3: the TWO-SHOT — the prof (round glasses, wide torso) listens beside
   // the column and REACTS to the argument (wry blend on a sentence clock).
   // One-beat silhouette read: a second person in the room.
+  // U-8d (this review — SAME-BENCH CAST): the prof staged at 1.35 beside
+  // the 2.55 host — an adult beside a child (a 1.9x height ratio breaks
+  // the two-shot read instantly). Same-bench figures stage within ~15%:
+  // the prof rises to 2.2 (13% under the host). At this size the pair
+  // stages CLOSE — the prof draws FIRST and half a step behind (p2x 0.315W,
+  // host in front), the standard two-actor overlap: no text plating (the
+  // reading column starts at 0.42W), no gap that reads as two solos.
   if (twoShot) {
-    const p2x = W * 0.325; // R3 round-2: one step further from the text column
+    const p2x = W * 0.315;
     const ground2 = H * 0.665;
+    const profRig = 2.2;
     const react = reactionAt(g.beat.scene.sceneKey, t, g.d);
     const nodClock = Math.sin(t / 2400 + 1.3) * 0.5 + 0.5;
     const listenPose = blendPose(
@@ -372,14 +379,17 @@ export function hostScene(g: SceneCtx): void {
       0.35 + 0.45 * nodClock + react * 0.2
     );
     logEvent(g.t - 20, g.t + 1350, 'companion-listen'); // R3 presence
-    subjectHalo(ctx, p2x, ground2 - 130 * 1.35 * 0.6, 300 * 1.35 * 0.62, 0.3);
-    drawStickmanV2(ctx, p2x, ground2, 1.35, t, {
+    subjectHalo(ctx, p2x, ground2 - 130 * profRig * 0.6, 300 * profRig * 0.62, 0.3);
+    drawStickmanV2(ctx, p2x, ground2, profRig, t, {
       pose: listenPose,
       look: -0.55,
       scarf: true,
       faceScale: 1.1,
       variant: 'prof',
-      prop: 'coffee',
+      // U-8d round-3 (panel): the coffee mug plated the sub line's first
+      // words at the same-bench staging — the prop retires; the crossed-arms
+      // listen pose carries the "second person in the room" read alone.
+      prop: undefined,
       beatT: t,
       hostBody: false,
       subject: true,
@@ -387,6 +397,21 @@ export function hostScene(g: SceneCtx): void {
       subjectGroup: g.beat.scene.sceneKey,
     }, 11);
   }
+  drawSteward(g, side, {
+    gesture: (s.gesture as string) ?? 'present',
+    expression: (s.expression as string) ?? undefined,
+    entrance: (s.entrance as string) ?? 'walk',
+    walkMs: (s.walkMs as number) ?? undefined,
+    // desk mode: the steward stands AT the desk edge (a clear shift, not a
+    // new silhouette) and carries his material — the satchel ships here too.
+    xShift: deskMode ? W * 0.045 : 0,
+    satchel: false, // U-2.4 final (panel): the white board reads as a sticker on every staging — the bag retires; the desk beat keeps the desk silhouette itself
+    pointAt: { x: colX, y: headY - 60, w: colW, h: 280, hand: 'point', enforce: true },
+    blockWalk: true,
+  });
+  // (the prof block moved ABOVE the host draw — U-8d: at the same-bench rig
+  // the pair stages close, host in front; drawn after, the prof plated the
+  // reading column)
 
   if (s.kicker) {
     kicker(ctx, String(s.kicker), colX, headY - 64, t, slideUp(t, 560, 24).a);
@@ -505,8 +530,14 @@ export function twinNumbersScene(g: SceneCtx): void {
   // The block sits top-left under the watermark rail, above the walking
   // steward's head zone (his crown tops out ≈0.37H).
   const corner = String(s.cornerNote ?? '');
-  if (corner && phase === 'intro') {
-    const ia = clamp01((t - 2600) / 500);
+  // F-2.1.1 (this review — THE CITATION PERSISTS): the chip block drew only
+  // in the 'intro' phase — the film's signature numbers then ran 30+ seconds
+  // (beside → revealA → revealB → collide) with their source gone, and the
+  // collide frame — the most screenshot-able composition — was exactly the
+  // unsourced one. The citation persists through every phase; the collide
+  // beat keeps it (the sourcing promise is the channel's brand).
+  if (corner) {
+    const ia = clamp01((t - (phase === 'intro' ? 2600 : 500)) / 500);
     if (ia > 0) {
       ctx.save();
       ctx.globalAlpha = ia;
@@ -965,33 +996,46 @@ export function commentPromptScene(g: SceneCtx): void {
     ctx.restore();
   }
 
-  // U-09 (audit upgrade 9 — FILL THE MID-FIELD): the five scorecard layers
-  // ride a vertical chip rail down the frame's center (0.50W) between the
-  // question and the reply wall — the same five layers the scorecard owns
-  // (no new assets), staggered on the existing slideUp clock. The ask
-  // frame stops being the emptiest designed frame in the film.
+  // U-09 (audit upgrade 9 — FILL THE MID-FIELD) as revised by U-8b (this
+  // review — THREE GROUPS, NOT FOUR): the vertical chip rail down the
+  // frame's center made the ask frame the densest composition in the film
+  // (question left + rail center + wall right + steward = four groups; at
+  // feed scale the rail read as noise between two text walls). The five
+  // layers now ride ONE horizontal chip row UNDER the question — they are
+  // the answer options to the question, so they belong in its group. The
+  // frame reads as: question block (left), reply wall (right), steward.
   const RAIL = ['Documents', 'People', 'Governance', 'Tax architecture', 'Rhythm'];
-  RAIL.forEach((rname, i) => {
-    const rt = t - 420 - i * 160;
-    if (rt <= 0) return;
-    const rs = slideUp(rt, 480, 20);
-    ctx.save();
-    ctx.globalAlpha = rs.a * 0.95;
-    ctx.translate(0, rs.dy);
-    const rw = 250;
-    ctx.fillStyle = 'rgba(26,35,52,0.78)';
-    roundRect(ctx, W * 0.50 - rw / 2, H * 0.26 + i * 92, rw, 66, 33);
-    ctx.fill();
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.42);
-    ctx.lineWidth = 1.8;
-    roundRect(ctx, W * 0.50 - rw / 2, H * 0.26 + i * 92, rw, 66, 33);
-    ctx.stroke();
-    setFont(ctx, 28, 600, FONT_UI);
-    ctx.fillStyle = PALETTE.goldInk;
-    ctx.textAlign = 'center';
-    ctx.fillText(rname, W * 0.50, H * 0.26 + i * 92 + 42);
-    ctx.restore();
-  });
+  {
+    const railY = H * 0.27 + lines.length * 86 + 30 + 2 * 42 + 26;
+    let cxp = W * 0.115;
+    RAIL.forEach((rname, i) => {
+      const rt = t - 420 - i * 120;
+      if (rt <= 0) return;
+      const rs = slideUp(rt, 480, 18);
+      ctx.save();
+      ctx.globalAlpha = rs.a * 0.95;
+      ctx.translate(0, rs.dy);
+      // U-8b round-2: 22px text / 14px pads / 14px gaps — the row at 24px
+      // ran ~62px into the reply wall's left edge ("Rhy" clipped, the
+      // render check); at this register the five chips fit the question
+      // column with ~40px of air before the wall.
+      setFont(ctx, 22, 600, FONT_UI);
+      const tw = ctx.measureText(rname).width;
+      const rw = tw + 28;
+      ctx.fillStyle = 'rgba(26,35,52,0.78)';
+      roundRect(ctx, cxp, railY, rw, 48, 24);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.42);
+      ctx.lineWidth = 1.8;
+      roundRect(ctx, cxp, railY, rw, 48, 24);
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.goldInk;
+      ctx.textAlign = 'left';
+      ctx.fillText(rname, cxp + 14, railY + 31);
+      ctx.restore();
+      cxp += rw + 14;
+    });
+  }
 
   // the floating reply bubbles — the right column
   // D1 FIX (CHARACTER OVER UI): the column now ENDS at y ≈ 794 — the old
@@ -1153,18 +1197,13 @@ export function endScreenScene(g: SceneCtx): void {
     }
   }
 
-  // U-10 (audit upgrade 10 — THE FAREWELL CARRIES OVER): the Steward stays
-  // on his stage at the far right of the freed column, presenting the
-  // watch-next card — the next click inherits the presenter's earned
-  // attention instead of a cold legal-plate layout. Ledger narrowed to
-  // W*0.30 (above) so his 1.45-tier envelope clears every row.
-  drawSteward(g, 'right', {
-    gesture: 'present',
-    entrance: 'none',
-    scale: 1.45,
-    look: -0.72,
-    xShift: W * 0.045,
-  });
+  // U-8c (this review — THE END SCREEN BELONGS TO THE CLICK TARGETS): the
+  // farewell steward is retired. At the far-right edge he rendered as a
+  // squeezed half-size bystander presenting at nothing — the film's last
+  // frame of its presenter read as cropped-off. The chapter ledger + watch
+  // next + subscribe strip own the frame (the U18 law this staging kept
+  // fighting); the presenter's goodbye lives in the VO, not in a figure
+  // fighting the frame edge.
 
   if (sa > 0) {
     ctx.save();

@@ -10,6 +10,7 @@ import {
   FONT_DISPLAY, FONT_UI, LABEL_FLOOR,
 } from './theme';
 import { impactRing, microShake, slideUp, popIn, subjectHalo, heroImpact, logEvent } from './effects';
+import { consumeRetentionEvents } from './upgrades';
 import { sourceTag, wrapText } from './charts';
 import { Stickman, POSES, blendPose } from './stickman';
 import { drawStickmanV2, talkAt } from './stickman-v2';
@@ -216,12 +217,14 @@ export function bigTextScene(g: SceneCtx): void {
   // microShake call — the landing fires ring + debris + a real 14px hero
   // shake the type translates with, instead of a no-op.
   const landT = (n - 1) * 240 + 160;
-  const slamShake = heroImpact(ctx, centerX, yOf(n - 1), t, landT, { r: 340, debris: 10 });
+  // U-8e: the ring suppresses on 3+ line blocks (an oval around a paragraph
+  // reads as a decorative accident); 1-2 line slams keep the full event.
+  const slamShake = heroImpact(ctx, centerX, yOf(n - 1), t, landT, { r: 340, debris: 10, ring: n <= 2 });
 
   lines.forEach((ln, i) => {
     // D5: the statement starts arriving at t=0 (a 380ms fade-in) — the
     // group's first frame already carries the arriving line.
-    const la = clamp01((t - i * 240) / 380);
+    const la = clamp01((t - i * 240) / 240); // U-6b: 380 → 240ms — statement lines commit in 8 frames, not 12
     if (la <= 0) return;
     const sizeI = lineSizes[i];
     // the slam — a scale drop with an easeOutBack settle at the hero register
@@ -267,8 +270,10 @@ export function bigTextScene(g: SceneCtx): void {
 
   // B1 — the Steward beside the statement, cleared point at the type block.
   // U3: the beat's gesture/entrance ride through (pe-close = 'hurry').
+  // U-8h (this review): 1.45 → 1.7 — beside 84-100px serif the 1.45 rig read
+  // as a bystander; at 1.7 the person carries the beat he is voicing.
   stewardText(g, W * 0.152, { // U-01: cleared the line-2 graze
-    scale: 1.45,
+    scale: 1.7,
     groundY: H * 0.72,
     look: 0.72,
     gesture: (s.gesture as string) ?? undefined,
@@ -410,7 +415,9 @@ export function quoteCardScene(g: SceneCtx): void {
   // F11: the quote no longer opens on dead air — the panel arrives with the
   // sentence (360ms from t=40, was a 640ms slide the audit measured as ~1.5s
   // of near-empty frame). Benchmark: content arrives WITH the voice.
-  const sup = slideUp(t - 40, 360, 34);
+  // U-6b (this review): 360 → 220ms, travel 34 → 30 — the panel commits in
+  // ~7 frames; the beat's first 150ms frame shows the panel ≥ 50% landed.
+  const sup = slideUp(t - 40, 220, 30);
   ctx.save();
   ctx.globalAlpha = sup.a;
   ctx.translate(0, sup.dy);
@@ -536,6 +543,17 @@ export function quoteCardScene(g: SceneCtx): void {
     ctx.restore();
   }
 
+  // U-7 (this review — THE PACING CONSUMER): the quote card's long holds
+  // (the 20s grace beat) previously fired nothing at their scheduled slots.
+  // The ring marks the quote panel (the scene's hero object) at every
+  // accent/take/prop slot; verb-swap rides the steward's gesture rotation.
+  consumeRetentionEvents(g, {
+    'accent-swap': () => impactRing(ctx, W * 0.5975, H * 0.235 + H * 0.46 / 2, g.t, g.t - 200, 170, 1, PALETTE.gold),
+    'take': () => impactRing(ctx, W * 0.5975, H * 0.235 + H * 0.46 / 2, g.t, g.t - 200, 110, 1, PALETTE.gold),
+    'prop': () => impactRing(ctx, W * 0.5975, H * 0.235 + H * 0.46 / 2, g.t, g.t - 200, 140, 1, PALETTE.gold),
+    'reframe': () => impactRing(ctx, W * 0.5975, H * 0.235 + H * 0.46 / 2, g.t, g.t - 200, 185, 1, PALETTE.gold),
+  });
+
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
 
   // B1 — the Steward beside the quote panel (cleared point at its edge).
@@ -560,6 +578,87 @@ const LAYERS = [
   { n: 4, name: 'Tax architecture', desc: 'every structure priced: basis vs inclusion, your state\u2019s regime, flexibility provisions' },
   { n: 5, name: 'Rhythm', desc: 'a review in the last 12 months — and the next one already on the calendar' },
 ];
+
+/** U-7/F-2.14.1 — the per-layer glyphs (document / person / council /
+ *  calculator / calendar). One ink-line vocabulary, gold register, drawn at
+ *  the active row's right end as its content event. Pure f(t) via alpha. */
+function drawLayerIcon(ctx: CanvasRenderingContext2D, kind: number, cx: number, cy: number, s: number): void {
+  ctx.save();
+  ctx.strokeStyle = PALETTE.goldInk;
+  ctx.fillStyle = PALETTE.goldInk;
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const h = s / 2;
+  ctx.beginPath();
+  if (kind === 0) {
+    // document — page + three text lines
+    ctx.rect(cx - h * 0.7, cy - h, h * 1.4, h * 2);
+    ctx.stroke();
+    for (const dy of [-h * 0.45, 0, h * 0.45]) {
+      ctx.beginPath();
+      ctx.moveTo(cx - h * 0.4, cy + dy);
+      ctx.lineTo(cx + h * 0.4, cy + dy);
+      ctx.stroke();
+    }
+  } else if (kind === 1) {
+    // person — head + shoulders
+    ctx.arc(cx, cy - h * 0.45, h * 0.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy + h * 0.9, h * 0.85, Math.PI * 1.12, Math.PI * 1.88);
+    ctx.stroke();
+  } else if (kind === 2) {
+    // council — three seats behind a table line
+    for (const dx of [-h * 0.7, 0, h * 0.7]) {
+      ctx.beginPath();
+      ctx.arc(cx + dx, cy - h * 0.45, h * 0.38, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(cx - h, cy + h * 0.5);
+    ctx.lineTo(cx + h, cy + h * 0.5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx - h * 0.8, cy + h * 0.5);
+    ctx.lineTo(cx - h * 0.8, cy + h);
+    ctx.moveTo(cx + h * 0.8, cy + h * 0.5);
+    ctx.lineTo(cx + h * 0.8, cy + h);
+    ctx.stroke();
+  } else if (kind === 3) {
+    // calculator — body + screen + key dots
+    ctx.rect(cx - h * 0.65, cy - h, h * 1.3, h * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.rect(cx - h * 0.42, cy - h * 0.72, h * 0.84, h * 0.5);
+    ctx.stroke();
+    for (const dy of [-0.1, 0.35, 0.8]) {
+      for (const dx of [-0.38, 0, 0.38]) {
+        ctx.beginPath();
+        ctx.arc(cx + dx * h, cy + dy * h, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else {
+    // calendar — body, binding tabs, a marked day
+    ctx.rect(cx - h * 0.75, cy - h * 0.7, h * 1.5, h * 1.6);
+    ctx.stroke();
+    for (const dx of [-h * 0.35, h * 0.35]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + dx, cy - h * 0.95);
+      ctx.lineTo(cx + dx, cy - h * 0.5);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(cx - h * 0.75, cy - h * 0.25);
+    ctx.lineTo(cx + h * 0.75, cy - h * 0.25);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx + h * 0.3, cy + h * 0.45, h * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
 
 export function scorecardScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
@@ -668,6 +767,21 @@ export function scorecardScene(g: SceneCtx): void {
     ctx.fillStyle = PALETTE.inkSoft;
     const ds = wrapText(ctx, layer.desc, lw - 340, 38, 400);
     ds.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, lx + 128, y + (active ? 74 : 72) + li * 38));
+    // U-7/F-2.14.1 (this review — A CONTENT EVENT PER LAYER): the 75s
+    // scorecard hold previously varied only by the row highlight + the
+    // meter fill (sub-perceptual at feed scale). Each layer now DRAWS its
+    // own glyph at the row's right end as it activates — document, person,
+    // council, calculator, calendar — a nameable content event per focus
+    // beat (the Kurzgesagt law: every sentence gets an image event).
+    if (active) {
+      const ia = clamp01((t - 420) / 420);
+      if (ia > 0) {
+        ctx.save();
+        ctx.globalAlpha = ia;
+        drawLayerIcon(ctx, i, lx + lw - 148, y + rowH / 2, 30);
+        ctx.restore();
+      }
+    }
     // the checkmark — layers up to focus
     if (passed) {
       ctx.save();
