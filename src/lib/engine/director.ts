@@ -6,7 +6,7 @@
  */
 
 import { clamp01, easeInQuad, easeInOutSine, easeOutCubic } from './easing';
-import { PALETTE, paintBg, rgba, FONT_DISPLAY, FONT_UI, drawRoomRail, drawChapterRoom, getRoomFamily, setRoomFamily, setWashChapter, setRoomLook } from './theme';
+import { PALETTE, paintBg, rgba, FONT_DISPLAY, FONT_UI, drawRoomRail, drawChapterRoom, getRoomFamily, setRoomFamily, setWashChapter, setRoomLook, setNeutralTint } from './theme';
 import { drawGrain, lightVignette, bokehField, scalePunch, camState, guardCamState, kWipe, fgBokeh, dofPass, chapterAccent, drawK3D, logEvent, setEventClock } from './effects';
 import { drawParticles, emitterKindFor } from './particles';
 import { drawCaptions, drawChapterCard, drawChapterLabel, drawProgressBar, drawWatermark } from './textfx';
@@ -565,8 +565,13 @@ function cameraV2(
     // hero type must stay inside the frame at the push's peak (a full close-up
     // amp on a text scene shoved line 2 back to the frame edge mid-window).
     const ampEff = sceneType === 'bigText' ? Math.min(spec.amp, 0.06) : spec.amp;
-    const rs = 1 + ampEff * rP;
+    // X6 (creative audit): the reaction push CLAMPS at 1.30× and the truck
+    // at ±90px on statement scenes — the punch-class transients are
+    // guard-exempt, so this cap is the only thing keeping wide reading
+    // columns inside the frame at the push's peak.
+    const rs = Math.min(1 + ampEff * rP, 1.30);
     camX = camX * rs + (960 - spec.px) * (rs - 1);
+    if (isStatement) camX = Math.sign(camX || 1) * Math.min(Math.abs(camX), 90);
     camY = camY * rs + (540 - spec.py) * (rs - 1);
     camScale *= rs;
   }
@@ -794,6 +799,9 @@ export function drawFrame(
   }
   // v8: this chapter's ambient tone rides the background wash
   const chapterTone = CHAPTER_TONES[Math.min(beat.chapter, CHAPTER_TONES.length - 1)];
+  // X7 (creative audit): the neutral acts get distinct tints — steel c0,
+  // sage c5 — so the color journey reads even in the quiet chapters.
+  setNeutralTint(chapterTone === 'neutral' ? (beat.chapter === 0 ? '#5A6C8C' : '#5E7266') : '#5A6C8C');
   // B15 (MINT MONOTONY): the wash tint derives from the chapter.
   setWashChapter(beat.chapter);
 

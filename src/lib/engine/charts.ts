@@ -263,7 +263,7 @@ export function lineChart(ctx: CanvasRenderingContext2D, opts: LineChartOpts): v
   const label = (v: number): string =>
     yFormat === 'ndx' ? Math.round(v / 100) / 10 + 'k'
     : yFormat === 'eci' ? Math.round(v).toString()
-    : yFormat === 'pct' ? v.toFixed(1) + '%'
+    : yFormat === 'pct' ? Math.round(v) + '%' // S5/R11 (creative audit): integer pct ticks — '60.0%' float labels read as unfinished
     : yFormat === 'idx100'
       ? (v >= 100 ? '+' : '') + Math.round(v - 100) + '%'
       : Math.round(v).toString();
@@ -1109,7 +1109,9 @@ export function pieChart(
       // a second data mass against the gold wedge, still subordinate to it
       // (the audit's mockup: "the 62 percent remainder lifted to visible
       // sage"). The legend's muted swatch matches (scenes-data).
-      ctx.fillStyle = isHi ? (toneObj.vivid ?? tone) : rgba(PALETTE.sage, 0.92);
+      ctx.fillStyle = s.tone === 'neutral' || s.tone === 'muted'
+        ? '#55627B' // S7/R10 (creative audit): the neutral wedge uses its MAIN slate — the shipped vivid #8B95A8 out-brightened the gold hero wedge and mismatched its legend swatch
+        : isHi ? (toneObj.vivid ?? tone) : rgba(PALETTE.sage, 0.92);
       ctx.beginPath();
       ctx.moveTo(cx, cy);
       ctx.arc(cx, cy, rr, a0 + gap, drawA1 - gap);

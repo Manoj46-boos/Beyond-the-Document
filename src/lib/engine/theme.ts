@@ -583,6 +583,13 @@ export function mixHex(a: string, b: string, t: number): string {
   return '#' + ((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1);
 }
 
+// X7 (creative audit): the neutral acts get DISTINCT tints — steel for the
+// cold open, sage for the review rhythm — so a 20-minute film travels
+// through color even in its quiet chapters.
+let NEUTRAL_TINT = '#5A6C8C';
+export function setNeutralTint(col: string): void { NEUTRAL_TINT = col; }
+export function neutralTintNow(): string { return NEUTRAL_TINT; }
+
 // ── ROOM LOOKS ────────────────────────────────────────────────────────────────
 // Two committed looks: the STUDY (host + statement beats — the warm private
 // office) and the VAULT (data beats — a deeper, cooler room where the numbers
@@ -639,9 +646,10 @@ export function scenePlate(
     : tone === 'down' ? PALETTE.down
     : tone === 'gold' ? PALETTE.gold
     : '#5A6C8C';
-  const veilA = (tone === 'neutral' ? 0.13 : 0.17) * (strength / 0.8); // R10 (S12): the chapter journey READS
-  glowBlob(ctx, W * 0.84, H * 0.14, W * 0.42, toneMain, veilA);
-  glowBlob(ctx, W * 0.10, H * 0.88, W * 0.34, toneMain, veilA * 0.55);
+  const veilA = (tone === 'neutral' ? 0.16 : 0.17) * (strength / 0.8); // X7 (creative audit): the neutral acts lift one register — the color journey reads
+  const toneMain2 = tone === 'neutral' ? neutralTintNow() : toneMain;
+  glowBlob(ctx, W * 0.84, H * 0.14, W * 0.42, toneMain2, veilA);
+  glowBlob(ctx, W * 0.10, H * 0.88, W * 0.34, toneMain2, veilA * 0.55);
   ctx.globalCompositeOperation = 'source-over';
   // 3. THE FLOOR BAND — below the stage horizon the room darkens (the one
   //    large dark mass; content sits on it, never inside it).
@@ -910,8 +918,8 @@ const driftY = (t: number): number => Math.sin(t / 5200) * 26;
 function drawMarbleVeins(ctx: CanvasRenderingContext2D, W: number, H: number, t: number): void {
   ctx.save();
   ctx.lineCap = 'round';
-  for (let i = 0; i < 6; i++) {
-    const gold = i >= 4;
+  for (let i = 0; i < 4; i++) { // X5 (creative audit): the vein layer halves — the field texture is a four-layer stack; one layer gives back
+    const gold = i >= 3;
     const yBase = H * (0.12 + hash01(i * 3.7) * 0.7);
     const amp = H * (0.05 + hash01(i * 9.1) * 0.06);
     const drift = Math.sin(t / 9000 + i * 2.4) * 8;

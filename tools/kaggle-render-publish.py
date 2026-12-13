@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""
+kaggle-render-publish.py — R13 (creative audit §3.2): the one-cell Kaggle
+entry for the full film. Free tools only, CPU-only, publishes to Hugging Face.
+
+Kaggle usage (one cell):
+
+    !pip -q install huggingface_hub
+    import os
+    os.environ['HF_TOKEN'] = 'hf_xxx'            # your write token
+    os.environ['HF_REPO']  = 'your-user/beyond-the-document'
+    !python tools/kaggle-render-publish.py
+
+Stages: clone (already-present repos are reused) → npm install → pixel gates
+→ voice cache (SKIP_TTS=1 renders on synthetic timing) → chunked render via
+tools/render-full.sh (CHUNKS env, default 4 → the 19:56 film lands in
+roughly 2 hours on Kaggle's 4 vCPUs, inside the 12-hour session limit) →
+decode probe → publish.
+"""
+
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+WORK = Path('/kaggle/working') if Path('/kaggle/working').exists() else Path('.').resolve()
+REPO = Path(os.environ.get('BTD_REPO', WORK / 'Beyond-the-Document'))
+HF_TOKEN = os.environ.get('HF_TOKEN', '')
+HF_REPO = os.environ.get('HF_REPO', '')
+SKIP_TTS = os.environ.get('SKIP_TTS', '0') == '1'
+CHUNKS = os.environ.get('CHUNKS', '4')
+
+
+def sh(cmd: str, **kw) -> int:
+    print(f'\n$ {cmd}\n', flush=True)
+    return subprocess.run(cmd, shell=True, cwd=str(kw.pop('cwd', REPO))).returncode
+
+
+def stage(name: str) -> None:
+    print(f'\n═══ {name} ═══', flush=True)
+
+
+stage('1/7 clone')
+if not REPO.exists():
+    if sh(f'git clone --depth 1 https://github.com/Manoj46-boos/Beyond-the-Document.git {REPO}', cwd=WORK) != 0:
+        sys.exit('clone failed')
+
+stage('2/7 npm install')
+if sh('npm install --no-audit --no-fund') != 0:
+    sys.exit('npm install failed')
+
+stage('3/7 pixel gates (text-collision · trouser-coverage · cast-silhouette)')
+if sh('node tools/pixel-gates.mjs') != 0:
+    sys.exit('PIXEL GATES FAILED')
+
+stage('4/7 voice cache')
+if SKIP_TTS:
+    print('  SKIP_TTS=1 — rendering on the synthetic word-timing manifest')
+elif not (REPO / '.render-assets/tts/manifest.json').exists():
+    sh('node tools/generate-tts.mjs')
+
+stage(f'5/7 chunked full-film render (CHUNKS={CHUNKS})')
+t0 = time.time()
+if sh(f'CHUNKS={CHUNKS} SKIP_TTS={"1" if SKIP_TTS else "0"} bash tools/render-full.sh') != 0:
+    sys.exit('render failed')
+print(f'  render wall time: {(time.time() - t0) / 60:.1f} min')
+
+out = REPO / 'dist/BeyondTheDocument.mp4'
+if not out.exists():
+    sys.exit(f'no output at {out}')
+
+stage('6/7 decode probe')
+sh(f'ffprobe -v error -show_entries format=duration,size -of default=nw=1 "{out}"')
+if sh(f'ffmpeg -v error -i "{out}" -f null -') != 0:
+    sys.exit('decode probe failed — the mp4 is corrupt')
+
+stage('7/7 publish to Hugging Face')
+if not (HF_TOKEN and HF_REPO):
+    print(f'  HF_TOKEN/HF_REPO not set — the finished MP4 is at: {out}')
+else:
+    pub = WORK / 'publish_hf.py'
+    pub.write_text(
+        'from huggingface_hub import HfApi\n'
+        f'api = HfApi(token="{HF_TOKEN}")\n'
+        f'api.upload_file(path_or_fileobj="{out}", path_in_repo="BeyondTheDocument.mp4",\n'
+        f'                repo_id="{HF_REPO}", repo_type="dataset")\n'
+        f'print("published: https://huggingface.co/datasets/{HF_REPO}")\n'
+    )
+    if sh(f'{sys.executable} {pub}', cwd=WORK) == 0:
+        print(f'  published → https://huggingface.co/datasets/{HF_REPO}')
+
+print('\nDONE — full-length film rendered and published.')

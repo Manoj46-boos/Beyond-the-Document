@@ -464,7 +464,7 @@ export function drawChapterCard(
       const mx = W * (0.5 + (i - (total + 1) / 2) * 0.088);
       const cur = i === index;
       // U16: the map is the card's second beat (400-900ms, staggered)
-      const mapA = easeOutCubic(clamp01((t - 400 - i * 40) / 320));
+      const mapA = easeOutCubic(clamp01((t - 180 - i * 40) / 320)); // S18: the chapter map arrives from 180ms — the bottom band carries content from the card's first beat
       ctx.globalAlpha = a * mapA;
       ctx.fillStyle = cur ? PALETTE.goldNumeral : rgba(PALETTE.ink, 0.30);
       ctx.fillText(String(i).padStart(2, '0'), mx, mapY);
@@ -548,7 +548,7 @@ export function drawChapterCard(
     ctx.stroke();
     const activeX = startX + (index - 1) * gap;
     // U16: the rail fill is the card's third beat (900-1500ms)
-    const fillP = easeOutCubic(clamp01((t - 900) / 600));
+    const fillP = easeOutCubic(clamp01((t - 600) / 500)); // S18 (creative audit): the rail fills from 600ms — the card's bottom third stops being the weakest band for its first second
     ctx.strokeStyle = PALETTE.gold;
     ctx.lineWidth = 3.5;
     ctx.beginPath();

@@ -10,7 +10,7 @@ import {
   FONT_DISPLAY, FONT_UI, LABEL_FLOOR,
 } from './theme';
 import { impactRing, microShake, slideUp, popIn, subjectHalo, heroImpact, logEvent, sparkles } from './effects';
-import { consumeRetentionEvents } from './upgrades';
+import { consumeRetentionEvents, noveltyBeats } from './upgrades'; // R7 (creative audit): in-type hold events
 import { sourceTag, wrapText } from './charts';
 import { Stickman, POSES, blendPose } from './stickman';
 import { drawStickmanV2, talkAt } from './stickman-v2';
@@ -332,14 +332,28 @@ export function bigTextScene(g: SceneCtx): void {
     },
   });
 
-  // U4/F-S11 (market review — LIFE ON HOLDS): statement holds fire the
-  // scheduler's accent events — a gold ring on the live line instead of
-  // 6-9s where only the caption moved. Benchmark: MonitorYT — interrupts
-  // land BEFORE predicted drop-offs, at low amplitude.
-  consumeRetentionEvents(g, {
-    'accent-swap': () => impactRing(ctx, centerX, H * 0.44, g.t, g.t - 120, 190, 1, PALETTE.gold),
-    'take': () => impactRing(ctx, centerX, H * 0.44, g.t, g.t - 60, 130, 1, PALETTE.gold),
-  });
+  // U4/F-S11 (market review — LIFE ON HOLDS) + R7/S6 (creative audit):
+  // statement holds fire the scheduler's accent events as IN-TYPE events —
+  // the underline re-draws under the live line (460ms sweep, decaying). The
+  // shipped gold rings printed ACROSS the serif lines (verified 5:55); a
+  // content event on the type's own furniture never touches the words.
+  for (const nb of noveltyBeats(g.d, String(g.beat.scene.sceneKey))) {
+    if (nb.kind !== 'accent-swap' && nb.kind !== 'take' && nb.kind !== 'prop') continue;
+    const dt = g.t - nb.at;
+    if (dt <= 0 || dt >= 460) continue;
+    const pr = clamp01(dt / 440);
+    const lw = ctx.measureText(lines[n - 1]).width;
+    ctx.save();
+    ctx.globalAlpha = (1 - pr * 0.55) * 0.9;
+    ctx.strokeStyle = PALETTE.goldDisplay;
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(centerX - lw / 2, yOf(n - 1) + size * 0.62);
+    ctx.lineTo(centerX - lw / 2 + lw * pr, yOf(n - 1) + size * 0.62);
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -447,11 +461,22 @@ export function stampCardScene(g: SceneCtx): void {
     pointAt: { x: Math.min(cx - pw / 2 - 74, stewardMark + 320), y: cy + ph / 2 - 40, w: pw - 12, h: ph * 0.6, touch: true, hand: 'point' }, // U-01: fingertip beside the stamp text (28px graze at +6)
   });
 
-  // U4/F-S11 (market review): stamp holds fire the accent events too.
-  consumeRetentionEvents(g, {
-    'accent-swap': () => impactRing(ctx, cx, cy - 40, g.t, g.t - 120, 170, 1, PALETTE.gold),
-    'prop': () => impactRing(ctx, cx, cy + ph / 2, g.t, g.t - 60, 120, 1, PALETTE.gold),
-  });
+  // U4/F-S11 + R7/S6 (creative audit): stamp holds fire the accent events
+  // as a BORDER FLASH on the plate itself — the shipped rings crossed the
+  // chains/label zone and read as decoration over the set piece.
+  for (const nb of noveltyBeats(g.d, String(g.beat.scene.sceneKey))) {
+    if (nb.kind !== 'accent-swap' && nb.kind !== 'take' && nb.kind !== 'prop') continue;
+    const dt = g.t - nb.at;
+    if (dt <= 0 || dt >= 420) continue;
+    const pr = clamp01(dt / 400);
+    ctx.save();
+    ctx.globalAlpha = (1 - pr) * 0.85;
+    ctx.strokeStyle = PALETTE.goldDisplay;
+    ctx.lineWidth = 5;
+    roundRect(ctx, cx - pw / 2 - 12, cy - ph / 2 - 12, pw + 24, ph + 24, 18);
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -507,12 +532,23 @@ export function quoteCardScene(g: SceneCtx): void {
   // (keyed to beatT: the group clock resets at resplits, the beat clock
   // does not, so the event fires exactly once, wherever the seam falls).
   {
+    // R7/S6 (creative audit): the mid-hold arrival draws the panel's gold
+    // pull-bar re-sweep (edge furniture, never over the quote text).
     const beatDur = g.beatDurMs;
     const arrivalAt = seamArrival(String(g.beat.scene.sceneKey), beatDur, Number.POSITIVE_INFINITY);
     const dt = g.beatT - arrivalAt;
-    if (dt > 0 && dt < 420) {
-      impactRing(ctx, W * 0.5975, by + 60, g.t, g.t - dt, 230, 1, PALETTE.gold);
-      sparkles(ctx, W * 0.5975, by + bh - 60, g.t, g.t - dt, { count: 7, radius: 130 });
+    if (dt > 0 && dt < 460) {
+      const pr = clamp01(dt / 440);
+      ctx.save();
+      ctx.globalAlpha = 1 - pr * 0.5;
+      ctx.strokeStyle = PALETTE.goldDisplay;
+      ctx.lineWidth = 8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(W * 0.275 + 14, by + 44);
+      ctx.lineTo(W * 0.275 + 14, by + 44 + (bh - 88) * pr);
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
@@ -622,12 +658,23 @@ export function quoteCardScene(g: SceneCtx): void {
   // (the 20s grace beat) previously fired nothing at their scheduled slots.
   // The ring marks the quote panel (the scene's hero object) at every
   // accent/take/prop slot; verb-swap rides the steward's gesture rotation.
-  consumeRetentionEvents(g, {
-    'accent-swap': () => impactRing(ctx, W * 0.5975, H * 0.235 + H * 0.46 / 2, g.t, g.t - 200, 170, 1, PALETTE.gold),
-    'take': () => impactRing(ctx, W * 0.5975, H * 0.235 + H * 0.46 / 2, g.t, g.t - 200, 110, 1, PALETTE.gold),
-    'prop': () => impactRing(ctx, W * 0.5975, H * 0.235 + H * 0.46 / 2, g.t, g.t - 200, 140, 1, PALETTE.gold),
-    'reframe': () => impactRing(ctx, W * 0.5975, H * 0.235 + H * 0.46 / 2, g.t, g.t - 200, 185, 1, PALETTE.gold),
-  });
+  // R7/S6 (creative audit): every scheduled slot draws the pull-bar sweep
+  // on the panel's own edge — content furniture, never a circle over words.
+  for (const nb of noveltyBeats(g.d, String(g.beat.scene.sceneKey))) {
+    const dt = g.t - nb.at;
+    if (dt <= 0 || dt >= 460) continue;
+    const pr = clamp01(dt / 440);
+    ctx.save();
+    ctx.globalAlpha = 1 - pr * 0.5;
+    ctx.strokeStyle = nb.kind === 'take' ? PALETTE.gold : PALETTE.goldDisplay;
+    ctx.lineWidth = nb.kind === 'take' ? 10 : 8;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(W * 0.275 + 14, by + 44 + (bh - 88) * pr);
+    ctx.lineTo(W * 0.275 + 14, by + 44 + (bh - 88) * Math.min(1, pr + 0.18));
+    ctx.stroke();
+    ctx.restore();
+  }
 
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
 
@@ -790,13 +837,12 @@ export function scorecardScene(g: SceneCtx): void {
   const rowGap = 8;
   const topY = H * 0.165;
   const lw = W * 0.62;
-  // F26 alternation: the ledger anchor shifts with focus parity — the
-  // composition itself changes every ~12s on the film's 75-second hold.
-  // (Design choice: the report's 2x3 grid variant could not carry the full
-  // descriptions at cell width without dropping below the film's 34px feed
-  // floor or truncating — the S5 'fit, don't slice' law wins; the
-  // anchor-shift + the per-row meter deliver the same visible-change goal.)
-  const lx = W * 0.285 + (focus % 2 === 1 ? W * 0.035 : 0);
+  // S14a (creative audit): the per-focus anchor shift RETIRED — the shipped
+  // ±3.5%W jump re-framed the whole ledger on every focus beat, reading as
+  // layout instability on the frame viewers are told to screenshot. The
+  // ledger holds ONE anchor; the visible-change duty stays with the per-row
+  // meter, glyph and verdict events (consistency beats variety).
+  const lx = W * 0.285;
 
   LAYERS.forEach((layer, i) => {
     const ra = clamp01((t - 200 - i * 200) / 380);
@@ -946,7 +992,7 @@ export function scorecardScene(g: SceneCtx): void {
   // row — the engine's documented grammar); before the layers build, a
   // cleared point at the ledger.
   if (focus >= 0) {
-    stewardText(g, lx - 205 - (focus % 2 === 1 ? W * 0.035 : 0), { // F26: the steward holds the left third as the ledger shifts
+    stewardText(g, lx - 205, { // S14a: the ledger holds one anchor — the steward's mark no longer compensates a shift that no longer exists
       scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,

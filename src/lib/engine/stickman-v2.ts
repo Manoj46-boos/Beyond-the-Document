@@ -268,7 +268,7 @@ export function visemeAt(t: number, wordTimes: number[], words: string[]): Visem
   if (w.startsWith('sh') || w.startsWith('ch')) return 'B';
   if (w.startsWith('oo')) return 'F';
   const v = VISIEME_BY_FIRST_LETTER[w[0]];
-  return v ?? 'X';
+  return v ?? 'D'; // C10 (creative audit): unknown onsets stay slightly articulate — never the wide envelope
 }
 
 /**
@@ -434,9 +434,12 @@ function drawMouthV2(
     const w = Math.min(wFloor + 1, 7 + (talk - 0.85) * 6);
     ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.ellipse(mx, MY, w, w * 0.85 * jawX, 0, 0, Math.PI * 2);
+    // C10 (creative audit): the round-O register flattens (aspect 0.85 → 0.6)
+    // — the gasp-O belongs to round vowels only; word-onset frames read as
+    // articulate speech, not a default gasp.
+    ctx.ellipse(mx, MY, w, w * 0.6 * jawX, 0, 0, Math.PI * 2);
     ctx.fill();
-    mouthCavity(mx, MY, w, w * 0.85 * jawX);
+    mouthCavity(mx, MY, w, w * 0.6 * jawX);
     ctx.fillStyle = '#FDFCF8';
     ctx.beginPath();
     ctx.ellipse(mx, MY - w * 0.38 * jawX, w * 0.5, w * 0.18 * jawX, 0, 0, Math.PI * 2);
@@ -2109,6 +2112,7 @@ export function drawStickmanV2(
   }
 
   const ink = PALETTE.ink;
+  const limbInk = '#E8DFC8'; // R12/X4 (creative audit): limbs one value-step off the room's type ivory — the figure's legs stop merging with reading text on busy data frames
   // AURUM: the LIMB ink is the ivory drawing ink; the FACE ink stays dark —
   // features, hair and the head contour must read on the ivory head.
   const inkDark = '#20262F';
@@ -2121,7 +2125,7 @@ export function drawStickmanV2(
   // (the INK register's far/near taper difference) plus overlap and the
   // knuckle joints — ONE silhouette value per character, the Alan
   // Becker rule the panel set as the reference standard.
-  const farInk = ink;
+  const farInk = limbInk;
   // AUDIT-3 / Walk 3.0 (§2.6): the shoe PITCHES with the stride (lToe/rToe
   // from walkPose) — heel-strike (toe up) through toe-off (toe down).
   // BLUEPRINT Phase 2 (report §11): the 18x8.5 ELLIPSE becomes a DRAWN
@@ -2227,6 +2231,136 @@ export function drawStickmanV2(
     legNear: lift(blendTaper(INK_WORKING.legNear, INK.legNear)),
     legFar: lift(blendTaper(INK_WORKING.legFar, INK.legFar)),
   };
+  // shoulder-drop register (hoisted above the R5 pointAt solve — pure pose terms)
+  const surpriseT = clamp01(((pose.browRaise ?? 0) - 0.55) / 0.45);
+  const concernedT = clamp01(((pose.browAngle ?? 0) - 8) / 12);
+  const exprDrop = concernedT * 6 - surpriseT * 5;
+  const shDrop = (pose.shoulderDrop ?? 0) + exprDrop;
+  // R5/C3 (creative audit — HONEST REACH): the whole pointAt solve moved
+  // BEFORE any body drawing so the ROOT can step toward the target and the
+  // entire figure (torso included) participates in the reach. The old
+  // late-phase solve leaned a torso that had already been drawn.
+  if (r.pointAt && !r.contact) {
+    const shXp = neckX + 4 + Math.sin(shT) * 4;
+    const shYp = neckY + 3 - Math.sin(shT) * 9 + shDrop;
+    const flipP = r.flip ? -1 : 1;
+    const pt = r.pointAt;
+    // P2 (Verdict report — TOUCH MUST BE LEGIBLE): the verb decides the
+    // band. point-at-TEXT keeps the 40-60px clearance (the pad never crowds
+    // the letters); a TOUCH/BRACKET verb flips the sign — the fingertip
+    // lands 4-8px INSIDE the target rect's edge.
+    const cl = pt.touch
+      ? -(4 + hash01(seed * 3.7 + 2.1) * 4)
+      : 40 + hash01(seed * 7.31 + 1.7) * 20;
+    // the figure's shoulder in SCENE space (the same mapping the contact
+    // block inverts — rig → scene with flip)
+    const shSceneX = cx + flipP * shXp * scale;
+    const shSceneY = groundY + shYp * scale;
+    // the pose's OWN hand in scene space (enforce mode's trigger test)
+    const ownAL = pose.rAL * D2R;
+    const ownAU = pose.rAU * D2R;
+    const ownRx = shXp + Math.sin(ownAU) * U_ARM + Math.sin(ownAL) * L_ARM;
+    const ownRy = shYp + Math.cos(ownAU) * U_ARM + Math.cos(ownAL) * L_ARM;
+    const ownSceneX = cx + flipP * ownRx * scale;
+    const ownSceneY = groundY + ownRy * scale;
+    // nearest point on the EXPANDED rect to a scene point
+    const exp = { x: pt.x - cl, y: pt.y - cl, w: pt.w + cl * 2, h: pt.h + cl * 2 };
+    const nearOn = (sx2: number, sy2: number): { x: number; y: number; inside: boolean } => {
+      const qx = Math.max(exp.x, Math.min(sx2, exp.x + exp.w));
+      const qy = Math.max(exp.y, Math.min(sy2, exp.y + exp.h));
+      const insideExp = qx === sx2 && qy === sy2;
+      if (!insideExp) return { x: qx, y: qy, inside: false };
+      // the point sits inside the expanded rect — push it out along the
+      // point → rect-center axis to the expanded boundary
+      const cxr = pt.x + pt.w / 2;
+      const cyr = pt.y + pt.h / 2;
+      const dx2 = sx2 - cxr;
+      const dy2 = sy2 - cyr;
+      const l2 = Math.hypot(dx2, dy2) || 1;
+      // distance from the center to the expanded rect's edge along the axis
+      const exX = Math.abs(dx2 / l2) > 1e-6 ? (exp.w / 2) / Math.abs(dx2 / l2) : Infinity;
+      const exY = Math.abs(dy2 / l2) > 1e-6 ? (exp.h / 2) / Math.abs(dy2 / l2) : Infinity;
+      const t2 = Math.min(exX, exY);
+      return { x: cxr + (dx2 / l2) * t2, y: cyr + (dy2 / l2) * t2, inside: true };
+    };
+    let fire = false;
+    if (pt.enforce) {
+      const dRect = Math.hypot(
+        Math.max(pt.x - ownSceneX, 0, ownSceneX - (pt.x + pt.w)),
+        Math.max(pt.y - ownSceneY, 0, ownSceneY - (pt.y + pt.h))
+      );
+      fire = dRect < cl;
+    } else {
+      fire = (pt.strength ?? 1) > 0.02;
+    }
+    if (fire) {
+      const target = nearOn(pt.enforce ? ownSceneX : shSceneX, pt.enforce ? ownSceneY : shSceneY);
+      let tLxp0 = ((target.x - cx) / scale) * flipP;
+      let tLyp0 = (target.y - groundY) / scale;
+      // A5 (market review, defect A5 — NO RUBBER ARM): the target clamps to
+      // 92% of skeletal reach; the torso leans into the reach.
+      const natP = (U_ARM + L_ARM) * 0.92;
+      let dxT = tLxp0 - shXp, dyT = tLyp0 - shYp;
+      let distT = Math.hypot(dxT, dyT) || 1;
+      // R5 (creative audit C3 — HONEST REACH): past 92% reach the ROOT
+      // steps toward the data (≤35% of reach, scene-space) so the fingertip
+      // LANDS on the object instead of the arm folding up to the face.
+      // Benchmark: the report's contact-beats-trust law — the presenter
+      // touches what it presents.
+      if (distT > natP) {
+        const stepScene = Math.min((distT - natP) * 0.85, natP * 0.35) * scale;
+        cx += Math.sign(target.x - cx) * stepScene;
+        // re-solve the local target from the stepped root
+        tLxp0 = ((target.x - cx) / scale) * flipP;
+        tLyp0 = (target.y - groundY) / scale;
+        dxT = tLxp0 - shXp; dyT = tLyp0 - shYp;
+        distT = Math.hypot(dxT, dyT) || 1;
+      }
+      const tLxp = distT > natP ? shXp + (dxT / distT) * natP : tLxp0;
+      const tLyp = distT > natP ? shYp + (dyT / distT) * natP : tLyp0;
+      if (distT > natP) {
+        const leanDir = (r.flip ? -1 : 1) * Math.sign(dxT || 1);
+        pose.lean = (pose.lean ?? 0) + Math.min((distT - natP) * 0.06, 5) * leanDir;
+      }
+      // A2 (market review, defect A2 — TOUCH NEVER PLATES): touch verbs land
+      // the FINGERTIP on the target — the wrist pulls back by the glyph's
+      // tip reach so the palm mass stays outside the object's edge.
+      const handRawP = pt.hand ?? pose.rHand ?? 'mitten';
+      const handModeP = handRawP === 'palm' ? 'point' : handRawP;
+      let wx = tLxp, wy = tLyp;
+      if (pt.touch && handModeP === 'point') {
+        const sG = Math.max(19, 20 / Math.max(0.5, scale));
+        const pull = Math.min(sG * 1.48 - 6 / scale, Math.max(0, distT - 14));
+        const dA = Math.hypot(tLxp - shXp, tLyp - shYp) || 1;
+        const pulled = Math.max(12, dA - pull);
+        wx = shXp + ((tLxp - shXp) / dA) * pulled;
+        wy = shYp + ((tLyp - shYp) / dA) * pulled;
+      }
+      // R5 elbow-side law: up-targets solve elbow-down — the forearm can no
+      // longer fold up across the jaw on a high target.
+      const bendP = pt.bend ?? (wy < shYp - 14 ? -1 : 1);
+      const ikP = armIk(shXp, shYp, wx, wy, U_ARM, L_ARM, bendP);
+      const st = pt.enforce ? 1 : (pt.strength ?? 1);
+      pose.rAU = pose.rAU + (ikP.aU - pose.rAU) * st;
+      pose.rAL = pose.rAL + (ikP.aL - pose.rAL) * st;
+      if (pt.hand) pose.rHand = pt.hand;
+    }
+    // the fingertip's scene-space rect — TIGHT pad (±13·scale: the drawn
+    // glyph + tip) — the guard's hand-vs-text pass reads it.
+    {
+      const aUf = pose.rAU * D2R;
+      const aLf = pose.rAL * D2R;
+      const hfx = shXp + Math.sin(aUf) * U_ARM + Math.sin(aLf) * L_ARM;
+      const hfy = shYp + Math.cos(aUf) * U_ARM + Math.cos(aLf) * L_ARM;
+      const hsxP = cx + flipP * hfx * scale;
+      const hsyP = groundY + hfy * scale;
+      registerRect(
+        `point@${Math.round(hsxP)},${Math.round(hsyP)}`,
+        hsxP - 13 * scale, hsyP - 13 * scale, 26 * scale, 26 * scale,
+        'contact'
+      );
+    }
+  }
   if (drawFar) {
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -2265,7 +2399,7 @@ export function drawStickmanV2(
       // scale-dependent (the glyph's own masses cover the contour at hero
       // size), so the contour fires at hero rigs only and the far hand
       // stays bare at the working rigs where the pocket read lived.
-      scale >= 2.2);
+      scale >= 1.4); // C6 (creative audit): far-hand contour from rig 1.4 — no detached palm blobs at working rigs
     // AUDIT-2 / 0.1: the far shoe steps with its limb (farInk) — depth,
     // not a second colour system.
     shoeWedge(farFoot, farInk, pose.lToe ?? 0);
@@ -2277,7 +2411,7 @@ export function drawStickmanV2(
   // oversized and forward-set.
   // BLUEPRINT Phase 2 (INK): near leg 15/12/10 -> 21/16/12 — the support
   // leg is the figure's anchor mass.
-  const nearFoot = limb2(ctx, hipRX, hipRY, pose.rLU, pose.rLL, U_LEG, L_LEG, IKr.legNear[0], IKr.legNear[1], IKr.legNear[2], ink, pose.rLift ?? 0, 1.14); // iter-3: knee mass
+  const nearFoot = limb2(ctx, hipRX, hipRY, pose.rLU, pose.rLL, U_LEG, L_LEG, IKr.legNear[0], IKr.legNear[1], IKr.legNear[2], limbInk, pose.rLift ?? 0, 1.14); // R12/X4: limb register ink
   bbTouch(nearFoot.ex, nearFoot.ey, 24); // PHASE 3 bbox: near shoe
   shoeWedge(nearFoot, ink, pose.rToe ?? 0);
 
@@ -2383,7 +2517,8 @@ export function drawStickmanV2(
     // torso widens one step past the host's (a stockier silhouette), so
     // the ownerWorker pair reads as two PEOPLE by mass — the report's
     // "body width, not accessory alone" — before any prop or color.
-    const wH = prof ? 20.6 : worker ? 19.4 : 17.7, wW = prof ? 15.3 : worker ? 14.5 : 13;
+    const stoutK = scale < 2.0 ? 1.1 : 1; // C4 (creative audit): side rigs gain 10% torso mass — heads count lands ≈5.4 (the Becker 4.5-5.5 band)
+    const wH = (prof ? 20.6 : worker ? 19.4 : 17.7) * stoutK, wW = (prof ? 15.3 : worker ? 14.5 : 13) * stoutK;
     const wC = (prof ? 28.3 : worker ? 27.0 : 26) * chestBreathe, wS = (prof ? 23.6 : worker ? 23.0 : 22.4) * chestBreathe;
     const rX = (h: number, w: number) => tdx * h + tnx * w;
     const rY = (h: number, w: number) => ty0 + tdy * h + tny * w;
@@ -2411,7 +2546,7 @@ export function drawStickmanV2(
     // U1/A1: the host's torso BASE is the dark tee (the vest is a PANEL over
     // it) — the shipped base was OUTFIT.vest, so vest-over-vest read as one
     // solid tan capsule and the two-tone never materialized on screen.
-    const torsoMass = prof ? ink : worker ? '#8E8266' : OUTFIT.tee;
+    const torsoMass = prof ? '#2E3A54' : worker ? '#8E8266' : OUTFIT.tee; // R2 (creative audit C2): the prof wears a slate blazer — a visible silhouette value on the navy field, no more ivory blob
     ctx.fillStyle = torsoMass;
     ctx.beginPath();
     ctx.moveTo(rX(0, wH), rY(0, wH));
@@ -2432,8 +2567,8 @@ export function drawStickmanV2(
     // U1 (visual review): with the IVORY shirt the contour must be the
     // dark ink (INK_CONTOUR) — the old ivory-on-ivory outline vanished
     // and the silhouette went soft. The prof keeps his ink-on-ink read.
-    ctx.strokeStyle = prof ? ink : INK_CONTOUR;
-    ctx.lineWidth = prof ? 3.5 : 3.2;
+    ctx.strokeStyle = INK_CONTOUR; // R2 (creative audit C2): visible ink contour on every variant
+    ctx.lineWidth = 3.2;
     ctx.stroke();
     // P1 — THE GOLD VEST PANEL: U1/A1 — the vest becomes a WAISTCOAT span
     // (0.34..0.80: chest band only), so the dark tee shows at the belly
@@ -2561,7 +2696,7 @@ export function drawStickmanV2(
     // thigh masses (waist → mid-thigh) in the trouser navy with a soft
     // shade edge, plus the waist rule as the garment boundary. prof/worker
     // keep the grounding ellipse (cast-by-value: their torso mass).
-    if (!prof && !worker) {
+    if (!worker) { // R2 (creative audit C2): prof wears real trousers too; the worker keeps cast-by-value hips
       // U1 (visual review — ONE HIP BLOCK): the two trouser wedges left an
       // ivory torso triangle visible between the thighs (the "swim shorts
       // + stockings" read). A single navy hip mass under the wedges closes
@@ -2570,29 +2705,51 @@ export function drawStickmanV2(
       ctx.beginPath();
       ctx.ellipse(tx0 + tdx * 0.04, ty0 + tdy * 0.05, wH * 1.08, wH * 0.74, Math.atan2(tdx, -tdy), 0, Math.PI * 2);
       ctx.fill();
-      const thigh = (sgn: number): void => {
-        const cxm = sgn * wH * 0.52;
-        // U-2.2 (this review — FULL TROUSERS): the wedge ran waist →
-        // mid-thigh, so the shin drew as a bare ivory stick ("white
-        // stockings"). It now runs waist → ANKLE and tapers hard (wB
-        // 0.30 → 0.17), a real trouser leg; the ivory limb only shows at
-        // the hand, head and the trouser break.
-        const hT = 0.02, hB = -0.94;             // waist → ankle
-        const wT = wH * 0.46, wB = wH * 0.17;    // tapered trouser leg
+      // R1 (creative audit C1/C8 — TROUSERS FOLLOW THE LEG): the static
+      // torso-space wedges let the swinging ivory leg strokes escape on
+      // every stride (the "clown pants" read at hero rigs, verified on the
+      // 1:00 frame). Each trouser leg now tracks its limb segment
+      // (hip→knee→ankle from the pose's own angles) and is sized to COVER
+      // the ivory stroke it clothes — benchmark: the report's R1 cover law
+      // (wedge half-width ≥ limb half-width + margin).
+      const trouserLeg = (
+        hipX: number, hipY: number, aU: number, aL: number,
+        lift: number, wRoot: number, wKnee: number, wAnkle: number
+      ): void => {
+        const kX = hipX + Math.sin(aU * D2R) * U_LEG;
+        const kY = hipY + Math.cos(aU * D2R) * U_LEG - lift;
+        const aX = kX + Math.sin(aL * D2R) * L_LEG;
+        const aY = kY + Math.cos(aL * D2R) * L_LEG;
+        const seg = (x0: number, y0: number, x1: number, y1: number, w0: number, w1: number): void => {
+          const dx = x1 - x0, dy = y1 - y0;
+          const L = Math.hypot(dx, dy) || 1;
+          const px = -dy / L, py = dx / L;
+          ctx.beginPath();
+          ctx.moveTo(x0 + px * w0, y0 + py * w0);
+          ctx.lineTo(x1 + px * w1, y1 + py * w1);
+          ctx.lineTo(x1 - px * w1, y1 - py * w1);
+          ctx.lineTo(x0 - px * w0, y0 - py * w0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = rgba(PALETTE.shadow, 0.5);
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        };
+        seg(hipX, hipY - lift * 0.4, kX, kY, wRoot, wKnee);
+        seg(kX, kY, aX, aY, wKnee * 0.9, wAnkle);
+        // the crease — one cloth seam per leg (the R1 cloth read)
+        ctx.strokeStyle = rgba(PALETTE.shadow, 0.45);
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(tx0 + tdx * hT + tnx * (cxm - wT), ty0 + tdy * hT + tny * (cxm - wT));
-        ctx.lineTo(tx0 + tdx * hT + tnx * (cxm + wT), ty0 + tdy * hT + tny * (cxm + wT));
-        ctx.lineTo(tx0 + tdx * hB + tnx * (cxm + wB), ty0 + tdy * hB + tny * (cxm + wB));
-        ctx.lineTo(tx0 + tdx * hB + tnx * (cxm - wB), ty0 + tdy * hB + tny * (cxm - wB));
-        ctx.closePath();
-        ctx.fillStyle = OUTFIT.trouser;
-        ctx.fill();
-        ctx.strokeStyle = rgba(PALETTE.shadow, 0.55);
-        ctx.lineWidth = 2;
+        ctx.moveTo((hipX + kX) / 2, (hipY + kY) / 2 - lift * 0.4);
+        ctx.lineTo((kX + aX) / 2, (kY + aY) / 2);
         ctx.stroke();
       };
-      thigh(1);
-      thigh(-1);
+      // widths: limb half-width + cover margin at BOTH registers (working/hero)
+      trouserLeg(hipRX, hipRY, pose.rLU, pose.rLL, pose.rLift ?? 0,
+        IKr.legNear[0] * 0.62 + 3, IKr.legNear[1] * 0.62 + 2.5, IKr.legNear[2] * 0.62 + 2);
+      trouserLeg(hipLX, hipLY, pose.lLU, pose.lLL, pose.lLift ?? 0,
+        IKr.legFar[0] * 0.62 + 3, IKr.legFar[1] * 0.62 + 2.5, IKr.legFar[2] * 0.62 + 2);
       // the waist rule — the belt line, one garment boundary
       ctx.strokeStyle = ink;
       ctx.lineWidth = 3;
@@ -2608,8 +2765,8 @@ export function drawStickmanV2(
     }
     // 100-JUDGE PANEL REPORT (fix A3 — THE HEM): a 3px ink line across the
     // capsule's bottom edge — the gold mass becomes a hemmed garment
-    // instead of a leotard. Skips the prof (ink torso: ink on ink).
-    if (!prof) {
+    // instead of a leotard. R2: the prof's slate torso takes the hem too.
+    if (true) {
       ctx.strokeStyle = ink;
       ctx.lineWidth = 3;
       ctx.beginPath();
@@ -2739,15 +2896,8 @@ export function drawStickmanV2(
     tailSeg(kx, ky, tx, ty, 9, 5, rgba(SCARF_DEEP, 0.95));
     tailSeg(neckX, neckY + 4, kx, ky - 1.5, 11.5, 8, SCARF_MAIN);
     tailSeg(kx, ky - 1.5, tx, ty - 1.5, 8, 4.6, SCARF_MAIN);
-    // U4: the second tail — mirrored sway phase, shorter and behind
-    const swy2 = Math.sin(t / 760 + seed * 1.3 + Math.PI * 0.8) * 0.14
-      + (r.walkPhase !== undefined ? Math.sin(t / 150 + 0.9) * 0.16 : 0);
-    const k2x = neckX - Math.sin(0.5 + swy2 * 0.5) * 17;
-    const k2y = neckY + 21;
-    const t2x = k2x - Math.sin(0.8 + swy2 * 0.8) * 14;
-    const t2y = k2y + 16;
-    tailSeg(neckX, neckY + 5, k2x, k2y, 8.5, 5.5, rgba(SCARF_DEEP, 0.9));
-    tailSeg(k2x, k2y, t2x, t2y, 5.5, 3.4, rgba(SCARF_DEEP, 0.9));
+    // C7 (creative audit): the mirrored second tail RETIRED — collar + knot
+    // + one tail is the whole crimson signature (feed-scale clarity).
     ctx.strokeStyle = rgba(SCARF_DEEP, 0.85);
     ctx.lineWidth = 1.8;
     ctx.beginPath();
@@ -2784,10 +2934,6 @@ export function drawStickmanV2(
   // shoulder line (+6 units, the "unimpressed" read), surprise hunches it
   // (−5, the flinch). The face's own channels (browRaise / browAngle) are
   // the single source, so face and silhouette can never disagree.
-  const surpriseT = clamp01(((pose.browRaise ?? 0) - 0.55) / 0.45);
-  const concernedT = clamp01(((pose.browAngle ?? 0) - 8) / 12);
-  const exprDrop = concernedT * 6 - surpriseT * 5;
-  const shDrop = (pose.shoulderDrop ?? 0) + exprDrop;
   // ── CONTACT VERBS: solve the near arm onto the scene's touch point ──
   // The shoulder anchor here replicates limb2's own start point 1:1 (the
   // same neck + shoulder-tilt + drop terms), so the SOLVED angles land the
@@ -2878,120 +3024,9 @@ export function drawStickmanV2(
   // pose when its own hand enters the zone. Out-of-reach: armIk's clamp
   // straightens the arm toward the point — the hand falls SHORT of the
   // boundary, which still respects "never inside".
-  if (r.pointAt && !r.contact) {
-    const shXp = neckX + 4 + Math.sin(shT) * 4;
-    const shYp = neckY + 3 - Math.sin(shT) * 9 + shDrop;
-    const flipP = r.flip ? -1 : 1;
-    const pt = r.pointAt;
-    // P2 (Verdict report — TOUCH MUST BE LEGIBLE): the verb decides the
-    // band. point-at-TEXT keeps the 40-60px clearance (the pad never crowds
-    // the letters); a TOUCH/BRACKET verb flips the sign — the fingertip
-    // lands 4-8px INSIDE the target rect's edge (hash-picked, one figure
-    // holds one overlap, scrub-stable), so the contact is physically ON the
-    // data with the FP0 fingertip and the 0.42 press shadow sealing it.
-    const cl = pt.touch
-      ? -(4 + hash01(seed * 3.7 + 2.1) * 4)
-      : 40 + hash01(seed * 7.31 + 1.7) * 20;
-    // the figure's shoulder in SCENE space (the same mapping the contact
-    // block inverts — rig → scene with flip)
-    const shSceneX = cx + flipP * shXp * scale;
-    const shSceneY = groundY + shYp * scale;
-    // the pose's OWN hand in scene space (enforce mode's trigger test)
-    const ownAL = pose.rAL * D2R;
-    const ownAU = pose.rAU * D2R;
-    const ownRx = shXp + Math.sin(ownAU) * U_ARM + Math.sin(ownAL) * L_ARM;
-    const ownRy = shYp + Math.cos(ownAU) * U_ARM + Math.cos(ownAL) * L_ARM;
-    const ownSceneX = cx + flipP * ownRx * scale;
-    const ownSceneY = groundY + ownRy * scale;
-    // nearest point on the EXPANDED rect to a scene point
-    const exp = { x: pt.x - cl, y: pt.y - cl, w: pt.w + cl * 2, h: pt.h + cl * 2 };
-    const nearOn = (sx2: number, sy2: number): { x: number; y: number; inside: boolean } => {
-      const qx = Math.max(exp.x, Math.min(sx2, exp.x + exp.w));
-      const qy = Math.max(exp.y, Math.min(sy2, exp.y + exp.h));
-      const insideExp = qx === sx2 && qy === sy2;
-      if (!insideExp) return { x: qx, y: qy, inside: false };
-      // the point sits inside the expanded rect — push it out along the
-      // point → rect-center axis to the expanded boundary
-      const cxr = pt.x + pt.w / 2;
-      const cyr = pt.y + pt.h / 2;
-      const dx2 = sx2 - cxr;
-      const dy2 = sy2 - cyr;
-      const l2 = Math.hypot(dx2, dy2) || 1;
-      // distance from the center to the expanded rect's edge along the axis
-      const exX = Math.abs(dx2 / l2) > 1e-6 ? (exp.w / 2) / Math.abs(dx2 / l2) : Infinity;
-      const exY = Math.abs(dy2 / l2) > 1e-6 ? (exp.h / 2) / Math.abs(dy2 / l2) : Infinity;
-      const t2 = Math.min(exX, exY);
-      return { x: cxr + (dx2 / l2) * t2, y: cyr + (dy2 / l2) * t2, inside: true };
-    };
-    let fire = false;
-    if (pt.enforce) {
-      // fire only when the pose's own hand enters the clearance zone of the
-      // TRUE rect (distance < cl) or the rect itself
-      const dRect = Math.hypot(
-        Math.max(pt.x - ownSceneX, 0, ownSceneX - (pt.x + pt.w)),
-        Math.max(pt.y - ownSceneY, 0, ownSceneY - (pt.y + pt.h))
-      );
-      fire = dRect < cl;
-    } else {
-      fire = (pt.strength ?? 1) > 0.02;
-    }
-    if (fire) {
-      const target = nearOn(pt.enforce ? ownSceneX : shSceneX, pt.enforce ? ownSceneY : shSceneY);
-      const tLxp0 = ((target.x - cx) / scale) * flipP;
-      const tLyp0 = (target.y - groundY) / scale;
-      // A5 (market review, defect A5 — NO RUBBER ARM): out-of-reach pointAt
-      // solved at armIk's full-extension clamp — the end card's visibly
-      // over-long straight arm. The target now clamps to 92% of skeletal
-      // reach (the elbow keeps its bend) and the torso LEANS into the reach
-      // (up to 5deg toward the target): intent carried by the body, never by
-      // a stretched limb.
-      const natP = (U_ARM + L_ARM) * 0.92;
-      const dxT = tLxp0 - shXp, dyT = tLyp0 - shYp;
-      const distT = Math.hypot(dxT, dyT) || 1;
-      const tLxp = distT > natP ? shXp + (dxT / distT) * natP : tLxp0;
-      const tLyp = distT > natP ? shYp + (dyT / distT) * natP : tLyp0;
-      if (distT > natP) {
-        const leanDir = (r.flip ? -1 : 1) * Math.sign(dxT || 1);
-        pose.lean = (pose.lean ?? 0) + Math.min((distT - natP) * 0.06, 5) * leanDir;
-      }
-      // A2 (market review, defect A2 — TOUCH NEVER PLATES): touch verbs land
-      // the FINGERTIP on the target — the wrist pulls back by the glyph's
-      // tip reach so the palm mass stays outside the object's edge.
-      const handRawP = pt.hand ?? pose.rHand ?? 'mitten';
-      const handModeP = handRawP === 'palm' ? 'point' : handRawP;
-      let wx = tLxp, wy = tLyp;
-      if (pt.touch && handModeP === 'point') {
-        const sG = Math.max(19, 20 / Math.max(0.5, scale));
-        const pull = Math.min(sG * 1.48 - 6 / scale, Math.max(0, distT - 14));
-        const dA = Math.hypot(tLxp - shXp, tLyp - shYp) || 1;
-        const pulled = Math.max(12, dA - pull);
-        wx = shXp + ((tLxp - shXp) / dA) * pulled;
-        wy = shYp + ((tLyp - shYp) / dA) * pulled;
-      }
-      const ikP = armIk(shXp, shYp, wx, wy, U_ARM, L_ARM, pt.bend ?? 1);
-      const st = pt.enforce ? 1 : (pt.strength ?? 1);
-      pose.rAU = pose.rAU + (ikP.aU - pose.rAU) * st;
-      pose.rAL = pose.rAL + (ikP.aL - pose.rAL) * st;
-      if (pt.hand) pose.rHand = pt.hand;
-    }
-    // the fingertip's scene-space rect — TIGHT pad (±13·scale: the drawn
-    // glyph + tip) — the guard's hand-vs-text pass reads it. At the 40-60px
-    // clearance band the pad's edge keeps ≥ ~2px from the target bbox at
-    // any rig scale in the film (max 2.65).
-    {
-      const aUf = pose.rAU * D2R;
-      const aLf = pose.rAL * D2R;
-      const hfx = shXp + Math.sin(aUf) * U_ARM + Math.sin(aLf) * L_ARM;
-      const hfy = shYp + Math.cos(aUf) * U_ARM + Math.cos(aLf) * L_ARM;
-      const hsxP = cx + flipP * hfx * scale;
-      const hsyP = groundY + hfy * scale;
-      registerRect(
-        `point@${Math.round(hsxP)},${Math.round(hsyP)}`,
-        hsxP - 13 * scale, hsyP - 13 * scale, 26 * scale, 26 * scale,
-        'contact'
-      );
-    }
-  }
+  // R5/C3: the pointAt solve now runs BEFORE the body draw (see the block
+  // above the far pass) so the root steps toward the target and the whole
+  // figure participates in the reach.
   // 100-JUDGE AUDIT (Part 9.1 — REAL SMEAR FRAMES). The old 2-ghost trail
   // read as "three arms" / "rubbery" on stills and vanished at the phone
   // gate. A real smear frame is ONE elongated drawing spanning the arc the
@@ -3090,7 +3125,7 @@ export function drawStickmanV2(
   // scale 1.2 the arm stays ink — the far-limb atmospheric register.
   // AUDIT-ROUND-3 iter-2: ONE INK on every limb — the gold sleeve routing
   // is retired (see the note at ARM_MASS's grave above).
-  const nearArmCol = ink;
+  const nearArmCol = limbInk;
   // PHASE 3 (audit §8 — RESTORED ARM SMEAR): the three-speedline trail on
   // the strike arc, drawn BEFORE the arm so the ink limb stays on top.
   // The hand's position one strike-phase ago is reconstructed from the
@@ -3133,12 +3168,12 @@ export function drawStickmanV2(
   // contact/prop, a hand landing inside the head's exclusion ellipse
   // rotates the forearm down in 3° steps until it clears the head. Pure
   // function of the pose — scrub-safe.
-  if (!r.contact && !r.prop && pose.rAL <= 140) {
+  if (!r.contact && !r.prop && pose.rAL <= 155) { // C5: the gate tightens 140→155 — the windup class IS the face-park class; only true overhead throws stay exempt
     const fsE = r.faceScale ?? 1.1;
     const tR2 = (pose.lean + pose.headTilt) * D2R;
     const hcx = neckX + Math.sin(tR2) * 34;
     const hcy = neckY - Math.cos(tR2) * 34;
-    const erx = 30 * fsE + 18, ery = 34 * fsE + 18;
+    const erx = 30 * fsE + 26, ery = 34 * fsE + 26; // C5 (creative audit): a 25% wider face-exclusion ellipse — the jaw zone at hero close-ups (faceScale 1.2-1.35) clears
     const shAx = neckX + 4 + Math.sin(shT) * 4;
     const shAy = neckY + 3 - Math.sin(shT) * 9 + shDrop;
     const handAt = (au: number, al: number) => ({
@@ -3148,10 +3183,10 @@ export function drawStickmanV2(
     const inFace = (p2: { x: number; y: number }) =>
       ((p2.x - hcx) / erx) ** 2 + ((p2.y - hcy) / ery) ** 2 < 1;
     if (inFace(handAt(pose.rAU, pose.rAL))) {
-      for (let k = 1; k <= 16; k++) {
-        if (!inFace(handAt(pose.rAU - 1.2 * k, pose.rAL + 3 * k))) {
+      for (let k = 1; k <= 24; k++) {
+        if (!inFace(handAt(pose.rAU - 1.2 * k, pose.rAL + 4 * k))) {
           pose.rAU -= 1.2 * k;
-          pose.rAL += 3 * k;
+          pose.rAL += 4 * k;
           break;
         }
       }
@@ -3554,7 +3589,7 @@ export function drawStickmanV2(
   // one step bigger inside the same egg silhouette; the screen-space
   // feature floors keep the feed safe and the head stays in the playbook's
   // 4.5-5.2-head caricature band (the drawn stack is ~4.7 heads now).
-  const HEAD_SHRINK = 0.88; // F-S16 (market review): 0.78 → 0.88 — the measured stack ran ~6.4 heads (lanky vs the in-file 4.7-5.2 target); a 13% head bump lands ≈5.7 heads, visibly stouter without retuning any pose
+  const HEAD_SHRINK = scale < 2.0 ? 0.80 : 0.88; // C4 (creative audit): side rigs drop the head one register — the bobblehead read retires while the torso widens (below) keeps the figure stout
   ctx.scale(faceS * HEAD_SHRINK * (1 - 0.12 * yawMag) * (1 + jawOpen * 0.04), faceS * HEAD_SHRINK * (1 - jawOpen * 0.04));
   // Panel round 2: the head outline yaws ±14° about the neck; the FACE
   // rotates an additional fraction of the same term about the head's own

@@ -56,6 +56,9 @@ function drawSteward(
     /** D1 (commentPrompt): a per-call lateral offset — the steward must
      *  never stand ON the scene's UI; scenes nudge him clear of it. */
     xShift?: number;
+    /** R8 (end screen): an explicit ground line — the farewell stages on
+     *  the subscribe band's top edge instead of the default host ground. */
+    groundY?: number;
     /** V15/U4a (market panel): forward the enforce pointAt clearance solve
      *  into the rig — the editorial host's presenting arm + accent strikes
      *  flatten against the reading column's edge instead of plating words. */
@@ -74,7 +77,7 @@ function drawSteward(
 ): void {
   const { ctx, W, H, t, beatT, speaking, wordTimes, wordTexts, s } = g;
   const seed = opts.seed ?? 3;
-  const groundY = HOST_GROUND(H);
+  const groundY = opts.groundY ?? HOST_GROUND(H); // R8: scenes can stage the steward off the default host ground
   // UPGRADE KIT U6 (frame-audit P0, ch7 close @19:35): at the 2.55 host rig
   // the drawn apex rode ~98px from the frame top; the camera push (≤1.12)
   // plus the faceScale boost lifted the crown INTO the fixed watermark band
@@ -788,22 +791,25 @@ export function twinNumbersScene(g: SceneCtx): void {
     }
   }
 
-  // U1/U5: the Steward arrives AFTER both numerals have landed (walk
-  // 1.2-2.9s), ground 0.70H so the shoes clear the caption band
-  // (D1 — the caption never covers feet).
-  if (phase === 'intro' && t > 1200) {
-    const walkT = t - 1200;
-    const wx = lerp(-140, W * 0.235, easeOutCubic(clamp01(walkT / 1700)));
+  // U1/U5: the Steward arrives AFTER both numerals have landed, ground 0.70H
+  // so the shoes clear the caption band (D1 — the caption never covers feet).
+  // S2 (creative audit): the walk starts at 400ms and settles by ~1.8s — the
+  // shipped 1.2s start left the first second a near-empty field (measured:
+  // 96% dark, 0.64% bright at t=0.5s). Benchmark: the first 30-45s decide
+  // the video — no empty frames in the hook.
+  if (phase === 'intro' && t > 400) {
+    const walkT = t - 400;
+    const wx = lerp(-140, W * 0.235, easeOutCubic(clamp01(walkT / 1400)));
     // FLAW-10 / U3 (visual audit — THE BYSTANDER HOLD): the intro steward
     // walked in and then stood neutral beside the numbers for the rest of
     // the hold. After the walk settles he blends into pointR — the cold
     // open's hold is presenter-presents-number, fingertip aimed at numeral
     // A's plate (the same contact grammar every data room runs).
     const arrived = Stickman.poseAt(t, { gesture: 'present', speaking: false, seed: 5, rigScale: 1.55 });
-    const holdPose = walkT > 1700
-      ? blendPose(arrived, POSES.pointR, 0.52 * easeOutCubic(clamp01((walkT - 1700) / 500)))
+    const holdPose = walkT > 1400
+      ? blendPose(arrived, POSES.pointR, 0.52 * easeOutCubic(clamp01((walkT - 1400) / 500)))
       : arrived;
-    const w = walkIn(walkT, -140, wx, 1700, holdPose, 1.55, 5); // F2: 1.4 -> 1.55 — the left third carries a person
+    const w = walkIn(walkT, -140, wx, 1400, holdPose, 1.55, 5); // F2: 1.4 -> 1.55 — the left third carries a person
     subjectHalo(ctx, wx, H * 0.70 - 130 * 1.55 * 0.6, 300 * 1.55 * 0.62, 0.38);
     logEvent(g.t - 20, g.t + 1350, 'steward-walk'); // U15 presence
     drawStickmanV2(ctx, wx, H * 0.70, 1.55, t, {
@@ -882,14 +888,22 @@ export function twinNumbersScene(g: SceneCtx): void {
       ctx.fillStyle = PALETTE.goldInk;
       ctx.textAlign = 'right';
       const mapItems = ['three gaps', 'the structures', 'the prices', 'the scorecard'];
+      // R3 (creative audit S1 — HERO-FRAME LAYOUT LAW): the map takes the
+      // TOP-RIGHT band (baseline 0.185H, right-aligned 0.945W) — measured
+      // empty: rows 100-284 on x 700-1900 carry no ink (the citation block
+      // ends at x≈680; the numerals start at 0.345H; the payoff at 0.63H).
+      // The shipped 0.28H baseline sat ON the citation line ("…investable
+      // assetsTHREE GAPS…"); the interim 0.335H/0.53H rows clipped the
+      // numeral caps / the numeral labels respectively.
+      const mapY = H * 0.185;
       let mx = W * 0.945;
       for (let mi = mapItems.length - 1; mi >= 0; mi--) {
-        ctx.fillText(mapItems[mi].toUpperCase(), mx, H * 0.28);
+        ctx.fillText(mapItems[mi].toUpperCase(), mx, mapY);
         mx -= ctx.measureText(mapItems[mi].toUpperCase()).width + 18;
         if (mi > 0) {
           ctx.fillStyle = rgba(PALETTE.gold, 0.7);
           ctx.beginPath();
-          ctx.arc(mx + 6, H * 0.28 - 10, 3.5, 0, Math.PI * 2);
+          ctx.arc(mx + 6, mapY - 10, 3.5, 0, Math.PI * 2);
           ctx.fill();
           mx -= 20;
           ctx.fillStyle = PALETTE.goldInk;
@@ -1069,8 +1083,23 @@ export function takeawaysScene(g: SceneCtx): void {
     setFont(ctx, 34, 600, FONT_UI);
     ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
     ctx.textAlign = 'left';
-    const fitD = fitTitleBlock(ctx, ttl, W * 0.135 - 78, 44, 34, 600, FONT_UI, 34);
-    fitD.lines.slice(0, 1).forEach((ln) => ctx.fillText(ln, dockX + 66, dockY + 52));
+    // S15 (creative audit): the dock label ellipsifies — the shipped
+    // slice(0,1) printed truncated mid-phrase labels ("Run the", "Tell me")
+    // that read as render bugs. A measured one-line label with a real
+    // ellipsis reads as design.
+    const dockBound = W * 0.135 - 78;
+    let dLabel = ttl;
+    if (ctx.measureText(dLabel).width > dockBound) {
+      const dWords = ttl.split(/\s+/);
+      let dAcc = dWords[0];
+      for (let dw = 1; dw < dWords.length; dw++) {
+        const dTest = `${dAcc} ${dWords[dw]}`;
+        if (ctx.measureText(`${dTest}…`).width > dockBound) break;
+        dAcc = dTest;
+      }
+      dLabel = `${dAcc}…`;
+    }
+    ctx.fillText(dLabel, dockX + 66, dockY + 52);
     ctx.restore();
   });
 
@@ -1264,7 +1293,7 @@ export function commentPromptScene(g: SceneCtx): void {
   // (benchmark: the collision guard's ≥40px camera envelope).
   const bx = W * 0.545, bw = 400, bh = 108;
   BUBBLES.forEach((b, i) => {
-    const bt2 = t - 700 - i * 380;
+    const bt2 = t - 350 - i * 300; // S17 (creative audit): the reply wall arrives with the voice — the shipped 700ms start left the right half of the comment-bait frame empty on entry
     if (bt2 <= 0) return;
     const sup2 = slideUp(bt2, 560, 30);
     const by = H * 0.296 + i * 122;
@@ -1353,11 +1382,25 @@ export function endScreenScene(g: SceneCtx): void {
   ctx.globalAlpha = sup.a;
   ctx.translate(0, sup.dy);
   card(ctx, cx, cy, cw, chh, { r: 26, glow: rgba(PALETTE.gold, 0.12) });
-  // the emblem — the column rising inside the card
+  // the emblem — R8/S16 (creative audit): 0.6 scale + the wordmark beside
+  // it — the shipped 92-unit column alone read as a giant serif "1"; the
+  // wordmark anchors it as the channel mark.
   ctx.save();
-  ctx.translate(cx + cw * 0.5, cy + chh * 0.34);
-  drawEmblem3D(ctx, 0, 0, 92, clamp01(t / 900), t, false);
+  ctx.translate(cx + cw * 0.5, cy + chh * 0.30);
+  drawEmblem3D(ctx, 0, 0, 56, clamp01(t / 900), t, false);
   ctx.restore();
+  {
+    const wmA = clamp01((t - 260) / 380);
+    if (wmA > 0) {
+      ctx.save();
+      ctx.globalAlpha = wmA;
+      setFont(ctx, 34, 800, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      ctx.textAlign = 'center';
+      ctx.fillText('BEYOND THE DOCUMENT', cx + cw * 0.5, cy + chh * 0.30 + 96); // S16 fix-2: 64 → 96 — the wordmark clears the emblem's plinth (the reviewer caught the occlusion)
+      ctx.restore();
+    }
+  }
   // WATCH NEXT chip + the next title
   const wt = clamp01((t - 500) / 400);
   if (wt > 0) {
@@ -1437,6 +1480,22 @@ export function endScreenScene(g: SceneCtx): void {
   // fighting); the presenter's goodbye lives in the VO, not in a figure
   // fighting the frame edge.
 
+  // R8/S16: the farewell steward — the film's last frame keeps its person.
+  // One wave ('warm' open-hand register per the rig's own gesture set),
+  // staged in front of the teaser card's lower-left, feet planted just
+  // above the subscribe band. Benchmark: the last 30s own the next click —
+  // the end screen keeps the character the audience followed.
+  if (t > 400) {
+    drawSteward(g, 'right', {
+      gesture: 'wave',
+      scale: 1.15,
+      xShift: -W * 0.02,
+      groundY: H * 0.885,
+      look: 0.72,
+      walkMs: 900,
+    });
+  }
+
   if (sa > 0) {
     ctx.save();
     ctx.globalAlpha = sa;
@@ -1445,7 +1504,10 @@ export function endScreenScene(g: SceneCtx): void {
     // ≈900, inside the caption pill's band (≈906+), so the film's last
     // conversion moment shipped half-plated by the karaoke text for ~4s.
     // The chapter ledger lifts the same 20px to keep the column balanced.
-    const sx = W * 0.065, sy = H * 0.735, sw = W * 0.46, sh = 84;
+    // R8/S16 (creative audit): the strip becomes a FULL-WIDTH band at
+    // 0.885H — the shipped left-only strip at 0.735H left the bottom 40%
+    // of the film's final frame as dead field (measured: 2-3% ink).
+    const sx = W * 0.065, sy = H * 0.885, sw = W * 0.87, sh = 72;
     card(ctx, sx, sy, sw, sh, { r: 18 });
     // the avatar mark
     ctx.fillStyle = rgba(PALETTE.gold, 0.2);

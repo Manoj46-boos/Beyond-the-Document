@@ -108,3 +108,6 @@ tools/stitch-dolly.mjs
 # 100-judge panel BEFORE/AFTER deliverables (PNGs, metrics — not repo content)
 download/before-after/
 .harness/
+
+# R13 (creative audit): the rendered film is a build artifact — never repo content
+dist/

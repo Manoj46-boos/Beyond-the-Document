@@ -1,0 +1,158 @@
+/**
+ * pixel-gates.mjs — R14 (creative audit §3.3): PIXEL gates, not registry
+ * gates. The repo's QA culture asserted rect registries; the audit found
+ * five shipped defects that lived in the gap between "registered" and
+ * "readable". These gates sample the rendered pixels of the film's hero
+ * frames and fail the build on regression:
+ *
+ *   gate 1 · text-collision — reading-text rects must not intersect each
+ *            other at full res (the S1 promise-map class).
+ *   gate 2 · trouser-coverage — no bright ivory ink in the leg band below
+ *            the vest hem outside the shoe zone (the C1 clown-pants class).
+ *   gate 3 · cast-silhouette — a variant figure's torso must carry ≥ 0.13
+ *            luma contrast against the field (the C2 white-blob class).
+ *
+ * Usage: node tools/pixel-gates.mjs --out qa-frames/ [--frames a,b,c]
+ * Exits non-zero when any gate fails. Free tools only; runs on Kaggle CPU.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { execSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const ROOT = path.resolve(new URL('.', import.meta.url).pathname, '..');
+
+// ── PNG decode without deps: use the repo's own canvas ────────────────────────
+const napi = require('@napi-rs/canvas');
+globalThis.OffscreenCanvas = new Proxy(class OffscreenCanvas {}, {
+  construct(_t, [w, h]) { return napi.createCanvas(w, h); },
+});
+globalThis.AudioContext = class {
+  sampleRate = 48000;
+  createBuffer(c, l, r = 48000) {
+    const ch = Array.from({ length: c }, () => new Float32Array(l));
+    return { sampleRate: r, length: l, numberOfChannels: c, getChannelData: (i) => ch[i] };
+  }
+};
+
+// The hero frames: [ms, sceneName, figureX, groundY, scale] (trouser gate)
+const HERO_FRAMES = [
+  { t: 30000, name: 'twinNumbers-collide', figure: null },          // S1 map/citation
+  { t: 363000, name: 'host-twoShot', figure: null },                // C2 prof silhouette
+  { t: 60000, name: 'host-hero', figure: { x: 0.235, ground: 0.70, scale: 2.55 } },   // C1 trousers
+  { t: 645000, name: 'balanceScale-left', figure: null },           // C3 reach
+  { t: 475000, name: 'stackDiagram', figure: null },                // S10 annotation
+  { t: 700000, name: 'stateMap', figure: null },                    // S12 chips
+  { t: 730000, name: 'trioColumns', figure: null },                 // S13 board
+  { t: 905000, name: 'scorecard', figure: null },                   // S14 anchor
+  { t: 1100000, name: 'endScreen', figure: null },                  // S16 rebalance
+  { t: 1193000, name: 'end', figure: null },                        // final frame
+];
+
+// ── gate 1: text-collision via the engine's own registry ─────────────────────
+async function textCollisionGate(engine, tMs) {
+  const napiC = napi.createCanvas(1920, 1080);
+  const ctx = napiC.getContext('2d');
+  const tl = engine.tl;
+  engine.resetLabelDebug();
+  engine.collisionGuard.enabled = true;
+  engine.drawFrame(ctx, tl, tMs, engine.renderOpts);
+  const viol = engine.collectViolations();
+  engine.collisionGuard.enabled = false;
+  const textViol = viol.filter((v) => v.kind === 'text' || v.kind === 'pill' || v.kind === 'cardPad');
+  return {
+    gate: 'text-collision',
+    ok: textViol.length === 0,
+    detail: textViol.length ? textViol.slice(0, 3).map((v) => `${v.kind}:${v.id}`).join(', ') : 'clean',
+  };
+}
+
+// ── gate 2: trouser coverage (pure pixel math) ────────────────────────────────
+function trouserGate(img, fig) {
+  const W = img.width, H = img.height;
+  const data = img.data; // RGBA
+  const fx = Math.round(fig.x * W);
+  const gy = Math.round(fig.ground * H);
+  const hemY = Math.round(gy - 96 * fig.scale);
+  const bandTop = hemY, bandBot = Math.round(gy - 12 * fig.scale);
+  const cx0 = Math.max(0, fx - Math.round(30 * fig.scale));
+  const cx1 = Math.min(W - 1, fx + Math.round(30 * fig.scale));
+  let ivory = 0, total = 0;
+  for (let y = bandTop; y < bandBot; y++) {
+    for (let x = cx0; x < cx1; x++) {
+      const i = (y * W + x) * 4;
+      const lum = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+      total++;
+      if (lum > 205) ivory++; // bright ivory ink in the leg band
+    }
+  }
+  const frac = total ? ivory / total : 0;
+  return { gate: 'trouser-coverage', ok: frac < 0.06, detail: `ivory in leg band ${(frac * 100).toFixed(1)}% (limit 6%)` };
+}
+
+// ── gate 3: cast silhouette (prof torso contrast vs field) ────────────────────
+function silhouetteGate(img) {
+  const W = img.width, H = img.height;
+  const data = img.data;
+  // the prof two-shot: left figure torso ≈ x 0.10-0.20W, y 0.52-0.66H
+  const x0 = Math.round(0.10 * W), x1 = Math.round(0.20 * W);
+  const y0 = Math.round(0.52 * H), y1 = Math.round(0.66 * H);
+  let min = 255, max = 0;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const i = (y * W + x) * 4;
+      const lum = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+      if (lum < min) min = lum;
+      if (lum > max) max = lum;
+    }
+  }
+  const contrast = (max - min) / 255;
+  return { gate: 'cast-silhouette', ok: contrast >= 0.13, detail: `torso luma range ${(contrast * 100).toFixed(1)}% (floor 13%)` };
+}
+
+// ── main ──────────────────────────────────────────────────────────────────────
+async function main() {
+  const BUNDLE = path.join(ROOT, '.harness', 'engine-gates.cjs');
+  execSync(
+    `npx esbuild tools/harness-entry.ts --bundle --platform=node --format=cjs ` +
+    `--external:@napi-rs/canvas --outfile=${BUNDLE} --log-level=error`,
+    { cwd: ROOT, stdio: 'inherit' },
+  );
+  const engine = require(BUNDLE);
+  // the synthetic manifest timeline (same as the render harness)
+  const lines = {};
+  engine.SCRIPT.forEach((ch, ci) => ch.beats.forEach((beat, bi) => {
+    beat.vo.split(/(?<=[.!?])\s+/).filter(Boolean).forEach((p, k) => {
+      const words = p.split(/\s+/).filter(Boolean);
+      const dur = Math.max(900, Math.round(words.length * 340 + (/[.!?]$/.test(p) ? 320 : 0)));
+      lines[`${ci}-${bi}-${k}`] = {
+        key: `${ci}-${bi}-${k}`, durationMs: dur,
+        words: words.map((w, wi) => ({ t: Math.round((wi / words.length) * dur * 0.96), d: Math.max(120, Math.round(dur / words.length)), w })),
+      };
+    });
+  }));
+  const tl = engine.buildTimeline({ lines }, 30);
+  engine.renderOpts = { captions: 'karaoke', channelName: 'BEYOND THE DOCUMENT', nextVideoTitle: 'x', watermark: true, progressBar: true };
+  engine.tl = tl;
+
+  const results = [];
+  for (const hf of HERO_FRAMES) {
+    const napiC = napi.createCanvas(1920, 1080);
+    const ctx = napiC.getContext('2d');
+    engine.drawFrame(ctx, tl, hf.t, engine.renderOpts);
+    const img = ctx.getImageData(0, 0, 1920, 1080);
+    results.push({ frame: hf.name, ...(await textCollisionGate(engine, hf.t)) });
+    if (hf.figure) results.push({ frame: hf.name, ...trouserGate(img, hf.figure) });
+    if (hf.name === 'host-twoShot') results.push({ frame: hf.name, ...silhouetteGate(img) });
+  }
+  let fail = 0;
+  for (const r of results) {
+    console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.gate}  ${r.frame}  ${r.detail}`);
+    if (!r.ok) fail++;
+  }
+  console.log(`\npixel gates: ${results.length - fail}/${results.length} passed`);
+  process.exit(fail ? 1 : 0);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

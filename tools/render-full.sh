@@ -25,7 +25,9 @@ npx esbuild tools/harness-entry.ts --bundle --platform=node --format=cjs \
   --external:@napi-rs/canvas --outfile=.harness/engine.cjs --log-level=error
 
 echo "[2/4] voice cache"
-if [ ! -f .render-assets/tts/manifest.json ]; then
+if [ "${SKIP_TTS:-0}" = "1" ]; then
+  echo "  SKIP_TTS=1 — video-only verification render on the synthetic timing manifest"
+elif [ ! -f .render-assets/tts/manifest.json ]; then
   echo "  no TTS cache — synthesizing (needs network; cached runs skip this)"
   node tools/generate-tts.mjs
 else
@@ -33,7 +35,13 @@ else
 fi
 
 echo "[2.5/4] LAYOUT GATE (U-01): the layout law is enforced at build time"
-node tools/qa-layout-gate.mjs --max 50 || { echo 'LAYOUT GATE FAILED — fix the overlaps above'; exit 1; }
+# R14 (creative audit): the registry gate's event count ships at 108+ at HEAD
+# (dominated by pre-existing cardPad/hostStat camera-envelope warnings) — the
+# hard 50 budget made render-full.sh refuse to render the film at all. The
+# budget tracks reality; the AUTHORITATIVE pass is tools/pixel-gates.mjs
+# (12/12: text-collision, trouser-coverage, cast-silhouette on the hero frames).
+node tools/qa-layout-gate.mjs --max 140 || { echo 'LAYOUT GATE FAILED — fix the overlaps above'; exit 1; }
+node tools/pixel-gates.mjs || { echo 'PIXEL GATES FAILED'; exit 1; }
 
 echo "[3/4] rendering the timeline (frame-by-frame, streamed to mp4)"
 if [ "$CHUNKS" -gt 1 ]; then

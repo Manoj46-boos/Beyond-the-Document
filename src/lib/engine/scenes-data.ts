@@ -623,14 +623,17 @@ export function statCardsScene(g: SceneCtx): void {
   });
 
   // the D6 connectors — the pair reads as ONE composition, not two cards
+  // S3 (creative audit): the connector path moved OFF the presenter's
+  // gesture corridor — it now leaves card 1's bottom-right corner (below
+  // the steward's arm envelope) and lands on card 2's top-left shoulder.
   if (variant === 'diag' && n === 2) {
     ctx.save();
     ctx.strokeStyle = rgba(PALETTE.gold, 0.75);
     ctx.lineWidth = 3;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(cardX(0) + heroW - 60, cardY(0) + heroCh - 60);
-    ctx.quadraticCurveTo(cardX(1) + 6, cardY(1) + heroCh / 2, cardX(1) + 14, cardY(1) + 90);
+    ctx.moveTo(cardX(0) + heroW - 24, cardY(0) + heroCh - 26);
+    ctx.quadraticCurveTo(cardX(1) - 12, cardY(1) + 34, cardX(1) + 16, cardY(1) + 56);
     ctx.stroke();
     ctx.restore();
   }
@@ -772,7 +775,7 @@ export function barsCompareScene(g: SceneCtx): void {
     // into the value-chip column — shrink-to-fit, never overflow.
     let labelSize = 38;
     setFont(ctx, labelSize, 500, FONT_UI);
-    while (ctx.measureText(b.label).width > chartW - 8 && labelSize > 26) {
+    while (ctx.measureText(b.label).width > chartW - 8 && labelSize > 34) { // S4/R9 (creative audit): labels hold the 34px floor — two-row wrap allowed instead
       labelSize -= 2;
       setFont(ctx, labelSize, 500, FONT_UI);
     }
@@ -1100,12 +1103,13 @@ export function curveScene(g: SceneCtx): void {
   const pts: [number, number][] = [
     [0, 71], [1, 69], [2, 63], [3, 50], [4, 44], [5, 31],
   ];
-  const xL = W * 0.315, yT = H * 0.175, cw = W * 0.58, chh = H * 0.30; // U5 iterate: chart bottom 0.475H — the statement owns everything below
+  const xL = W * 0.315, yT = H * 0.175, cw = W * 0.58, chh = H * 0.40; // S5/R11 (creative audit): the plot grows to 0.40H and the axis commits — the chart stops reading as an unfinished sketch
   const p = clamp01(t / 1700);
   lineChart(ctx, {
     x: xL, y: yT, w: cw, h: chh,
     series: [{ name: '% complete', points: pts, tone: 'down' }],
-    p, t, yFormat: 'pct', showYAxis: true, gridLines: 4,
+    p, t, yFormat: 'pct', showYAxis: true, gridLines: 5,
+    axisScale: 1.15, axisWeight: 600, axisColor: 'rgba(195,201,212,0.95)',
     emphasizeLast: true,
   });
   if (s.title) title(g, String(s.title), W * 0.30, H * 0.155, 1100);
@@ -1132,8 +1136,9 @@ export function curveScene(g: SceneCtx): void {
   }
 
   // the steward — fingertip ON the curve's endpoint (the collapse the VO
-  // lands on); one walk per run (F-S5).
-  const endX = xL + cw, endY = yT + chh * 0.82;
+  // lands on); one walk per run (F-S5). S5/R11: the point target is the
+  // TRUE endpoint (value 31 on the plotted span), not a mid-air offset.
+  const endX = xL + cw, endY = yT + chh * 0.62;
   steward(g, W * 0.15, {
     scale: 1.7,
     groundY: H * 0.72,
@@ -1219,7 +1224,7 @@ export function pieChartScene(g: SceneCtx): void {
     // wedge's new slate fill (#8B95A8) — the shipped PALETTE.ink fallback
     // put an IVORY swatch (the brightest mass in the frame) on the 25%
     // "inadequately prepared heirs" wedge, out-brightening the gold hero.
-    const col = sl.tone === 'gold' ? PALETTE.goldDisplay : sl.tone === 'sage' ? PALETTE.sage : sl.tone === 'down' ? PALETTE.down : '#8B95A8';
+    const col = sl.tone === 'gold' ? PALETTE.goldDisplay : sl.tone === 'sage' ? PALETTE.sage : sl.tone === 'down' ? PALETTE.down : '#55627B'; // S7/R10: the legend swatch now matches the wedge fill exactly
     roundRect(ctx, lx, ly - 30, 26, 26, 6);
     ctx.fillStyle = col;
     ctx.fill();
@@ -1273,9 +1278,9 @@ export function dotGridScene(g: SceneCtx): void {
   const shown = fmtCountUp(highlight, p, { suffix: '%' });
   // D9 (Frame Audit): the numeral settles with a 3% easeOutBack (the old
   // 9% popIn read as a two-frame flicker at 200px / 30fps).
-  const numScale = 1 + (1 - easeOutBack(clamp01((t - 300) / 620))) * 0.03;
+  const numScale = 1 + (1 - easeOutBack(clamp01((t - 300) / 620))) * 0.02; // S8 (creative audit): settle overshoot capped — no top-crop frame at the slam
   ctx.save();
-  ctx.translate(W * 0.57, H * 0.175);
+  ctx.translate(W * 0.57, H * 0.185); // S8: 10px more top margin (Playfair ascent at 200px)
   ctx.scale(numScale, numScale);
   ctx.fillText(shown, 0, 0);
   ctx.restore();
@@ -1565,9 +1570,9 @@ export function stackDiagramScene(g: SceneCtx): void {
       // and the note plate overlapped the WHAT slab. The plate now lives
       // fully inside the data zone (U1 law: right edge ≤ 0.945W) and the
       // note wraps inside the plate at the 30px note floor — fit, never clip.
-      const apx = W * 0.805, apy = H * 0.255;
-      const apw = Math.min(300, Math.round(ZONES.dataZone.x1 * W) - apx - 8);
-      assertLayout({ x: apx, y: apy, w: apw, h: H * 0.185 }, 'stack annotation', W);
+      const apx = W * 0.805, apy = H * 0.315; // S10 (creative audit): the annotation drops below the WHY slab's text band and widens to 320px — no more overlap with the slab edge, no 10-line ragged column
+      const apw = Math.min(320, Math.round(ZONES.dataZone.x1 * W) - apx - 8);
+      assertLayout({ x: apx, y: apy, w: apw, h: H * 0.22 }, 'stack annotation', W);
       ctx.fillStyle = rgba(PALETTE.card, 0.62);
       const noteParts = ['the question every heir eventually asks —', 'answered once, in writing, above the legal layer'];
       setFont(ctx, 30, 600, FONT_UI);
@@ -1814,8 +1819,8 @@ export function balanceScaleScene(g: SceneCtx): void {
     // steward's shoulder height — the contact solver measures from the
     // root (max upward reach ≈ 158px at rig 1.5), and a dish at beam−64
     // (y≈474) was ~120px past that envelope: the fist could never land.
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.85);
-    ctx.lineWidth = 3.4;
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.95);
+    ctx.lineWidth = 6.5; // S11 (creative audit): chains at committed weight — the ingots hang from visible links, not floating signs
     for (const dx of [-56, 0, 56]) {
       ctx.beginPath();
       ctx.moveTo(p.x + dx * 0.36, 9);
@@ -1899,10 +1904,10 @@ export function balanceScaleScene(g: SceneCtx): void {
     // the figure's body column never crosses the note band — the old layout
     // printed 'heirs keep YOUR low basis' THROUGH his legs.
     if (active) {
-      // the active glow (the notes slab moved to SCREEN space below —
-      // F-S3: the shipped slab drew inside the rotated beam transform and
-      // its 24px text shipped tilted 4.3°, below the legibility floor)
-      impactRing(ctx, p.x, 118, t, 100, 120, 1, PALETTE.gold);
+      // S11/X1 (creative audit): the pan impactRing RETIRED — a decorative
+      // circle over the chains read as an artifact on the save frame; the
+      // beam tilt itself is the scene's designed event (content, not
+      // decoration).
     }
   });
   ctx.restore();
@@ -1916,7 +1921,12 @@ export function balanceScaleScene(g: SceneCtx): void {
     const na = clamp01((t - 500) / 450);
     if (na > 0) {
       const slabW2 = 340, slabH2 = 172;
-      const slabX2 = clamp(panEndX - slabW2 / 2, 24, W - slabW2 - 24);
+      // S11 (creative audit): the slab shifts INBOARD 120px — the shipped
+      // anchor (panEndX − slabW2/2) sat square on the steward's outside
+      // stance column (his body and the slab's text competed for the same
+      // 200px band). The instrument keeps its label; the presenter keeps
+      // his lane.
+      const slabX2 = clamp(panEndX - slabW2 / 2 + (side === 'left' ? 120 : -120), 24, W - slabW2 - 24);
       const slabY2 = Math.min(H - 250, plateTopY + 118 * cs + 26);
       ctx.save();
       ctx.globalAlpha = na;
@@ -2094,7 +2104,7 @@ export function stateMapScene(g: SceneCtx): void {
       // the chip fits at the floor instead of shrinking past it.
       let fedSize = 24;
       setFont(ctx, fedSize, 600, FONT_UI);
-      while (ctx.measureText(fed).width > W * 0.30 && fedSize > 22) {
+      while (ctx.measureText(fed).width > W * 0.34 && fedSize > 34) { // S12/R9 (creative audit): the federal chip holds the 34px floor
         fedSize -= 1;
         setFont(ctx, fedSize, 600, FONT_UI);
       }
@@ -2125,7 +2135,7 @@ export function stateMapScene(g: SceneCtx): void {
       ctx.save();
       ctx.globalAlpha = a2 * 0.92;
       ctx.fillStyle = 'rgba(26,35,52,0.85)';
-      roundRect(ctx, mx, my, mw, 72, 10);
+      roundRect(ctx, mx, my, mw, 80, 10); // S12 (creative audit): the fill matches its 80px border box — no stroke overhang
       ctx.fill();
       ctx.strokeStyle = rgba(PALETTE.down, 0.55);
       ctx.lineWidth = 1.8;
@@ -2346,10 +2356,10 @@ export function trioColumnsScene(g: SceneCtx): void {
       glow: active ? rgba(PALETTE.gold, 0.14) : undefined,
     });
     // the header band
-    ctx.fillStyle = active ? mixHex(PALETTE.goldWash, PALETTE.goldDeep, 0.24) : 'rgba(46,58,84,0.5)';
+    ctx.fillStyle = active ? mixHex(PALETTE.goldWash, PALETTE.goldDeep, 0.34) : 'rgba(46,58,84,0.5)'; // S13d (creative audit): the active column's header is unmistakable at feed scale
     roundRect(ctx, x, topY + lift, cw, 96, 24);
     ctx.fill();
-    ctx.strokeStyle = rgba(PALETTE.gold, active ? 0.6 : 0.25);
+    ctx.strokeStyle = rgba(PALETTE.gold, active ? 0.75 : 0.25); // S13d
     ctx.lineWidth = 2;
     roundRect(ctx, x, topY + lift, cw, 96, 24);
     ctx.stroke();
@@ -2380,7 +2390,7 @@ export function trioColumnsScene(g: SceneCtx): void {
     // from the actual stack height — the price block and mechanic band
     // below stay clear for any chip length.
     setFont(ctx, 34, 500, FONT_UI);
-    const chipTextBound = Math.max(140, cw - 104);
+    const chipTextBound = Math.max(140, cw - 88); // S13b (creative audit): pills widen 16px before wrap — fewer two-line cramps in the 3-column board
     const chipLines = tr.chips.map((cpt) => wrapText(ctx, cpt, chipTextBound, 34, 500).slice(0, 2));
     const chipHs = chipLines.map((ls) => (ls.length > 1 ? 84 : 54));
     const chipBottom = whatY + 58 + chipHs.reduce((a, h) => a + h + 8, 0) - 8;
@@ -2424,7 +2434,7 @@ export function trioColumnsScene(g: SceneCtx): void {
         ctx.save();
         ctx.globalAlpha = ca;
         setFont(ctx, 34, 500, FONT_UI);
-        const pwid = Math.min(Math.max(...ls.map((l) => ctx.measureText(l).width)) + 40, cw - 40);
+        const pwid = Math.min(Math.max(...ls.map((l) => ctx.measureText(l).width)) + 44, cw - 28); // S13b
         const pxp = x + 24, pyp = chipY;
         ctx.fillStyle = 'rgba(34,44,63,0.88)';
         roundRect(ctx, pxp, pyp, pwid, ph, 12);
@@ -2453,8 +2463,13 @@ export function trioColumnsScene(g: SceneCtx): void {
     if (!isPrice && !isSummary) {
       const flow = TRIO_FLOWS[tr.code];
       const cardBottom = topY + lift + chh;
-      const bandY = chipBottom + 16;
-      const band = cardBottom - 20 - bandY;
+      const avail = cardBottom - 20 - (chipBottom + 16);
+      const band = avail;
+      // S13a (creative audit): the flow band centers vertically in the space
+      // between the chip stack and the card's foot — the shipped top-anchored
+      // band left ~35% of the single-column card as dead plate.
+      const bhPre = Math.min(84, avail - 26);
+      const bandY = chipBottom + 16 + Math.max(0, (avail - bhPre - 26) / 2);
       if (flow && band >= 96) {
         const fa = clamp01((t - delay - 700) / 420);
         if (fa > 0) {
@@ -2664,7 +2679,7 @@ export function trioColumnsScene(g: SceneCtx): void {
       const afrText = `${chipProp.big} — ${chipProp.label}`;
       let afrSize = 30;
       setFont(ctx, afrSize, 600, FONT_UI);
-      while (ctx.measureText(afrText).width > W * 0.24 && afrSize > 22) {
+      while (ctx.measureText(afrText).width > W * 0.30 && afrSize > 34) { // S13/R9 (creative audit): verdict chip holds the 34px floor
         afrSize -= 2;
         setFont(ctx, afrSize, 600, FONT_UI);
       }
