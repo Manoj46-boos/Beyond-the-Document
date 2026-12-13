@@ -20,6 +20,7 @@ import { registerFigure } from './scale-law';
 import { fitTitleBlock } from './scenes-text';
 import { declareOnScreenHeadline, reactionAt, type SceneCtx } from './scene-context';
 import { paintBg, scenePlate, chapterFamily } from './theme';
+import { consumeRetentionEvents } from './upgrades';
 
 export { sourceTag, slideUp, lerp, easeOutQuad };
 
@@ -205,7 +206,13 @@ function drawSteward(
     } else if (st5 < 500) {
       const k5 = (st5 - 160) / 340;
       const over5 = k5 < 0.55 ? easeOutCubic(k5 / 0.55) * 1.22 : 1.22 - 0.22 * easeInOutSine(clamp01((k5 - 0.55) / 0.45));
-      pose = { ...pose, lean: (pose.lean ?? 0) + 5 * over5, rAU: (pose.rAU ?? 0) + 16 * over5, rAL: (pose.rAL ?? 0) + 12 * over5, rootY: (pose.rootY ?? 0) - 2.5 * over5, headTilt: (pose.headTilt ?? 0) - 3.5 * over5 };
+      // F-H2 (market review): the strike stays at CHEST height — the old
+      // +16° boost let already-raised gestures cross the face plane (the
+      // forearm passed under the chin at <1 head-width, verified at 49.8s).
+      // The boost is clamped so the raised arm tops out below the chin line.
+      const rAUBase = pose.rAU ?? 0;
+      const rAUBoost = Math.min(16 * over5, Math.max(0, 76 - rAUBase));
+      pose = { ...pose, lean: (pose.lean ?? 0) + 5 * over5, rAU: rAUBase + rAUBoost, rAL: (pose.rAL ?? 0) + 12 * over5, rootY: (pose.rootY ?? 0) - 2.5 * over5, headTilt: (pose.headTilt ?? 0) - 3.5 * over5 };
     } else if (st5 < 920) {
       const dt5 = st5 - 500;
       const s5 = Math.sin((dt5 / 420) * Math.PI) * Math.exp(-dt5 / 210);
@@ -384,9 +391,15 @@ export function hostScene(g: SceneCtx): void {
     const profRig = 1.9;
     const react = reactionAt(g.beat.scene.sceneKey, t, g.d);
     const nodClock = Math.sin(t / 2400 + 1.3) * 0.5 + 0.5;
+    // F-H1 (market review — THE LISTENER ACTS): the prof leans IN at every
+    // sentence start and settles back through it (180ms decay on the
+    // sentence clock) — he tracks the ARGUMENT, not a sine. Benchmark:
+    // the film's own talk-cycle grammar (poseAt keys to sentences).
+    const sT = g.sentenceT ?? 0;
+    const leanIn = 0.5 * Math.exp(-sT / 300);
     const listenPose = blendPose(
       Stickman.poseAt(t, { gesture: 'crossed', speaking: false, seed: 11 }), // R3 round-2: crossed arms hold the mug LOW — the raised-mug band plated the sub line
-      POSES.wry,
+      blendPose(POSES.wry, POSES.leanIn, clamp01(leanIn + react * 0.3)),
       0.35 + 0.45 * nodClock + react * 0.2
     );
     logEvent(g.t - 20, g.t + 1350, 'companion-listen'); // R3 presence
@@ -461,6 +474,29 @@ export function hostScene(g: SceneCtx): void {
         const lw = Math.min(ctx.measureText(ln).width, colW - 60);
         registerText(`hostSub:${i}`, colX, headY + 164 + i * 56, lw, 52);
       });
+      ctx.restore();
+    }
+  }
+  // U5 (market review — SHOW WHAT THE NARRATION NARRATES): a beat can
+  // carry `s.stat` — the number the VO cites draws as an inline stat chip
+  // under the sub (the te-consequence1 "twenty percent" had no visual).
+  if (s.stat) {
+    const st = s.stat as { big: string; label: string };
+    const sa = clamp01((t - 900) / 420);
+    if (sa > 0) {
+      ctx.save();
+      ctx.globalAlpha = sa;
+      const statY = headY + 186 + wrapText(ctx, String(s.sub ?? ''), colW - 60, 42, 400).length * 56 + 30;
+      card(ctx, colX, statY, 380, 120, { r: 18 });
+      setFont(ctx, 64, 800, FONT_DISPLAY);
+      ctx.fillStyle = PALETTE.goldDisplay;
+      ctx.textAlign = 'left';
+      ctx.fillText(String(st.big), colX + 28, statY + 62);
+      setFont(ctx, 34, 500, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      const statLs = wrapText(ctx, String(st.label), 380 - 210, 34, 500);
+      statLs.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, colX + 196, statY + 48 + li * 40));
+      registerText('hostStat', colX, statY, 380, 120);
       ctx.restore();
     }
   }
@@ -656,11 +692,18 @@ export function twinNumbersScene(g: SceneCtx): void {
   // B12/U10: the intro numerals move one column right (0.44/0.72W, was
   // 0.395/0.645) — the film's two most important numbers own the center
   // and the freed left column carries the citation block above.
-  if (phase === 'intro') { ax = W * 0.44; bx = W * 0.72; aAt = 400; bAt = 1000; }
-  if (phase === 'beside') { aAt = 200; bAt = 700; }
+  // U1 (market review — COLD OPEN WITHHOLDS THE PAYOFF): numeral A exists
+  // alone through the survey beats; B's slam IS the collide payoff. The
+  // old machine showed both numbers at 0.4s/1.0s and then re-treated them
+  // as reveals for 27s — the curiosity gap the first 30s depends on
+  // (Galloway: 30-50% of viewers leave there) was spent before minute one.
+  // Benchmark: MrBeast memo — minute one is the most expensive real estate.
+  if (phase === 'intro') { ax = W * 0.44; bx = W * 0.72; aAt = 400; bAt = -1; }
+  if (phase === 'beside') { aAt = 200; bAt = -1; }
   if (phase === 'revealA') { aAt = 120; bAt = -1; }
-  if (phase === 'revealB') { aAt = -400; bAt = 120; }
-  if (phase === 'collide' || phase === 'verdict' || phase === 'reprise') { aAt = -600; bAt = -500; }
+  if (phase === 'revealB') { aAt = -400; bAt = -1; } // B named by VO, visual withheld (open loop)
+  if (phase === 'collide') { ax = W * 0.435; bx = W * 0.715; aAt = -800; bAt = 400; } // B slams WITH the collide
+  if (phase === 'verdict' || phase === 'reprise') { aAt = -800; bAt = -800; }
 
   // the collide convergence — R6 (F1): the film's namesake moment CONTACTS.
   // The numerals close in, OVERLAP ~8% for a 360ms beat at the apex, and the
@@ -676,17 +719,18 @@ export function twinNumbersScene(g: SceneCtx): void {
     // (900..1260ms) fired inside the PREVIOUS beat (phase 'revealB'), where
     // this branch never runs. The collide clock is now the BEAT clock.
     const bt = g.beatT;
-    const cp = easeInOutSine(clamp01(bt / 1100));
+    // U1: the convergence starts once B has landed (400ms slam + settle)
+    const cp = easeInOutSine(clamp01((bt - 400) / 1100));
     // settle targets keep the numerals CLEAR of each other (0.246W between
     // centers = ~70px of edge air at 218px Playfair); the 360ms apex push
     // below still kisses them for the contact beat, then they separate.
     ax = lerp(W * 0.435, W * 0.452, cp);
     bx = lerp(W * 0.715, W * 0.698, cp);
-    aAt = -800; bAt = -800;
-    const contactAt = 900;
+    aAt = -800; bAt = 400;
+    const contactAt = 1600; // U1: after B's slam + settle
     if (bt > contactAt && bt < contactAt + 360) {
       const cp2 = easeInOutSine(clamp01((bt - contactAt) / 360));
-      const push = Math.sin(cp2 * Math.PI) * 26; // overlap ~8% of a numeral width at apex
+      const push = Math.sin(cp2 * Math.PI) * 40; // F-TW1: overlap ~13% of a numeral width — a felt CONTACT, not a near-miss
       // F16 + BUG-A (visual review — THE FELT CONTACT): the shipped
       // microShake(ctx, t, contactAt, 3.2, 260) passed the CANVAS as the
       // time argument and discarded the returned offsets — the film's
@@ -715,7 +759,7 @@ export function twinNumbersScene(g: SceneCtx): void {
         bx -= Math.sin(driftT / 2100 + 1.1) * 5;
       }
       if (t - contactAt < 640) {
-        impactRing(ctx, (ax + bx) / 2, cy, t, contactAt, 320, 1, PALETTE.gold);
+        impactRing(ctx, (ax + bx) / 2, cy, t, contactAt, 320, 1.6, PALETTE.gold); // F-TW1: ring ×1.6 at the seam
         sparkles(ctx, (ax + bx) / 2, cy - 40, t, contactAt, { count: 14, radius: 190 });
       }
     }
@@ -728,8 +772,17 @@ export function twinNumbersScene(g: SceneCtx): void {
   if (aAt !== -1 || bAt !== -1) {
     // U3: each label's bound = half the center distance minus a 44px seam
     const labelBound = Math.max(180, Math.abs(bx - ax) / 2 - 44);
+    // U1: the long A-only holds fire the scheduler's accent events — a
+    // gold ring + sparkles around the live numeral instead of a frozen
+    // 8-27s stretch where only the caption moved (F-S4's dead-zone half).
+    let pulseA = false;
+    consumeRetentionEvents(g, { 'accent-swap': () => { pulseA = true; }, 'verb-swap': () => { pulseA = true; } });
     numeral(noteA, ax, aAt, 218, labelBound);
     if (bAt !== -1) numeral(noteB, bx, bAt, 218, labelBound);
+    if (pulseA && (bAt === -1 || phase === 'intro' || phase === 'beside')) {
+      impactRing(ctx, ax, cy - 40, t, t - 60, 420, 1, PALETTE.gold);
+      sparkles(ctx, ax, cy - 60, t, t - 60, { count: 8, radius: 130 });
+    }
   }
 
   // U1/U5: the Steward arrives AFTER both numerals have landed (walk
@@ -760,8 +813,12 @@ export function twinNumbersScene(g: SceneCtx): void {
   // two contradictory numbers collide).
   if (phase !== 'intro') {
     subjectHalo(ctx, W * 0.26, H * 0.72 - 130 * 1.5 * 0.6, 300 * 1.5 * 0.62, 0.38);
+    // F-TW1: during the collide the steward HOLDS the crossed refusal while
+    // the numbers converge, then POINTS at the seam the moment they contact
+    // — he participates in the payoff instead of standing beside it.
+    const collideBt = phase === 'collide' ? g.beatT : 0;
     const twinPose = Stickman.poseAt(beatT, {
-      gesture: phase === 'collide' ? 'crossed' : 'present',
+      gesture: phase === 'collide' ? (collideBt < 1600 ? 'crossed' : 'present') : 'present',
       speaking,
       seed: 5,
       sentenceId: g.sentenceId,
@@ -785,10 +842,13 @@ export function twinNumbersScene(g: SceneCtx): void {
       subject: true,
       figureTag: 'steward-twin',
       subjectGroup: g.beat.scene.sceneKey,
-      ...(phase !== 'collide' && aAt !== -1
+      ...(aAt !== -1 && (phase !== 'collide' || collideBt >= 1600)
         // F4: the touch rect shifts left of the glyph box so the fingertip
         // lands BESIDE the serif (the old rect put the finger ON the '6').
-        ? { pointAt: { x: ax - 214, y: cy - 96, w: 300, h: 180, touch: true, hand: 'point' as const } }
+        // F-TW1: on the collide, the post-contact point targets the SEAM.
+        ? { pointAt: (phase === 'collide'
+            ? { x: (ax + bx) / 2 - 150, y: cy - 96, w: 300, h: 180, touch: true, hand: 'point' as const }
+            : { x: ax - 214, y: cy - 96, w: 300, h: 180, touch: true, hand: 'point' as const }) }
         : {}),
     }, 5);
   }
@@ -930,6 +990,44 @@ export function takeawaysScene(g: SceneCtx): void {
     return;
   }
 
+  // F-TK1 (market review): the OTHER two takeaways stay on screen — docked
+  // mini-cards in the right column (the shipped focus mode erased them, so
+  // the frame stopped reading as "three things" the moment one focused).
+  // Benchmark: retention framing — the list stays visible as context.
+  // F-TK1 iterate: the docks sit in the TOP BAND right of the rail — the
+  // first placement (0.78W, mid-height) put them UNDER the steward's body
+  // (he presents from 0.86W). Two side-by-side minis at 0.50/0.645W,
+  // 0.208H, clear of the rail (ends 0.42W), the focused card (top 0.30H)
+  // and the steward (head zone 0.82W+).
+  let dockSlot = 0;
+  TAKE_TITLES.forEach((ttl, j) => {
+    if (j === focus) return;
+    const slot = dockSlot++; // F-TK1 iterate 2: a running slot counter — both docks used slot 1 and stacked
+    const dockX = W * (0.50 + slot * 0.155), dockY = H * 0.208;
+    const da = clamp01((t - 500 - j * 140) / 420);
+    if (da <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = da * 0.85;
+    card(ctx, dockX, dockY, W * 0.135, 84, { r: 14 });
+    ctx.beginPath();
+    ctx.arc(dockX + 36, dockY + 42, 20, 0, Math.PI * 2);
+    ctx.fillStyle = rgba(PALETTE.gold, 0.14);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.7);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    setFont(ctx, 34, 800, FONT_DISPLAY);
+    ctx.fillStyle = rgba(PALETTE.goldDisplay, 0.85);
+    ctx.textAlign = 'center';
+    ctx.fillText(String(j + 1), dockX + 36, dockY + 54);
+    setFont(ctx, 34, 600, FONT_UI);
+    ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+    ctx.textAlign = 'left';
+    const fitD = fitTitleBlock(ctx, ttl, W * 0.135 - 78, 44, 34, 600, FONT_UI, 34);
+    fitD.lines.slice(0, 1).forEach((ln) => ctx.fillText(ln, dockX + 66, dockY + 52));
+    ctx.restore();
+  });
+
   // the focused card — one big medallion card
   const i = focus;
   const sup = slideUp(t, 620, 40);
@@ -1032,11 +1130,17 @@ export function commentPromptScene(g: SceneCtx): void {
   const size = 80;
   setFont(ctx, size, 800, FONT_DISPLAY);
   ctx.fillStyle = PALETTE.inkDeep;
-  const lines = wrapText(ctx, q, W * 0.44, size, 800);
-  lines.slice(0, 2).forEach((ln, i) => ctx.fillText(ln, W * 0.115, H * 0.27 + i * 92));
+  // F-S10 (market review): the question FITS instead of slicing — the old
+  // wrapText(...).slice(0, 2) silently dropped the tail of a 3-line
+  // question. fitTitleBlock shrinks to the floor so the question always
+  // ends where the sentence ends.
+  const qFit = fitTitleBlock(ctx, q, W * 0.44, 2 * 92 + 20, size, 800, FONT_DISPLAY, 56);
+  const lines = qFit.lines;
+  const qLh = qFit.lh;
+  lines.forEach((ln, i) => ctx.fillText(ln, W * 0.115, H * 0.27 + i * qLh));
   ctx.restore();
   declareOnScreenHeadline(q);
-  registerText('commentQ', W * 0.115, H * 0.20, W * 0.44, lines.length * 92 + 30);
+  registerText('commentQ', W * 0.115, H * 0.20, W * 0.44, lines.length * qLh + 30);
 
   // the sub — the five layers (wrapped inside the left column too)
   if (sub) {
@@ -1046,7 +1150,7 @@ export function commentPromptScene(g: SceneCtx): void {
     setFont(ctx, 34, 600, FONT_UI);
     ctx.fillStyle = PALETTE.goldInk;
     const subLines = wrapText(ctx, sub, W * 0.40, 34, 600);
-    subLines.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, W * 0.115, H * 0.27 + lines.length * 86 + 30 + li * 42));
+    subLines.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, W * 0.115, H * 0.27 + lines.length * qLh + 30 + li * 42));
     ctx.restore();
   }
 
@@ -1060,8 +1164,9 @@ export function commentPromptScene(g: SceneCtx): void {
   // frame reads as: question block (left), reply wall (right), steward.
   const RAIL = ['Documents', 'People', 'Governance', 'Tax architecture', 'Rhythm'];
   {
-    const railY = H * 0.27 + lines.length * 86 + 30 + 2 * 42 + 26;
+    const railY = H * 0.27 + lines.length * qLh + 30 + 2 * 42 + 26;
     let cxp = W * 0.115;
+    let railRow = 0;
     RAIL.forEach((rname, i) => {
       const rt = t - 420 - i * 120;
       if (rt <= 0) return;
@@ -1069,23 +1174,27 @@ export function commentPromptScene(g: SceneCtx): void {
       ctx.save();
       ctx.globalAlpha = rs.a * 0.95;
       ctx.translate(0, rs.dy);
-      // U-8b round-2: 22px text / 14px pads / 14px gaps — the row at 24px
-      // ran ~62px into the reply wall's left edge ("Rhy" clipped, the
-      // render check); at this register the five chips fit the question
-      // column with ~40px of air before the wall.
-      setFont(ctx, 22, 600, FONT_UI);
+      // F-S8 (market review): chips ride the 34px legibility floor — pills
+      // sized to the text, and the row WRAPS inside the question column
+      // (the old single row clipped "Rhy" into the reply wall).
+      setFont(ctx, 34, 600, FONT_UI);
       const tw = ctx.measureText(rname).width;
-      const rw = tw + 28;
+      const rw = tw + 36;
+      if (cxp + rw > W * 0.115 + W * 0.44) {
+        railRow += 1;
+        cxp = W * 0.115;
+      }
+      const chipY = railY + railRow * 66;
       ctx.fillStyle = 'rgba(26,35,52,0.78)';
-      roundRect(ctx, cxp, railY, rw, 48, 24);
+      roundRect(ctx, cxp, chipY, rw, 56, 28);
       ctx.fill();
       ctx.strokeStyle = rgba(PALETTE.gold, 0.42);
       ctx.lineWidth = 1.8;
-      roundRect(ctx, cxp, railY, rw, 48, 24);
+      roundRect(ctx, cxp, chipY, rw, 56, 28);
       ctx.stroke();
       ctx.fillStyle = PALETTE.goldInk;
       ctx.textAlign = 'left';
-      ctx.fillText(rname, cxp + 14, railY + 31);
+      ctx.fillText(rname, cxp + 18, chipY + 36);
       ctx.restore();
       cxp += rw + 14;
     });
@@ -1140,7 +1249,18 @@ export function commentPromptScene(g: SceneCtx): void {
 
   // F29: the pointL fingertip rested ON the reply wall's second bubble edge —
   // the presenting gesture + a wider shift keeps the arm clear of the pills.
-  drawSteward(g, 'right', { gesture: 'present', entrance: 'none', scale: 1.7, look: -0.6, xShift: W * 0.115 }); // U-01: head dome clears the reply wall (guard: 57px graze at 0.075)
+  // F-CP1 (market review): the steward PRESENTS the reply wall — fingertip
+  // on the bubble column's edge (clearance band, not touch), so the
+  // comment-bait beat has its presenter participating. Entrance keeps the
+  // walk-once grammar (sceneT gate inside drawSteward).
+  drawSteward(g, 'right', {
+    gesture: 'present',
+    entrance: 'none',
+    scale: 1.7,
+    look: -0.6,
+    xShift: W * 0.115,
+    pointAt: { x: bx - 60, y: H * 0.296 + 10, w: bw + 60, h: 122, hand: 'point' as const, enforce: true },
+  }); // U-01: head dome clears the reply wall (guard: 57px graze at 0.075)
 }
 
 // ══════════════════════════════════════════════════════════════════════════════

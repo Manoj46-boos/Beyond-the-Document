@@ -67,9 +67,15 @@ const SCARF_DEEP = '#8C3530';
  * working rigs), the te-* chest chain variant, and the ≥2.2 vest
  * monogram (gold-on-gold mush). The count-gesture cuff stays: it is a
  * functional work cue, not decoration.
+ *
+ * U7 (market review — SIGNATURE AMPLIFICATION): the pocket-watch fob and
+ * the ≥2.2 vest monogram come back ON as the brand kit — the fob now draws
+ * at the te-* tool stagings (rig ≥ 1.0) where its size was fixed, and the
+ * monogram only at hero rigs where gold-on-gold has separation. Benchmark:
+ * the Alan-Becker one-accessory silhouette rule (nameable in 3s at 320px).
  */
-const SHOW_FOB = false;
-const SHOW_MONOGRAM = false;
+const SHOW_FOB = true;
+const SHOW_MONOGRAM = true;
 
 /**
  * PHASE 3 (Composition & value) — the figure's drawn-bbox tracker. One
@@ -866,6 +872,14 @@ export function handGlyph(
   // to exist at all.
   const HAND_SCALE = 0.62; // A2: wrist-proportional hands (mass = 1.6x wrist)
   s *= HAND_SCALE;
+  // F-S13 (market review — GLYPH TIER HYSTERESIS): detail tiers no longer
+  // pop discretely. A camera push crossing a rig threshold (1.0 / 1.25)
+  // mid-scene used to switch finger counts in one frame; each tier's
+  // ADDED detail now dissolves over a ±0.05 band around its threshold
+  // (the base mass is always drawn), so the hand reads as one continuous
+  // morph. Stateless — a pure function of rigScale.
+  const tierFade = (rs: number, T: number): number =>
+    clamp((rs - (T - 0.05)) / 0.1, 0, 1);
   const a = forearmAngle * D2R;
   // FP0 (Verdict P0 — SCREEN-SPACE HAND FLOORS): hands were sized in fixed
   // local units, so at side-host rigs the palm was ~11px and the index tip
@@ -983,12 +997,16 @@ export function handGlyph(
     // ("pre-inked glyphs drawn with finger breaks"), reading at close-up;
     // below rig 1.25 the plain mass silhouette holds (feed).
     roundRect(ctx, -s * 0.42, -s * 0.34, s * 0.56, s * 0.7, s * 0.26);
-    if (rigScale >= 1.25) {
+    if (rigScale >= 1.2) { // F-S13: detail fades in across 1.20-1.30 instead of popping at 1.25
+      const _fa = tierFade(rigScale, 1.25);
+      const _ga0 = ctx.globalAlpha;
+      ctx.globalAlpha = _ga0 * _fa;
       // P1 U2: the knuckle breaks floor into the audit's readable band —
       // the old s*0.13 bars were 2.3px at rig 1.5 (invisible: the mitt).
       for (const fy of [-0.32, -0.115, 0.09, 0.295]) {
         rrSub(ctx, s * 0.05, fy * s, s * 0.46, Math.max(s * 0.13, 5), s * 0.055);
       }
+      ctx.globalAlpha = _ga0;
     }
     ctx.restore();
     // the N extended fingers — PHASE-1: roots buried DEEP in the fist mass
@@ -1078,10 +1096,14 @@ export function handGlyph(
     ctx.rotate(a);
     ctx.beginPath();
     roundRect(ctx, -s * 0.62, -s * 0.44, s * 0.84, s * 0.9, s * 0.4);
-    if (rigScale >= 1.25) {
+    if (rigScale >= 1.2) { // F-S13: detail fades in across 1.20-1.30 instead of popping at 1.25
+      const _fa = tierFade(rigScale, 1.25);
+      const _ga0 = ctx.globalAlpha;
+      ctx.globalAlpha = _ga0 * _fa;
       for (const fy of [-0.33, -0.15, 0.03]) {
         rrSub(ctx, s * 0.02, fy * s, s * 0.44, s * 0.13, s * 0.055);
       }
+      ctx.globalAlpha = _ga0;
     }
     ctx.restore();
     // the thumb lobe — a rounded bump on the wrist side, ONE subpath of
@@ -1220,10 +1242,14 @@ export function handGlyph(
     ctx.fillStyle = col;
     ctx.beginPath();
     roundRect(ctx, -s * 0.4, -s * 0.34, s * 0.62, s * 0.7, s * 0.26);
-    if (rigScale >= 1.25) {
+    if (rigScale >= 1.2) { // F-S13: detail fades in across 1.20-1.30 instead of popping at 1.25
+      const _fa = tierFade(rigScale, 1.25);
+      const _ga0 = ctx.globalAlpha;
+      ctx.globalAlpha = _ga0 * _fa;
       for (const fy of [-0.2, -0.02, 0.16]) {
         rrSub(ctx, s * 0.02, fy * s, s * 0.4, s * 0.13, s * 0.05);
       }
+      ctx.globalAlpha = _ga0;
     }
     ctx.fill();
     // A1 (ONE LINE LANGUAGE): the pinch's folded mass takes the ink contour.
@@ -1280,7 +1306,7 @@ export function handGlyph(
   // clockwise winding, unioned by nonzero fill — turn the silhouette
   // into bump-and-notch knuckles: a hand, not a fruit, on any plane
   // (no interior lines to survive or die at feed scale).
-  if (rigScale >= 1.25) {
+  if (rigScale >= 1.25) { // F-S13 note: subpath of the single open-hand fill — alpha here is inert; hard threshold kept (fist/count/pinch details carry the fades)
     const fxc = x + Math.sin(a) * s * 0.58, fyc = y + Math.cos(a) * s * 0.58;
     const pxs = Math.sin(a + Math.PI / 2), pys = Math.cos(a + Math.PI / 2);
     for (const f of [-1, 0, 1]) {
@@ -2055,7 +2081,22 @@ export function drawStickmanV2(
   // ground (v2 layered shadow; P3-2 skew + P3-3 one-light offset inside)
   // AUDIT-ROUND-2 (fix 19): the shadow belongs to the FAR pass — it grounds
   // the figure behind anything the caller interposes between the phases.
-  if ((r.shadow ?? 1) > 0 && drawFar) groundShadowV2(ctx, 0, 0, 1, r.shadowSkew ?? 0, r.shadowRot ?? 0);
+  // F-S15 (market review): the shadow now COUNTER-APPLIES the plant
+  // squash + launch stretch pair — the old call sat inside the squash
+  // transform, so the floor visibly compressed ~18% under every foot
+  // plant (the ground bounced). The contact patch stays steady.
+  if ((r.shadow ?? 1) > 0 && drawFar) {
+    const sqA = squash > 0.001 ? squash * walkAmp : 0;
+    const stA = stretch > 0.001 ? stretch * walkAmp : 0;
+    ctx.save();
+    if (sqA !== 0 || stA !== 0) {
+      const sx = (1 + 0.15 * sqA) * (1 - 0.05 * stA);
+      const sy = (1 - 0.18 * sqA) * (1 + 0.06 * stA);
+      ctx.scale(1 / sx, 1 / sy);
+    }
+    groundShadowV2(ctx, 0, 0, 1, r.shadowSkew ?? 0, r.shadowRot ?? 0);
+    ctx.restore();
+  }
 
   const ink = PALETTE.ink;
   // AURUM: the LIMB ink is the ivory drawing ink; the FACE ink stays dark —
@@ -2656,7 +2697,14 @@ export function drawStickmanV2(
     const swy = Math.sin(t / 760 + seed * 1.3) * 0.14 + (r.walkPhase !== undefined ? Math.sin(t / 150) * 0.2 : 0);
     const kx = neckX + Math.sin(0.5 + swy * 0.5) * 20;
     const ky = neckY + 22;
-    const tx = kx + Math.sin(0.8 + swy) * 19;
+    // F-S14 (market review — SCARF FOLLOW-THROUGH): the tail tip now rides
+    // a phase-DELAYED copy of the sway clock (the knot leads, the tip
+    // chases ~115ms behind, stride coupling lags harder than idle sway).
+    // The old single-phase tail tracked the body rigidly — no secondary
+    // action at close-up. Pure function of t, scrub-safe.
+    const swyTip = Math.sin(t / 760 + seed * 1.3 - 0.9) * 0.14
+      + (r.walkPhase !== undefined ? Math.sin(t / 150 - 1.1) * 0.2 : 0);
+    const tx = kx + Math.sin(0.8 + swyTip) * 19;
     const ty = ky + 19;
     const tailSeg = (x0: number, y0: number, x1: number, y1: number, w0: number, w1: number, col: string): void => {
       ctx.strokeStyle = col;
@@ -3395,6 +3443,30 @@ export function drawStickmanV2(
   // reads "jaw open" at 320px. Computed here (before the transform
   // consumes it); the mouth block below reuses the same viseme.
   let jawOpen = 0;
+  // U2 (market review — BROW PUMP ON STRESSED WORDS): the face keeps
+  // performing during holds. The active karaoke word is hashed; ~1 in 4
+  // words ≥ 5 letters is "stressed" and pumps the brow pair +0.9 units
+  // on an 180ms decay. Pure function of (beatT, wordTimes, wordTexts),
+  // so scrub-safety holds. Benchmark: MonitorYT — micro-life on holds.
+  let browPump = 0;
+  {
+    const wt: any[] = (r as any).wordTimes ?? [];
+    const wtx: string[] = (r as any).wordTexts ?? [];
+    const bT = (r as any).beatT ?? 0;
+    let wi = -1;
+    for (let i = 0; i < wt.length; i++) {
+      const w = wt[i];
+      if (bT >= (w.t ?? 0) && bT <= (w.t ?? 0) + (w.d ?? 400)) wi = i;
+    }
+    if (wi >= 0 && wi < wtx.length) {
+      const word = String(wtx[wi] || '').replace(/[^a-zA-Z]/g, '');
+      const stressed = word.length >= 5 && (word.length * 31 + word.charCodeAt(0) * 7) % 4 === 0;
+      if (stressed) {
+        const dtw = bT - (wt[wi].t ?? 0);
+        browPump = 0.9 * Math.exp(-dtw / 180);
+      }
+    }
+  }
   {
     let vmPre: import('./stickman-v2').Viseme = 'X';
     if (r.talk && (r.talk > 0.15) && (r as any).wordTexts && (r as any).wordTimes) {
@@ -3429,7 +3501,7 @@ export function drawStickmanV2(
   // one step bigger inside the same egg silhouette; the screen-space
   // feature floors keep the feed safe and the head stays in the playbook's
   // 4.5-5.2-head caricature band (the drawn stack is ~4.7 heads now).
-  const HEAD_SHRINK = 0.78;
+  const HEAD_SHRINK = 0.88; // F-S16 (market review): 0.78 → 0.88 — the measured stack ran ~6.4 heads (lanky vs the in-file 4.7-5.2 target); a 13% head bump lands ≈5.7 heads, visibly stouter without retuning any pose
   ctx.scale(faceS * HEAD_SHRINK * (1 - 0.12 * yawMag) * (1 + jawOpen * 0.04), faceS * HEAD_SHRINK * (1 - jawOpen * 0.04));
   // Panel round 2: the head outline yaws ±14° about the neck; the FACE
   // rotates an additional fraction of the same term about the head's own
@@ -3673,8 +3745,17 @@ export function drawStickmanV2(
   // emotions that change SHAPES survive the phone gate. And P1-1
   // 'becker': white dot eyes on the solid inkDark head — the sclera swap
   // never fires (no interior clutter; the tilt + scale carry it).
-  const eyeSL = pose.eyeL ?? 1;
-  const eyeSR = pose.eyeR ?? 1;
+  // F-S17 (market review): eye-size asymmetry is a DELIBERATE expression
+  // channel — it must only fire when the pose asks for a wry squint (both
+  // eyes deviate in OPPOSITE directions). Otherwise the deviation is
+  // damped to a ±10% shared floor, so a neutral face can no longer read
+  // as a drawing error (one big eye, one small eye) at side-tier scales.
+  const rawEyeL = pose.eyeL ?? 1;
+  const rawEyeR = pose.eyeR ?? 1;
+  const wryEyes = (rawEyeL < 0.85 && rawEyeR > 1.05) || (rawEyeR < 0.85 && rawEyeL > 1.05);
+  const damp = (v: number): number => (wryEyes ? v : clamp(1 - Math.max(0, 1 - v) * 0.32, 0.9, 1.1));
+  const eyeSL = damp(rawEyeL);
+  const eyeSR = damp(rawEyeR);
   // AUDIT-ROUND-2 (fix 9 — FACE FLOOR AT SCALE): the dot eyes at the
   // standard host rig scale (2.05) were 5.4 rig units — ~11px radius at
   // 1080p, under 2px at the 320px feed gate ("the smile/eyes collapse
@@ -3866,20 +3947,11 @@ export function drawStickmanV2(
     ctx.lineTo(19 + eyeDX, lidY);
     ctx.stroke();
   }
-  // A4 FIX (100-JUDGE PANEL REPORT §2.1 — THE MID-FACE ANCHOR): below rig
-  // 1.4 the egg carried no feature between the glasses wire and the mouth —
-  // the ~30px band read as "wire glasses on an egg". A one-stroke nose hint
-  // (a short inkDark tick at 45% alpha) lands from rig 1.4 up: the face gains a
-  // mid-line anchor at exactly the stagings where the band overcrowds.
-  if (!becker && scale >= 1.4) {
-    ctx.strokeStyle = rgba(inkDark, 0.45);
-    ctx.lineWidth = Math.max(1.8, featureFloor(2.6));
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(eyeDX * 0.35, 2);
-    ctx.quadraticCurveTo(eyeDX * 0.35 + 2.2, 8, eyeDX * 0.35 - 0.8, 11.5);
-    ctx.stroke();
-  }
+  // F-S1 (market review — DOUBLE NOSE): the mid-face anchor RETIRES. The
+  // 'owned face' nose above already draws at every rig the film stages
+  // (side tier 1.45-1.8, host 2.42 — all ≥ 1.4), so this second stroke
+  // landed ON TOP of it: two noses on one face, verified on camera at
+  // both scales. One nose, one face. The becker head stays nose-free.
   // PHASE-1 VISUAL AUDIT (Fix 4 — ONE DOMINANT BROW CHANNEL, report
   // Phase 1 "Face"): the face carried THREE competing brow systems — the
   // becker white double-arc, the 3-shape switch (neutral / surprise-arch /
@@ -3892,7 +3964,10 @@ export function drawStickmanV2(
   // the same geometry on every head type (inkDark, ivory, becker).
   const browEmo = surprise - concerned;
   const drawBrow = (dir: number): void => {
-    const bRaise = pose.browRaise * AMP.browTravelPx;
+    // U2 (market review): the stressed-word pump rides the SAME brow
+    // channel — +0.9 units of shared lift, decayed 180ms (see browPump
+    // computation above). Never fights browEmo curvature.
+    const bRaise = pose.browRaise * AMP.browTravelPx + browPump * 1.0;
     const bAng = pose.browAngle * D2R;
     const x0 = dir * (8 + eyeDX), x1 = dir * (24 + eyeDX);
     // B4 RE-SPEC (Visual Quality Audit §3.1 — BROWS RIDE THE GLASSES): the

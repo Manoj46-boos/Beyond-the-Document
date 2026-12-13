@@ -93,9 +93,14 @@ export function pickShortMoments(tl: Timeline): ShortSpec[] {
     durMs: number,
     hooks: string[],
     cropX = 0.22,
-    lead = 300
+    lead = 300,
+    // F-SH1 (market review): optional sceneKey binding — a scene TYPE can
+    // repeat with different charts; the readiness Short must bind to the
+    // beat whose chart carries ITS stat (pe-heirs), not the first
+    // barsCompare (the completion-anatomy chart, a different dataset).
+    key?: string
   ): ShortSpec | null => {
-    const b = byType(type);
+    const b = key ? tl.beats.find((x) => x.beat.scene.sceneKey === key) : byType(type);
     if (!b) return null;
     return { startMs: b.startMs + lead, durMs, title, hooks, cropX, native };
   };
@@ -111,7 +116,7 @@ export function pickShortMoments(tl: Timeline): ShortSpec[] {
       ['one flawed 1987 study', 'the myth causes what it predicts'], 0.22),
     // the readiness gap bars — heirs are not prepared
     mk('barsCompare', 'Only 20% of heirs are "very prepared".', 'stats', 36_000,
-      ['the readiness gap is measured', '45% fear their heirs lack experience'], 0.05),
+      ['the readiness gap is measured', '45% fear their heirs lack experience'], 0.05, 300, 'pe-heirs'),
     // the balance scale — the central post-2025 trade-off
     mk('balanceScale', 'Gift now, or hold until death?', 'stats', 38_000,
       ['step-up vs estate inclusion', 'the wrong gift trades one tax for another'], 0.16),

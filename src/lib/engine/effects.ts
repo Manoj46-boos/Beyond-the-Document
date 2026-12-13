@@ -483,7 +483,7 @@ export function lightVignette(ctx: CanvasRenderingContext2D, W: number, H: numbe
   // B6 (market review — TRANSCODE-SAFE VIGNETTE): 0.42 → 0.30 — on the
   // light ivory palette the 0.42 ring reads as dirt after the platform
   // re-encode; 0.30 keeps the pushed-in focus without the fog.
-  g.addColorStop(1, rgba(PALETTE.shadow, 0.30 * strength));
+  g.addColorStop(1, rgba(PALETTE.shadow, 0.42 * strength)); // U9: corner depth lifted (0.30 → 0.42) — still subtle at strength 0.38-0.48
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
 }
@@ -1215,7 +1215,10 @@ export function floatCoins(
 export function microShake(t: number, t0: number, amp?: number): { dx: number; dy: number } {
   logEvent(t0, t0 + 450, 'microShake'); // U15
   const age = t - t0;
-  if (age < 0 || age > 60) return { dx: 0, dy: 0 };
+  // F-S18: the gate now MATCHES the decay window (80ms) — the old 60ms
+  // gate cut the shake while the sine was still at ~0.71 amplitude and
+  // every reveal stopped mid-shake with a 1-frame pop.
+  if (age < 0 || age > 80) return { dx: 0, dy: 0 };
   const decay = Math.sin((age / 80) * Math.PI);
   const f = Math.floor(t / 33.33);
   const a = amp ?? AMP.microShakePx;

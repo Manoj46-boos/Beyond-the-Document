@@ -112,7 +112,10 @@ export function drawCaptions(
   // looks like a rendering bug". Continuation now announces itself with
   // the DESIGNED mark (drawContMark above): drawn chevrons, brand-quiet —
   // a deliberate device, not a font truncating a string.
-  const MARK_W = 0; // PHASE 2: the arrow reserve retires with the arrows
+  // F-S20 (market review): the reserve returns — but as three quiet gold
+  // dots, NOT the retired «» chevrons the panels twice read as player
+  // chrome. A width-dropped or windowed-out tail announces itself.
+  const MARK_W = 20;
   const ellW = continued ? MARK_W : 0;
   // trails starts from the window math and is RE-AFFIRMED after any
   // display-side tail drop below ("never drop clause tails"): a clause
@@ -315,6 +318,16 @@ export function drawCaptions(
       }
       x += ctx.measureText(w.w).width + spaceW;
     }
+    // F-S20: the continuation mark — three gold dots after the last row's
+    // final word when a tail was dropped or the window continues.
+    if (last && trails && trlW > 0) {
+      ctx.fillStyle = rgba(PALETTE.gold, 0.75);
+      for (let di = 0; di < 3; di++) {
+        ctx.beginPath();
+        ctx.arc(x + 8 + di * 9, y + 4, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   });
   ctx.restore();
 }
@@ -336,7 +349,11 @@ export function drawChapterCard(
   // 400-900ms, the rail fills 900-1500ms, fade 1500-1800ms. (dur=1800;
   // the second half of the card overlays the opening scene's entrance —
   // see timeline.ts CHAPTER_CARD_COST.)
-  const p = clamp01(t / Math.min(dur, 500));
+  // F-S21 (market review): the card's own ramp is delayed 240ms so the
+  // director's chapterEntry iris/wipe (0-380ms) draws THROUGH a still-
+  // translucent card — chapters 1-7 get their designed entry back
+  // (the card used to hit ~full opacity at ~360ms and cover it).
+  const p = clamp01((t - 240) / Math.max(1, Math.min(dur - 240, 500)));
   const out = clamp01((t - (dur - 300)) / 300);
   const a = Math.min(1, p * 1.4) * (1 - easeInOutSine(out));
   ctx.save();

@@ -48,7 +48,10 @@ const SCENE_KIND: Record<string, EmitterKind> = {
   stampCard: 'mist',
   quoteCard: 'mist',
   // the conviction register — warm embers
-  bigText: 'none', // statement frames own the frame — typography gets none
+  // F-S11/U4 (market review): statement frames still own the frame, but a
+  // sparse cool-mist register keeps 6-9s holds alive (MonitorYT: life on
+  // holds, not churn) — mist is the lowest-alpha emitter by design.
+  bigText: 'mist',
   takeaways: 'ember',
   endScreen: 'ember',
   commentPrompt: 'gold',

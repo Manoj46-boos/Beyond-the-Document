@@ -237,7 +237,7 @@ if (argv.includes('--clip')) {
   if (mixWav) ffArgs.push('-ss', String(a / 1000), '-t', String(durMs / 1000), '-i', mixWav);
   ffArgs.push(
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
-    ...(mixWav ? ['-c:a', 'aac', '-b:a', '192k', '-shortest'] : []),
+    ...(mixWav ? ['-c:a', 'aac', '-b:a', '256k', '-shortest'] : []),
     // H1 (Frame Audit): +faststart on EVERY encode path — moov moves to the
     // head so seek previews work on HF/YouTube (the chunked path in
     // render-full.sh already had it; the single-pass path now matches).
@@ -259,7 +259,7 @@ if (argv.includes('--clip')) {
   if (mixWav) ffArgs2.push('-ss', String(a / 1000), '-t', String(durMs / 1000), '-i', mixWav);
   ffArgs2.push(
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
-    ...(mixWav ? ['-c:a', 'aac', '-b:a', '192k', '-shortest'] : []),
+    ...(mixWav ? ['-c:a', 'aac', '-b:a', '256k', '-shortest'] : []),
     // H1: the frame-directory encode path carries +faststart too
     '-movflags', '+faststart',
     outFile,

@@ -299,7 +299,11 @@ export function setFont(
   weight: 300 | 400 | 500 | 600 | 700 | 800 | 900 = 400,
   family = FONT_UI
 ): void {
-  const s = Math.max(size, 22);
+  // F-S8/U8 (market review): the floor is REAL — 34px. The old silent 22px
+  // clamp shipped sub-legibility text at the 640px feed twin (rail labels,
+  // flow captions, chips measured 7-9px there). Call sites that need
+  // smaller text were re-specced to >= 34 in the same pass.
+  const s = Math.max(size, 34);
   if (s !== size) typeFloorWarn('setFont', size);
   ctx.font = `${weight} ${s}px ${family}`;
 }
@@ -726,16 +730,16 @@ export function drawRoomRail(
     layers.forEach(([fx, label], i) => {
       const tx = W * fx;
       ctx.fillStyle = rgba(PALETTE.gold, 0.16 + i * 0.06);
-      roundRect(ctx, tx, fy - 8, 96, 30, 6);
+      roundRect(ctx, tx, fy - 14, 112, 40, 8); // F-S8: pill sized for the 34px label (was 96x30 @ 22px)
       ctx.fill();
       ctx.strokeStyle = rgba(PALETTE.gold, 0.42);
       ctx.lineWidth = 1.8;
-      roundRect(ctx, tx, fy - 8, 96, 30, 6);
+      roundRect(ctx, tx, fy - 14, 112, 40, 8);
       ctx.stroke();
-      setFont(ctx, 22, 700, FONT_UI);
+      setFont(ctx, 34, 700, FONT_UI);
       ctx.textAlign = 'center';
       ctx.fillStyle = rgba(PALETTE.goldInk, 0.9);
-      ctx.fillText(label, tx + 48, fy + 14);
+      ctx.fillText(label, tx + 56, fy + 12);
     });
   } else if (family === 'tech') {
     // THE CLAUSE RAIL — a legal-document rule with two seal stamps

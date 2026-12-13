@@ -70,6 +70,10 @@ export type SceneDrawer = (g: SceneCtx) => void;
 // down for any karaoke window whose words already sit on screen in the
 // serif. The director resets the registry per frame, so a headline only
 // ever suppresses captions on ITS OWN frame — scrub-safe, deterministic.
+// F-CD1 (market review): the E3 note below is the STALE half of this
+// history — R5's follow-up (the live comment on the constant) re-lowered
+// the threshold to 0.7 on purpose: case-variant headline matches must
+// dedup. Code and comment now agree: INTENDED = 0.7.
 // E3 (Frame Audit): 0.6 → 0.85 — partial matches no longer stand the
 // captions down mid-sentence; muted-feed viewers keep the spoken words
 // unless the headline genuinely IS the caption. Benchmark: the report's
@@ -145,13 +149,17 @@ export const REACTIONS: Record<string, ReactionSpec> = {
  * the SAME clock and can never drift apart. 320ms ease in / hold / 320ms
  * ease out; the window clamps to stay inside the group.
  */
-export function reactionAt(sceneKey: string, gt: number, d: number): number {
+export function reactionAt(sceneKey: string, gt: number, d: number, ampScale = 1): number {
   const spec = REACTIONS[sceneKey];
   if (!spec) return 0;
   const dur = Math.min(spec.durMs, Math.max(900, d * 0.3));
   let start = Math.max(1400, d * spec.atFrac);
   start = Math.min(start, Math.max(800, d - dur - 250));
-  return window4(gt, start, start + 320, start + dur - 320, start + dur);
+  // F-S7 (market review): ampScale — re-split groups (every 12s inside a
+  // long run) run the SAME reaction envelope at 35% with no DOF/veil
+  // repeats in the director. The old per-group envelope re-fired the full
+  // close-up every split: a pattern interrupt turned tic.
+  return window4(gt, start, start + 320, start + dur - 320, start + dur) * ampScale;
 }
 
 /**

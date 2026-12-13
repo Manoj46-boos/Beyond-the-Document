@@ -25,7 +25,7 @@ import { resetPropLedger, resetPropDraws } from './scene-props';
 import { hostScene, twinNumbersScene, endScreenScene, commentPromptScene, takeawaysScene } from './scenes-host';
 import {
   statCardsScene, barsCompareScene, splitNumbersScene, pieChartScene, dotGridScene,
-  stackDiagramScene, balanceScaleScene, stateMapScene, trioColumnsScene,
+  stackDiagramScene, balanceScaleScene, stateMapScene, trioColumnsScene, curveScene,
 } from './scenes-data';
 import {
   bigTextScene, stampCardScene, quoteCardScene, scorecardScene,
@@ -50,6 +50,7 @@ export const SCENES: Record<string, SceneDrawer> = {
   stampCard: stampCardScene,
   quoteCard: quoteCardScene,
   scorecard: scorecardScene,
+  curve: curveScene, // U5: the descending completion curve (da-curve)
 };
 
 export interface RenderOptions {
@@ -111,7 +112,10 @@ function computeGroups(tl: Timeline): Group[] {
   // exactly the reframe/reset machinery the camera grammar, exits,
   // bokeh/particle phase and reaction clock already run on at every
   // group start. Deterministic: a pure function of the timeline.
-  const SCENE_CAP_MS = 12000;
+  // U4 (market review — LIFE ON HOLDS): the group cap drops 12s → 9s.
+  // More seams = more whip-truck/punch/exit events per minute; holds
+  // between narrative beats never exceed ~9s without camera life.
+  const SCENE_CAP_MS = 9000;
   // pass 1 — build the run of consecutive beats sharing a sceneKey,
   // collecting all sentence seams as candidate boundaries.
   let i = 0;
@@ -493,7 +497,10 @@ function cameraV2(
   // genuinely different camera composition, which is exactly what the
   // parked-hold findings sampled. The guard's EXACT-camera pass is the
   // referee for the wider envelope.
-  if (groupDur >= 12000 && reactionAt(sceneKey, gt, groupDur) === 0) {
+  // U4 (market review): the mid-scene reframe fires on every >= 8s group
+  // whose window is clear of the reaction (the old >= 12000 trigger was
+  // unreachable once the cap landed at exactly 12000 — dead design).
+  if (groupDur >= 8000 && reactionAt(sceneKey, gt, groupDur, resplit ? 0.35 : 1) === 0) {
     const reP = clamp01((gt - groupDur * 0.5) / 2400);
     if (reP > 0) {
       const dir = groupIdx % 2 === 0 ? 1 : -1;
@@ -529,7 +536,10 @@ function cameraV2(
   // so those run gentler and let the face close-up carry the emotion;
   // fundSplit's right-column host can take the full travel. The guard
   // sweep (tools/render-check.mjs, dense exit/mid grid) is the referee.
-  const rP = reactionAt(sceneKey, gt, groupDur);
+  // F-S7 (market review): re-split groups (12s caps inside a long run)
+  // run the reaction envelope at 35% — the full close-up fires ONCE per
+  // scene run, not once per 12s group.
+  const rP = reactionAt(sceneKey, gt, groupDur, resplit ? 0.35 : 1);
   // the pre-reaction camera (the reaction beat is guard-exempt — see the
   // guardCamState publish below the exit grammar)
   const prX = camX, prY = camY, prS = camScale;
@@ -1075,7 +1085,7 @@ export function drawFrame(
     // the close-up: the reaction veil. DOF recedes to 0.8, the veil to 0.22
     // (still a true close-up read — the face-zone disc stays sharp), and the
     // exit K-wipe YIELDS while a reaction is live (one transition at a time).
-    const rP = reactionAt(beat.beat.scene.sceneKey, gt, groupDur);
+    const rP = reactionAt(beat.beat.scene.sceneKey, gt, groupDur, group.resplit ? 0.35 : 1); // F-S7: one full close-up per run
     if (rP > 0.04) {
       const spec = REACTIONS[beat.beat.scene.sceneKey];
       const sc = camState.scale;
@@ -1131,7 +1141,13 @@ export function drawFrame(
             return nextBeat ? nextBeat.chapter !== beat.chapter : true;
           })()
         : true;
-    const exitStyle = ((gIdx % 3) + 3) % 3;
+    // F-S6 (market review): ONE exit rotation. The dissolve block ran its
+    // own %3 while the camera ran %4 — seams either stacked a silk sweep
+    // on a live lift/truck/walk exit, or held the camera for a K-wipe
+    // that never drew (bare hard cuts). The dissolve now consumes the
+    // SAME style index as the camera: style 2 is the only K-wipe, and
+    // it is the only style whose camera holds.
+    const exitStyle = group.resplit ? 2 : ((gIdx % 4) + 4) % 4;
     let white = 0;
     if (groupDur > 1400) {
       const exitP = clamp01((gt - (groupDur - 420)) / 420);
@@ -1247,7 +1263,10 @@ export function drawFrame(
   const isDataScene = !isHostScene && !isStatementType &&
     ['statCards', 'barsCompare', 'splitNumbers', 'pieChart', 'dotGrid',
      'stackDiagram', 'balanceScale', 'stateMap', 'trioColumns'].includes(beat.beat.scene.type);
-  drawCaptions(ctx, W, H, t, tl.captionLines, {
+  // F-ES1 (market review): the end screen's subscribe strip occupies the
+  // caption band — captions stand down there (the hold carries no new
+  // narration worth reading over the strip).
+  if (beat.beat.scene.type !== 'endScreen') drawCaptions(ctx, W, H, t, tl.captionLines, {
     mode: opts.captions,
     maxRows: isOneRowScene || isDataScene ? 1 : 2,
     maxWords: isOneRowScene ? 5 : 6, // S9: quieter windows
@@ -1336,11 +1355,15 @@ export function drawFrame(
     // the grain overlay was the stack's fourth whisper layer over the floor
     // band — one register down across every scene class (the texture stays;
     // the sum stops reading as a dirty lower third).
+    // U9 (market review): the register now MATCHES the stated intent —
+    // reading surfaces (data charts, serif plates) run the LEAST grain;
+    // figure/statement frames carry the texture. data 0.16→0.09,
+    // figure 0.14→0.12, statement 0.10→0.14.
     const grainAlpha =
       ['host', 'twinNumbers', 'takeaways', 'endScreen', 'commentPrompt',
-       'stampCard', 'quoteCard'].includes(sceneType) ? 0.14
-      : sceneType === 'bigText' || sceneType === 'scorecard' ? 0.10
-      : 0.16;
+       'stampCard', 'quoteCard'].includes(sceneType) ? 0.12
+      : sceneType === 'bigText' || sceneType === 'scorecard' ? 0.14
+      : 0.09;
     drawGrain(ctx, W, H, grainAlpha, t);
   }
   // B15 (MINT MONOTONY): the mint rooms carry the mud complaint — the

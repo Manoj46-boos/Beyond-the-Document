@@ -142,6 +142,13 @@ export const POSES: Record<string, Pose> = {
   windup: { ...base(), rAU: -22, rAL: -26, lAU: 16, lAL: 12, lean: -5, rootY: 4, headTilt: -2, browRaise: 0.3 },
   windupL: { ...base(), lAU: -22, lAL: -26, rAU: 16, rAL: 12, lean: 5, rootY: 4, headTilt: 2, browRaise: 0.3 },
   present: { ...base(), lAU: -26, lAL: -32, rAU: 54, rAL: 76, smile: 0.5, lean: 2, lLU: -8, rLU: 9, rLL: 6 }, // PHASE-1: the mitten presents
+  // U7 (market review — SIGNATURE AMPLIFICATION): two-hand gesture entries
+  // for the rotation. doublePoint: BOTH hands sweep toward the data — the
+  // "look at BOTH numbers" beat (twinNumbers collide, splitNumbers compare);
+  // left arm mirrors the right's forward arc (left register is sign-flipped,
+  // see shrug/aha). palmOpen: the flat presenting hand (data rooms).
+  doublePoint: { ...base(), lAU: -50, lAL: -70, rAU: 54, rAL: 76, smile: 0.55, lean: 3, browRaise: 0.5, lLU: -10, lLL: -6, rLU: 9, rLL: 6 },
+  palmOpen: { ...base(), lAU: -30, lAL: -46, rAU: 44, rAL: 64, smile: 0.5, lean: 2, browRaise: 0.3, lLU: -10, rLU: 10, rLL: 7, rHand: 'open' },
   think: { ...base(), rAU: 14, rAL: 150, lAU: -14, lAL: -10, headTilt: 5, browRaise: 0.35 },
   // A4 FIX: the shrug was a matched double splay (lAU -66 / rAU 68, both
   // elbows folded flat) — the same mannequin V at shoulder height. A shrug
@@ -1605,7 +1612,10 @@ export function take(pose: Pose, t: number, t0: number): Pose {
     lean: (pose.lean ?? 0) + 2.4 * bounce,
     rootY: (pose.rootY ?? 0) + 1.5 * bounce,
     // the blink: closed through the overshoot, opening across the settle
-    blinkT: dt < 200 ? 0 : undefined,
+    // F-S12 (market review): the consumer reads blinkT as CLOSURE
+    // (stickman-v2 draw: closed = max(closed, pose.blinkT ?? 0)) — the old 0
+    // meant "eyes forced OPEN" and the take's recognition blink never fired.
+    blinkT: dt < 200 ? 1 : undefined,
   };
 }
 
@@ -1652,7 +1662,8 @@ export function heroTake(pose: Pose, t: number, t0: number): Pose {
     headTilt: (pose.headTilt ?? 0) - 6 * bounce,
     lean: (pose.lean ?? 0) + 4.5 * bounce,
     rootY: (pose.rootY ?? 0) + 2.5 * bounce,
-    blinkT: dt < 200 ? 0 : undefined,
+    // F-S12 (market review): same consumer semantics as take() — 1 = closed.
+    blinkT: dt < 200 ? 1 : undefined,
   };
 }
 

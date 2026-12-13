@@ -93,16 +93,25 @@ function stewardText(
   if (opts.seat) {
     const perchY = groundY - 58 * scale;
     ctx.save();
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.30);
-    ctx.lineWidth = 3;
-    ctx.lineCap = 'round';
+    // F-SR1 (market review — NO INVISIBLE CHAIR): the perch was a 0.30-alpha
+    // gold hairline the feed twin erased — the sitBack pose read as a man
+    // sitting on nothing (verified at 1000s). The stool now draws as
+    // furniture: a filled seat slab + legs at the card style.
+    ctx.fillStyle = 'rgba(26,35,52,0.9)';
+    roundRect(ctx, ex - 110 * scale * 0.62, perchY - 9, 220 * scale * 0.62, 18, 9);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
+    ctx.lineWidth = 2.6;
+    roundRect(ctx, ex - 110 * scale * 0.62, perchY - 9, 220 * scale * 0.62, 18, 9);
+    ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(ex - 120 * scale * 0.62, perchY);
-    ctx.lineTo(ex + 120 * scale * 0.62, perchY);
-    ctx.moveTo(ex - 100 * scale * 0.62, perchY);
-    ctx.lineTo(ex - 100 * scale * 0.62, perchY + 26 * scale * 0.62);
-    ctx.moveTo(ex + 100 * scale * 0.62, perchY);
-    ctx.lineTo(ex + 100 * scale * 0.62, perchY + 26 * scale * 0.62);
+    ctx.moveTo(ex - 92 * scale * 0.62, perchY + 8);
+    ctx.lineTo(ex - 92 * scale * 0.62, perchY + 30 * scale * 0.62);
+    ctx.moveTo(ex + 92 * scale * 0.62, perchY + 8);
+    ctx.lineTo(ex + 92 * scale * 0.62, perchY + 30 * scale * 0.62);
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
     ctx.stroke();
     ctx.restore();
   }
@@ -291,6 +300,15 @@ export function bigTextScene(g: SceneCtx): void {
       hand: 'point',
     },
   });
+
+  // U4/F-S11 (market review — LIFE ON HOLDS): statement holds fire the
+  // scheduler's accent events — a gold ring on the live line instead of
+  // 6-9s where only the caption moved. Benchmark: MonitorYT — interrupts
+  // land BEFORE predicted drop-offs, at low amplitude.
+  consumeRetentionEvents(g, {
+    'accent-swap': () => impactRing(ctx, centerX, H * 0.44, g.t, g.t - 120, 190, 1, PALETTE.gold),
+    'take': () => impactRing(ctx, centerX, H * 0.44, g.t, g.t - 60, 130, 1, PALETTE.gold),
+  });
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -393,9 +411,15 @@ export function stampCardScene(g: SceneCtx): void {
     // U3: the beat's gesture rides through (pe-myth2 = facepalm — the
     // dismay body, not a presenting smile, on the myth-debunk beat).
     gesture: (s.gesture as string) ?? undefined,
-    walkFrom: Math.max(W * 0.06, stewardMark - W * 0.16),
+    walkFrom: g.sceneT < 1400 ? Math.max(W * 0.06, stewardMark - W * 0.16) : undefined, // F-S5: one walk per RUN
     walkMs: 950,
     pointAt: { x: Math.min(cx - pw / 2 - 74, stewardMark + 320), y: cy + ph / 2 - 40, w: pw - 12, h: ph * 0.6, touch: true, hand: 'point' }, // U-01: fingertip beside the stamp text (28px graze at +6)
+  });
+
+  // U4/F-S11 (market review): stamp holds fire the accent events too.
+  consumeRetentionEvents(g, {
+    'accent-swap': () => impactRing(ctx, cx, cy - 40, g.t, g.t - 120, 170, 1, PALETTE.gold),
+    'prop': () => impactRing(ctx, cx, cy + ph / 2, g.t, g.t - 60, 120, 1, PALETTE.gold),
   });
 }
 
@@ -478,6 +502,11 @@ export function quoteCardScene(g: SceneCtx): void {
     }
     return fs;
   };
+  // F-S10 (market review): the line PITCH fits the quote — the fixed 76px
+  // pitch ran a 5-line quote's tail past the panel bottom into the caption
+  // band. Long quotes compress pitch + lift the start; short keep the air.
+  const qPitch = lines.length >= 5 ? 60 : lines.length === 4 ? 68 : 76;
+  const qStart = by + (lines.length >= 4 ? 178 : 200);
   lines.forEach((ln, i) => {
     // F11 round-2: the TEXT enters with the panel now (160ms + 160ms stagger,
     // 300ms fade — was 380ms + 260ms stagger, which kept the panel empty for
@@ -490,14 +519,14 @@ export function quoteCardScene(g: SceneCtx): void {
     setFont(ctx, qFs, 700, FONT_DISPLAY);
     ctx.fillStyle = i === lines.length - 1 ? PALETTE.goldDisplay : PALETTE.inkDeep;
     ctx.textAlign = 'left';
-    ctx.fillText(ln, W * 0.345, by + 200 + i * 76);
-    registerText(`quote:${i}`, W * 0.34, by + 160 + i * 76, W * 0.52, 64);
+    ctx.fillText(ln, W * 0.345, qStart + i * qPitch);
+    registerText(`quote:${i}`, W * 0.34, qStart - 40 + i * qPitch, W * 0.52, 64);
     ctx.restore();
   });
   declareOnScreenHeadline(lines.join(' '));
 
   // the pull-quote bar — draws top→bottom on the left edge
-  const barH = (lines.length * 76 + 40) * clamp01((t - 300) / 700);
+  const barH = (lines.length * qPitch + 40) * clamp01((t - 300) / 700);
   ctx.strokeStyle = PALETTE.gold;
   ctx.lineWidth = 5;
   ctx.lineCap = 'round';
@@ -672,9 +701,19 @@ export function scorecardScene(g: SceneCtx): void {
   ctx.fillStyle = PALETTE.goldInk;
   ctx.textAlign = 'left';
   ctx.fillText('THE FIVE-LAYER TEST', W * 0.285, H * 0.135);
-  // the "screenshot this" chip
+  // the "screenshot this" chip — F-ST1 (market review): gated fade-in, no
+  // full-alpha pop at t=0 (the chip used to land before the frame did).
   if (focus >= 0) {
-    chip(ctx, 'SCREENSHOT THIS', W * 0.62, H * 0.112, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.55) }); // U-01: 140px right-edge margin (camera-proof)
+    const chipA = clamp01((t - 500) / 380);
+    if (chipA > 0) {
+      ctx.save();
+      ctx.globalAlpha *= chipA;
+      // F-SR2 (market review): the chip lifts to the top band on focus
+      // beats — it used to share the 0.112H row with the focus-4 verdict
+      // line's glyph band (x 1190-1450 vs the verdict's 860-1560 span).
+      chip(ctx, 'SCREENSHOT THIS', W * 0.62, H * 0.062, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.55) }); // U-01: 140px right-edge margin (camera-proof)
+      ctx.restore();
+    }
   }
   ctx.restore();
 
@@ -692,7 +731,11 @@ export function scorecardScene(g: SceneCtx): void {
   // save-frame's rows breathe; all five rows + desc still end above the
   // caption band (178 + 5×116 + 76 = 834 < 906 pill top). Benchmark: the
   // report's R6 law and the film's own D3 caption-guard bound.
-  const rowH = focus >= 0 ? 122 : 118; // U-08: +14px so two 38px desc lines live INSIDE the plate (line 2 no longer prints across the row seam)
+  // F-SR3 (market review): pitch 122/118 → 114/112 — row 5's plate bottom
+  // lands ≈778px, clear of the 800px caption law (the shipped 122 put
+  // row 5's second desc line at ~810). Two 38px desc lines still fit:
+  // name 34-40px + desc ride tighter internals.
+  const rowH = focus >= 0 ? 114 : 112;
   const rowGap = 8;
   const topY = H * 0.165;
   const lw = W * 0.62;
@@ -810,32 +853,37 @@ export function scorecardScene(g: SceneCtx): void {
   if (focus === 4) {
     const fa = clamp01((t - 1600) / 500);
     if (fa > 0) {
-      const footerY = H * 0.132;
+      // F-SR2 (market review): the verdict lives in the header band's FREE
+      // right side — the old 0.132H center at 0.63W put its ~850px span
+      // straight through the kicker 'THE FIVE-LAYER TEST' (verified in both
+      // BEFORE and AFTER at 1061s). 38px serif centered at 0.66W spans
+      // 882-1652px: clear of the kicker (ends ~870) and the rows (top 178).
+      const footerY = H * 0.148;
       ctx.save();
       ctx.globalAlpha = fa;
-      setFont(ctx, 42, 700, FONT_DISPLAY);
+      setFont(ctx, 38, 700, FONT_DISPLAY);
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.textAlign = 'center';
-      ctx.fillText('A plan is finished when all five are true.', W * 0.63, footerY);
+      ctx.fillText('A plan is finished when all five are true.', W * 0.66, footerY);
       ctx.restore();
-      registerText('scorecard-footer', W * 0.63 - 330, footerY - 34, 660, 44, true);
+      registerText('scorecard-footer', W * 0.66 - 390, footerY - 32, 780, 42, true);
       declareOnScreenHeadline('a plan is finished when all five are true');
     }
   } else if (focus < 0) {
     const fa = clamp01((t - 1300) / 500);
     if (fa > 0) {
-      // same law as the verdict: the intro footer lifts to the HEADER zone
-      // (right of the kicker, clear of rows AND captions — the 740px cap
-      // still sat INSIDE row 5's plate and crossed its checklist text).
-      const footerY = H * 0.132;
+      // same law as the verdict (F-SR2): the intro footer sits in the
+      // header band's FREE right side — the shipped 0.132H center at
+      // 0.595W printed it straight through the kicker (verified at 1000s).
+      const footerY = H * 0.148;
       ctx.save();
       ctx.globalAlpha = fa;
-      setFont(ctx, 38, 500, FONT_UI);
+      setFont(ctx, 34, 500, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
       ctx.textAlign = 'center';
-      ctx.fillText('run your own plan against it — or better, run it with your attorney', W * 0.595, footerY);
+      ctx.fillText('run your own plan against it — or better, run it with your attorney', W * 0.66, footerY);
       ctx.restore();
-      registerText('scorecard-footer-intro', W * 0.595 - 420, footerY - 30, 840, 40, true);
+      registerText('scorecard-footer-intro', W * 0.66 - 420, footerY - 28, 840, 40, true);
     }
   }
 

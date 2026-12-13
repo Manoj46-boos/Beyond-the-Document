@@ -166,7 +166,10 @@ export const SCRIPT: ChapterSpec[] = [
       {
         vo: 'Notice the shape of that curve. It descends. The cheap, simple documents are nearly universal. The expensive, complex, genuinely protective work — titling, irrevocable structures, succession — is where completion collapses.',
         pauseAfter: 600,
-        scene: P('bigText', 'da-curve', {
+        // U5 (market review): the VO narrates a DESCENDING CURVE — the beat
+        // now draws one (the completion-anatomy data as a falling line) with
+        // the statement as its caption. Narration and screen finally match.
+        scene: P('curve', 'da-curve', {
           lines: ['The cheap documents are universal.', 'The protective work is where', 'completion collapses.'],
         }),
       },
@@ -681,6 +684,18 @@ export const SCRIPT: ChapterSpec[] = [
             { code: 'MA', label: 'MA · $2M', tone: 'down' },
             { code: 'NY', label: 'NY · 5% cliff — the entire estate is taxed', tone: 'down' },
             { code: 'WA', label: 'WA · own estate tax', tone: 'down' },
+            // F-SM1 (market review): the remaining estate-tax jurisdictions
+            // (the beat's cited Tax Foundation 2026 list) render as the
+            // mini-plate row — "twelve states plus DC" becomes countable.
+            { code: 'CT', label: 'CT', tone: 'down' },
+            { code: 'HI', label: 'HI', tone: 'down' },
+            { code: 'IL', label: 'IL', tone: 'down' },
+            { code: 'ME', label: 'ME', tone: 'down' },
+            { code: 'MD', label: 'MD', tone: 'down' },
+            { code: 'MN', label: 'MN', tone: 'down' },
+            { code: 'RI', label: 'RI', tone: 'down' },
+            { code: 'VT', label: 'VT', tone: 'down' },
+            { code: 'DC', label: 'DC', tone: 'down' },
           ],
           caption: '12 states + DC levy their own estate tax',
           source: 'Tax Foundation · Estate and Inheritance Taxes by State (2026)',
