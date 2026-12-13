@@ -81,7 +81,15 @@ export type SceneDrawer = (g: SceneCtx) => void;
 // captions down mid-sentence; muted-feed viewers keep the spoken words
 // unless the headline genuinely IS the caption. Benchmark: the report's
 // P0-6 continuation law.
-const DEDUP_THRESHOLD = 0.7; // R5 (S8): 'where these plans break' vs 'Where the plans break' must dedup — 0.85 partial-match missed it
+// A9 (audit — THE THESIS PRINTED TWICE): at 0.7, the verdict frame at 39s
+// shipped the caption 'That is a perception problem —' UNDER the serif
+// headline 'Not a documentation problem. A perception problem.' — the
+// karaoke pill restated the thesis in the same frame. Two changes: the
+// word-overlap threshold lowers to 0.6, and a NOUN-PHRASE rule dedups
+// when the window ends on a consecutive bigram the headline contains
+// ('perception problem') — the classic double-print the market reads as
+// a template tell.
+const DEDUP_THRESHOLD = 0.6;
 
 let headlineWords: string[] = [];
 
@@ -103,7 +111,15 @@ export function captionDuplicatesHeadline(windowWords: string[]): boolean {
   const head = new Set(headlineWords);
   let hits = 0;
   for (const w of ws) if (head.has(w)) hits++;
-  return hits / ws.length >= DEDUP_THRESHOLD;
+  if (hits / ws.length >= DEDUP_THRESHOLD) return true;
+  // A9 noun-phrase rule: the window's trailing bigram appears CONSECUTIVELY
+  // in the headline ('…a perception problem' ⊃ 'perception problem').
+  if (ws.length >= 2) {
+    const tail = `${ws[ws.length - 2]} ${ws[ws.length - 1]}`;
+    const headStr = headlineWords.join(' ');
+    if (headStr.includes(tail) && !/^(that|this|it|is|a|an|the|of|and|to|in|on|for|with)$/.test(ws[ws.length - 2])) return true;
+  }
+  return false;
 }
 
 // ── PANEL-12 / P2-6 (report §14.6): REACTION SHOTS ───────────────────────────

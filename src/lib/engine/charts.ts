@@ -378,14 +378,12 @@ export function lineChart(ctx: CanvasRenderingContext2D, opts: LineChartOpts): v
     ctx.lineTo(pts0[pts0.length - 1].x, y + h);
     ctx.closePath();
     const g = ctx.createLinearGradient(0, y, 0, y + h);
-    // FLAW-16 (visual audit — THE CRIMSON SLAB): the descending completion
-    // curve's area filled at 0.42/0.20 — a large flat red mass that fought
-    // the film's gold value system and read as a slab, not a field. The
-    // gradient halves (0.24/0.10): the shape still reads edge to edge, the
-    // gold/ink value structure owns the frame again. The line itself is
-    // unchanged (the 8px data ink carries the read).
-    g.addColorStop(0, rgba(tone0, 0.24));
-    g.addColorStop(1, rgba(tone0, 0.1));
+    // FLAW-16 + A15 (audit): even at 0.24/0.10 the descending curve's area
+    // read as a flat crimson slab fighting the gold/ink value structure
+    // (132s). Outline-first: 0.10/0.04 — the 8px line IS the data ink; the
+    // fill is a whisper of direction, not a mass.
+    g.addColorStop(0, rgba(tone0, 0.10));
+    g.addColorStop(1, rgba(tone0, 0.04));
     ctx.fillStyle = g;
     ctx.fill();
     ctx.restore();

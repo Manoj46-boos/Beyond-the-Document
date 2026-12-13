@@ -21,6 +21,7 @@ import { declareOnScreenHeadline, type SceneCtx } from './scene-context';
 import { paintBg, scenePlate, chapterFamily, setRoomLook } from './theme';
 import { semanticTone, noveltyBeats, consumeRetentionEvents } from './upgrades';
 import { SCRIPT } from './script-data';
+import { ZONES, assertLayout } from './layout-law';
 
 export { sourceTag };
 
@@ -302,6 +303,7 @@ function steward(
     talk: speaking ? talkAt(beatT, wordTimes) : 0,
     scarf: true,
     faceScale: 1.2,
+    rigBase: opts.scale, // A13/U3: detail tiers freeze on the scene's base rig
     wordTimes,
     wordTexts,
     beatT,
@@ -492,7 +494,14 @@ export function statCardsScene(g: SceneCtx): void {
     return;
   }
 
+  // A10 (audit — THE FACT PRINTED TWICE): when the steward HOLDS card 2
+  // (holdIt), the marginal annotation draws the same value beside him —
+  // 392s shipped '35%' twice on one frame. Card 2 stands down ENTIRELY on
+  // the held beats: the held card is the only place that fact exists.
+  const holdItEarly = HOLD_KEYS.has(String(g.beat.scene.sceneKey ?? '')) && variant === 'hero' && cards.length > 1;
+
   cards.forEach((c, i) => {
+    if (holdItEarly && variant === 'hero' && i === 1) return; // A10: the held card carries this fact alone
     const st = stagger(ct, i, 220, 680);
     if (st <= 0) return;
     const sup = slideUp(ct - i * 220, 680, 42);
@@ -663,7 +672,7 @@ export function statCardsScene(g: SceneCtx): void {
     // marginal annotation and the held card is then the ONLY place that fact
     // exists. On diag/bridge/ledger both cards are already plated — the
     // hands stay free and grip the plate edge (the k-95s prop stack dies).
-    const holdIt = HOLD_KEYS.has(String(g.beat.scene.sceneKey ?? '')) && variant === 'hero' && cards.length > 1;
+    const holdIt = holdItEarly;
     steward(g, x0 - 226, {
       scale: 1.8,
       gesture: (s.gesture as string) ?? 'present',
@@ -709,10 +718,13 @@ export function barsCompareScene(g: SceneCtx): void {
   // the run — so the chart builds ONCE and the walk happens once; beats
   // advance the narration over a persistent stage.
   const ct = g.sceneT; // U1: the sceneKey-run clock — builds ONCE per run (min() with the beat clock made every beat re-run the build)
-  // B1 (CHARACTER-IN-DATA): the chart shifts right into the content column;
-  // the Steward owns the left third, fingertip ON the first bar.
-  const x0 = W * 0.295;
-  const chartW = bars.length <= 3 ? W * 0.66 : W * 0.585; // F12: 2-bar charts own the frame's width
+  // B1 (CHARACTER-IN-DATA) + U1 STAGE LAW (audit A1 — THE BODY ON THE CHART):
+  // the chart lives in the data zone; the Steward owns the lane. The old
+  // x0 0.295W put the label column inside the figure's body envelope at the
+  // side-host mark — his head/torso plated the first rows for the whole run.
+  const x0 = ZONES.dataZone.x0 * W + 8;
+  const chartW = Math.min(bars.length <= 3 ? W * 0.66 : W * 0.585, ZONES.dataZone.x1 * W - 40 - x0);
+  assertLayout({ x: x0, y: 0, w: chartW, h: 1 }, 'barsCompare chart', W);
   // F-BC3 (market review): 1-2-bar charts CENTER vertically and scale up —
   // the shipped topY 0.26H pinned two bars to the top quarter and left ~55%
   // of the frame empty navy between chart and caption (verified at 945s).
@@ -814,7 +826,15 @@ export function barsCompareScene(g: SceneCtx): void {
     if (b.tag && p > 0.8) {
       ctx.save();
       ctx.globalAlpha = clamp01((bt - 780) / 300);
-      chip(ctx, b.tag, x0 + chartW - 300, y - 6, { size: 26, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.4) });
+      // A8 (audit — THE CLIPPED CHIP): fixed-x draws ran 'A CALENDAR ENTRY'
+      // past the frame edge (958s). The clamp uses the CAMERA-PROOF data-zone
+      // edge (0.945W — the camera's ±12% worst case keeps 0.945W on screen),
+      // measured at the same clamped font the pill draws with.
+      setFont(ctx, 26, 600, FONT_UI);
+      const tagW = chipWidth(ctx, String(b.tag).toUpperCase(), { size: 26 });
+      const chipX = Math.min(x0 + chartW - 140, ZONES.dataZone.x1 * W - tagW);
+      assertLayout({ x: chipX, y: y - 6, w: tagW, h: 60 }, 'bars tag chip', W);
+      chip(ctx, b.tag, chipX, y - 6, { size: 26, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.4) });
       ctx.restore();
     }
     // the landing event — F-BC1 (market review): keyed to the RUN clock so
@@ -864,7 +884,12 @@ export function barsCompareScene(g: SceneCtx): void {
       if (cy2 > shoulderY + 60) { touchRow = ri; break; }
     }
     const touchY = touchRow >= 0 ? topY + touchRow * rowH + 34 : lastY + 17;
-    steward(g, x0 - 180, { // clearance patch: mark clears the label column incl. head radius at rig 1.8 — the accent swing's apex stays left of the bar labels
+    // A1 + U1 STAGE LAW (audit): the mark is the lane centre — his body
+    // envelope (half-body ~110px at rig 1.8) ends ≈ 504px, and the label
+    // column now starts at the data zone (650px): 145px of gutter, the
+    // body can never plate the labels again. The fingertip still lands ON
+    // the punchline row's cap (the designed contact verb).
+    steward(g, W * 0.205, {
       scale: 1.8,
       groundY: H * 0.74,
       look: 0.72,
@@ -1250,16 +1275,18 @@ export function dotGridScene(g: SceneCtx): void {
   // 9% popIn read as a two-frame flicker at 200px / 30fps).
   const numScale = 1 + (1 - easeOutBack(clamp01((t - 300) / 620))) * 0.03;
   ctx.save();
-  ctx.translate(W * 0.57, H * 0.20);
+  ctx.translate(W * 0.57, H * 0.175);
   ctx.scale(numScale, numScale);
   ctx.fillText(shown, 0, 0);
   ctx.restore();
   setFont(ctx, 44, 500, FONT_UI);
   ctx.fillStyle = PALETTE.inkSoft;
-  // V3: the caption sits BELOW the numeral's descender zone — the old
-  // 0.275H baseline printed the caption straight through the 200px glyph
-  // (text-on-text on the film's most visceral unit chart).
-  ctx.fillText(String(s.caption ?? ''), W * 0.57, H * 0.262);
+  // V3 + A7 (audit): the caption sits BELOW the numeral's descender zone,
+  // and the count legend gets its own row above the field — the shipped
+  // legend baseline (0.30H − 12) rode on the caption's descenders and the
+  // first gold dot row (305s). Numeral 0.175H, caption 0.235H, legend
+  // baseline 0.315H − 16: ≥56px of air between all three text rows.
+  ctx.fillText(String(s.caption ?? ''), W * 0.57, H * 0.235);
   ctx.restore();
   declareOnScreenHeadline(`${shown} ${String(s.caption ?? '')}`);
 
@@ -1272,13 +1299,16 @@ export function dotGridScene(g: SceneCtx): void {
   // pack) so blocks of ten read, and — once the field lands — a gold legend
   // ties the counted block to the numeral: "— 55 of 100 households".
   {
-    const fx = W * 0.30, fy = H * 0.30, fw = W * 0.58, fh = H * 0.42; // F-DG1: field bottom 0.72H clears the caption zone (was 0.76H)
+    const fx = W * 0.30, fy = H * 0.315, fw = W * 0.58, fh = H * 0.40; // A7: field top drops below the legend row; bottom 0.715H still clears the caption zone
     registerRectSafe(`dotField@${Math.round(fx)}`, fx, fy, fw, fh);
     const cols = 14;
     const rows = Math.ceil(total / cols);
     const cw = fw / cols, chh = fh / rows;
-    const dotR = Math.min(cw, chh) * 0.34;
-    const hiR = dotR * 1.35;                       // was 1.9x — the merge died here
+    // A7 (audit — THE UNCOUNTABLE MASS): base radius 0.36 of the pitch,
+    // highlight 1.18x — adjacent gold discs keep ≥8px of air at every cell
+    // size, so '55 of 100' stays COUNTABLE at feed scale.
+    const dotR = Math.min(cw, chh) * 0.36;
+    const hiR = dotR * 1.18;
     const brick = (row: number): number => (row % 2 === 1 ? cw / 2 : 0) - cw / 4;
     for (let i = 0; i < total; i++) {
       const col = i % cols, row = Math.floor(i / cols);
@@ -1312,12 +1342,13 @@ export function dotGridScene(g: SceneCtx): void {
       }
     }
     // the count legend — the numeral meets the evidence (fires once the
-    // field has landed; pure f(t), scrub-safe)
+    // field has landed; pure f(t), scrub-safe). A7: the legend owns the row
+    // between the caption and the field top — it never touches either again.
     if (t > 2600) {
       const la = clamp01((t - 700) / 420);
       ctx.save();
       ctx.globalAlpha = la * 0.92;
-      const ly = fy - 12;
+      const ly = fy - 16;
       ctx.strokeStyle = rgba(PALETTE.gold, 0.85);
       ctx.lineWidth = 3;
       ctx.beginPath();
@@ -1529,7 +1560,19 @@ export function stackDiagramScene(g: SceneCtx): void {
       // quote PAST the frame's right edge (pre-existing truncation visible
       // at 8:17: 'What is this money fo|'). The plate centers at 0.855W and
       // the quote shrink-fits its own column — nothing clips, ever.
-      const apx = W * 0.831, apy = H * 0.255, apw = 300, aph = H * 0.185; // patch: the plate starts right of the slab's right edge (no overlap) and ends inside the frame
+      // A4 (audit — THE ANNOTATION OFF THE FRAME): the plate centered its
+      // 32px note lines past the frame edge ('eventua…', 'above t…' — 494s)
+      // and the note plate overlapped the WHAT slab. The plate now lives
+      // fully inside the data zone (U1 law: right edge ≤ 0.945W) and the
+      // note wraps inside the plate at the 30px note floor — fit, never clip.
+      const apx = W * 0.805, apy = H * 0.255;
+      const apw = Math.min(300, Math.round(ZONES.dataZone.x1 * W) - apx - 8);
+      assertLayout({ x: apx, y: apy, w: apw, h: H * 0.185 }, 'stack annotation', W);
+      ctx.fillStyle = rgba(PALETTE.card, 0.62);
+      const noteParts = ['the question every heir eventually asks —', 'answered once, in writing, above the legal layer'];
+      setFont(ctx, 30, 600, FONT_UI);
+      const noteLines = noteParts.flatMap((pt) => wrapText(ctx, pt, apw - 24, 30, 600));
+      const aph = 96 + noteLines.length * 40;
       ctx.fillStyle = rgba(PALETTE.card, 0.62);
       roundRect(ctx, apx, apy, apw, aph, 14);
       ctx.fill();
@@ -1551,18 +1594,13 @@ export function stackDiagramScene(g: SceneCtx): void {
       }
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.textAlign = 'center';
-      ctx.fillText('\u201cWhat is this money for?\u201d', apx + apw / 2, H * 0.30);
-      // U-05: the annotation body rides a whisper plate (readableNote law)
-      // so the question never dissolves into the navy field on the feed.
-      setFont(ctx, 32, 600, FONT_UI);
+      ctx.fillText('\u201cWhat is this money for?\u201d', apx + apw / 2, apy + 62);
+      // A4: the note wraps INSIDE the plate (the old free-centered draw ran
+      // past the frame edge); the plate height adapts to the wrapped lines.
+      setFont(ctx, 30, 600, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
-      const noteLines = ['the question every heir eventually asks —', 'answered once, in writing, above the legal layer'];
-      const noteW = Math.max(...noteLines.map((ln) => ctx.measureText(ln).width));
-      ctx.fillStyle = 'rgba(13,18,28,0.55)';
-      roundRect(ctx, apx - 14, H * 0.355 - 44, Math.min(noteW + 28, apw + 14), noteLines.length * 42 + 36, 12);
-      ctx.fill();
-      ctx.fillStyle = PALETTE.inkSoft;
-      noteLines.forEach((ln, li) => ctx.fillText(ln, apx + apw / 2, H * 0.355 + li * 42));
+      ctx.textAlign = 'left';
+      noteLines.forEach((ln, li) => ctx.fillText(ln, apx + 14, apy + 104 + li * 40, apw - 24));
       ctx.restore();
       declareOnScreenHeadline('what is this money for');
     }
@@ -1906,9 +1944,14 @@ export function balanceScaleScene(g: SceneCtx): void {
   // never cross his face (the shipped fist-under-dish staging put the gold
   // ingot across his cheek — verified at 640s).
   {
+    // A2 (audit — THE FIGURE INSIDE THE INSTRUMENT): the right-side beat
+    // staged the steward UNDER the beam (panEndX − plateW/2 − 120) — the
+    // chains and the descending ingot crossed his body (651s). Both sides
+    // now stage OUTSIDE the instrument's sweep: left of the left pan, right
+    // of the right pan — the body never enters the beam span again.
     const stanceX = side === 'left'
       ? Math.max(halfBody + 30, panEndX - plateW / 2 - 235)
-      : Math.min(W - halfBody - 30, panEndX - plateW / 2 - 120);
+      : Math.min(W - halfBody - 30, panEndX + plateW / 2 + 150);
     steward(g, stanceX, {
       scale: sScale,
       groundY: H * 0.74,
@@ -2341,6 +2384,18 @@ export function trioColumnsScene(g: SceneCtx): void {
     const chipLines = tr.chips.map((cpt) => wrapText(ctx, cpt, chipTextBound, 34, 500).slice(0, 2));
     const chipHs = chipLines.map((ls) => (ls.length > 1 ? 84 : 54));
     const chipBottom = whatY + 58 + chipHs.reduce((a, h) => a + h + 8, 0) - 8;
+    // A17 v2 (reviewer regression — THE LABEL ACROSS THE CHIP): reserving the
+    // card's tail for the price block pushed the 'WHAT IT COSTS' label UP
+    // into the last chip ('bets on outgrowth', 820s). The card's tail is now
+    // a reserved PRICE ZONE: chips render only above it — a chip the zone
+    // cannot hold stands down (its facts were voiced on the mechanic beat;
+    // the price beat's content event IS the verdict swap). The label and
+    // pill can never cross a chip, by construction.
+    const priceCardBottom = topY + lift + chh;
+    const priceZoneTop = Math.max(topY + lift + 452, priceCardBottom - 170);
+    // the zone only yields chips on beats where the price block draws
+    const priceBeat = (isPrice || isSummary) && active && t - delay - 600 > 0;
+    let visibleChipBottom = whatY + 58;
     // WHAT block — B4: three WORD-CHIPS, not a paragraph. The card's body
     // was 24-27px paragraph text (below the engine's own floors — 4px mush
     // at the feed twin, the film's weakest visual). Chips carry the same
@@ -2362,10 +2417,12 @@ export function trioColumnsScene(g: SceneCtx): void {
       tr.chips.forEach((cpt, ci) => {
         const ca = clamp01((t - delay - 380 - ci * 300) / 360);
         if (ca <= 0) return;
-        ctx.save();
-        ctx.globalAlpha = ca;
         const ls = chipLines[ci];
         const ph = chipHs[ci];
+        // A17 v2: a chip the reserved price zone cannot hold stands down.
+        if (priceBeat && chipY + ph > priceZoneTop - 12) return;
+        ctx.save();
+        ctx.globalAlpha = ca;
         setFont(ctx, 34, 500, FONT_UI);
         const pwid = Math.min(Math.max(...ls.map((l) => ctx.measureText(l).width)) + 40, cw - 40);
         const pxp = x + 24, pyp = chipY;
@@ -2385,6 +2442,7 @@ export function trioColumnsScene(g: SceneCtx): void {
         }
         ctx.restore();
         chipY += ph + 8;
+        visibleChipBottom = chipY - 8;
       });
       ctx.restore();
     }
@@ -2516,11 +2574,15 @@ export function trioColumnsScene(g: SceneCtx): void {
         ctx.save();
         ctx.globalAlpha = prA;
         ctx.textAlign = 'left';
-        const costY = Math.max(chipBottom + 34, topY + lift + 452);
+        // A17 v2: the label sits below the VISIBLE chips (the reserved price
+        // zone), the pill below the label — both inside the card, by
+        // construction (see the priceZoneTop reservation above).
+        const cardBottom = topY + lift + chh;
+        const costY = Math.max(priceZoneTop, visibleChipBottom + 30);
         setFont(ctx, 34, 700, FONT_UI);
         ctx.fillStyle = PALETTE.downVivid;
         ctx.fillText('WHAT IT COSTS', x + 28, costY);
-                const vt = (tr as typeof tr & { verdict?: string }).verdict ?? tr.prices[0];
+        const vt = (tr as typeof tr & { verdict?: string }).verdict ?? tr.prices[0];
         // FLAW-1 follow-up (honest fit, mirrors the chip fix): the shrink
         // loop floored at 26px while setFont clamps to 34 — the DAPT verdict
         // ("court-dependent") printed past its pill on the narrow 3-col card.
@@ -2535,7 +2597,8 @@ export function trioColumnsScene(g: SceneCtx): void {
         }
         const vph = vls.length > 1 ? 88 : 56;
         const vtw = Math.max(...vls.map((l) => { setFont(ctx, 34, 700, FONT_UI); return ctx.measureText(l).width; }));
-        const vpw = Math.min(vtw + 104, cw - 40), vpx = x + 24, vpy = costY + 24;
+        const vpw = Math.min(vtw + 104, cw - 40), vpx = x + 24;
+        const vpy = Math.min(costY + 34, cardBottom - 14 - vph); // A17: the pill never leaves the card
         ctx.fillStyle = 'rgba(64,34,42,0.85)';
         roundRect(ctx, vpx, vpy, vpw, vph, 12);
         ctx.fill();
@@ -2593,27 +2656,39 @@ export function trioColumnsScene(g: SceneCtx): void {
       // D14 (Frame Audit — NO CHIP CROSSES THE FRAME EDGE): the §7520 chip
       // right-aligns to a hard 30px frame margin and its label shrinks to
       // the bound (the old fixed-x draw ran 'November 2…' off the frame).
+      // A5 (audit — THE CHIP ON THE HEADER): at topY − 52 the pill's bottom
+      // edge sat on the card's top edge and its ring printed across the
+      // 'GRAT' serif (799s/820s). The chip rises to its own row above the
+      // board (topY − 96) and the ring fires beside the card's right edge,
+      // never across its header.
       const afrText = `${chipProp.big} — ${chipProp.label}`;
       let afrSize = 30;
       setFont(ctx, afrSize, 600, FONT_UI);
-      while (ctx.measureText(afrText).width > W * 0.30 && afrSize > 22) {
+      while (ctx.measureText(afrText).width > W * 0.24 && afrSize > 22) {
         afrSize -= 2;
         setFont(ctx, afrSize, 600, FONT_UI);
       }
       const afrW = ctx.measureText(afrText).width + 48;
-      chip(ctx, afrText, W - afrW - 95, topY - 52, { size: afrSize, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.5) });
+      // A5 + camera-proof law: the pill's right edge anchors to the data
+      // zone edge (0.945W) — the raw frame edge is NOT camera-proof (the
+      // ±12% worst-case push runs right-edge content past 1920).
+      const afrX = Math.min(W - afrW - 40, ZONES.dataZone.x1 * W - afrW);
+      assertLayout({ x: afrX, y: topY - 96, w: afrW, h: 60 }, 'trio hurdle chip', W);
+      chip(ctx, afrText, afrX, topY - 96, { size: afrSize, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.5) });
       ctx.restore();
     }
   }
   // R7 (Frame Audit U6 — novelty accent): at the scheduled accent-swap /
   // take moments the ACTIVE card pulses (ring + border lift) — a visible
   // change on the long holds the 12s cap only partially covers.
+  // A5: the ring rides BESIDE the card (in the column gap), not across the
+  // header serif.
   for (const nb of noveltyBeats(g.d, String(g.beat.scene.sceneKey))) {
     if (nb.kind !== 'accent-swap' && nb.kind !== 'take' && nb.kind !== 'prop') continue;
     const dt = g.t - nb.at;
     if (dt > 0 && dt < 420) {
-      const ax = col >= 0 ? x0 + col * (cw + gap) + cw / 2 : x0 + boardW / 2;
-      impactRing(ctx, ax, topY + 60, g.t, g.t - dt, 150, 1, PALETTE.gold);
+      const ax = col >= 0 ? x0 + col * (cw + gap) + cw + 28 : x0 + boardW + 28;
+      impactRing(ctx, ax, topY + 90, g.t, g.t - dt, 110, 1, PALETTE.gold);
     }
   }
   // the summary kicker

@@ -1596,6 +1596,11 @@ export function drawStickmanV2(
      *  editorial host and other large compositions draw the face ~40% bigger
      *  so expressions read at distance. 1 = body-proportional (default). */
     faceScale?: number;
+    /** U3/A13 (audit — THE GLYPH-TIER LOCK): the scene's BASE rig scale.
+     *  Detail tiers (hand glyphs, fades) key to this instead of the drawn
+     *  scale, so a camera push or a walk tier can never pop the hand
+     *  vocabulary mid-scene. Falls back to the drawn scale. */
+    rigBase?: number;
     /** Hand prop (v5, audit P1-3): 'coffee' — the second character's mug;
      * 'thumb' — a thumb stub on the raised fist for the thumbsUp pose.
      * P2 (Verdict report — CARRIED-PROP VERBS): 'holdCard' — the host holds
@@ -3120,6 +3125,38 @@ export function drawStickmanV2(
     }
     ctx.restore();
   }
+  // A11 (audit — THE HAND AT THE FACE): the accent stack's windup/strike
+  // terms folded the near forearm up so the hand parked at chin height,
+  // overlapping the jaw at hero rigs (15s, 60s, 625s, 741s…). FACE-PLANE
+  // EXCLUSION: unless the pose intentionally touches the face (think /
+  // facepalm / climb signatures, rAL > 140) or the hand is on a designed
+  // contact/prop, a hand landing inside the head's exclusion ellipse
+  // rotates the forearm down in 3° steps until it clears the head. Pure
+  // function of the pose — scrub-safe.
+  if (!r.contact && !r.prop && pose.rAL <= 140) {
+    const fsE = r.faceScale ?? 1.1;
+    const tR2 = (pose.lean + pose.headTilt) * D2R;
+    const hcx = neckX + Math.sin(tR2) * 34;
+    const hcy = neckY - Math.cos(tR2) * 34;
+    const erx = 30 * fsE + 18, ery = 34 * fsE + 18;
+    const shAx = neckX + 4 + Math.sin(shT) * 4;
+    const shAy = neckY + 3 - Math.sin(shT) * 9 + shDrop;
+    const handAt = (au: number, al: number) => ({
+      x: shAx + Math.sin(au * D2R) * U_ARM + Math.sin((au + al) * D2R) * L_ARM,
+      y: shAy + Math.cos(au * D2R) * U_ARM + Math.cos((au + al) * D2R) * L_ARM,
+    });
+    const inFace = (p2: { x: number; y: number }) =>
+      ((p2.x - hcx) / erx) ** 2 + ((p2.y - hcy) / ery) ** 2 < 1;
+    if (inFace(handAt(pose.rAU, pose.rAL))) {
+      for (let k = 1; k <= 16; k++) {
+        if (!inFace(handAt(pose.rAU - 1.2 * k, pose.rAL + 3 * k))) {
+          pose.rAU -= 1.2 * k;
+          pose.rAL += 3 * k;
+          break;
+        }
+      }
+    }
+  }
   const hand = limb2(ctx, neckX + 4 + Math.sin(shT) * 4, neckY + 3 - Math.sin(shT) * 9 + shDrop, pose.rAU, pose.rAL, U_ARM, L_ARM, IKr.armNear[0], IKr.armNear[1], IKr.armNear[2], nearArmCol, 0, 0.92); // iter-3: elbow mass
   bbTouch(hand.ex, hand.ey, 18); // PHASE 3 bbox: near hand glyph
   // C3 FIX (near arm): the bronze cuff band is retired with the far one —
@@ -3164,7 +3201,7 @@ export function drawStickmanV2(
   // PHASE 1 round 5 (the panel's "no palm pad" note): a hand mid-contact
   // draws one size step up so the pad reads at feed scale — a pressing palm,
   // not a tapered limb tip.
-  handGlyph(ctx, hand.ex, hand.ey, pose.rAL, r.contact ? 19 : 16, ink, scale, pose.rHand, grip); // P1-2 r3: rig scale picks the glyph tier; Phase 1: hands stay ink
+  handGlyph(ctx, hand.ex, hand.ey, pose.rAL, r.contact ? 19 : 16, ink, r.rigBase ?? scale, pose.rHand, grip); // P1-2 r3 + A13: tiers key to the scene's BASE rig — no mid-scene glyph pops
   // 100-JUDGE PANEL / Phase 1 item 4 — CAST BY SILHOUETTE (report §6
   // Phase 1): "the count host gets rolled sleeves." When the near hand
   // runs a count glyph, the sleeve's cuff ROLLS — a bright ivory band at

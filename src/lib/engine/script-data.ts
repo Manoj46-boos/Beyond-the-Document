@@ -252,6 +252,7 @@ export const SCRIPT: ChapterSpec[] = [
         dropOut: true,
         scene: P('bigText', 'da-thesis', {
           lines: ['Distribution is solved.', 'Continuity is not.'],
+          stamp: 'THE THESIS',
         }),
       },
       {
@@ -441,6 +442,7 @@ export const SCRIPT: ChapterSpec[] = [
         dropOut: true,
         scene: P('bigText', 'pe-close', {
           lines: ['Documents transfer assets.', 'Only process transfers judgment.'],
+          stamp: 'THE PROCESS',
           // U3: the close beat hurries IN (one fast stride) — urgency the
           // camera cannot fake. stewardText maps this to walkFrom + 700ms.
           entrance: 'hurry',
@@ -486,6 +488,7 @@ export const SCRIPT: ChapterSpec[] = [
         voStyle: 'reveal',
         scene: P('bigText', 'sy-gap', {
           lines: ['96% talk.', '35% govern.', 'The gap is where plans quietly go unfinished.'],
+          stamp: 'THE GAP',
         }),
       },
       {
@@ -808,6 +811,7 @@ export const SCRIPT: ChapterSpec[] = [
         dropOut: true,
         scene: P('bigText', 'te-price', {
           lines: ['The unfinished plan collects structures.', 'The finished plan prices them.'],
+          stamp: 'PRICE IT',
         }),
       },
     ],

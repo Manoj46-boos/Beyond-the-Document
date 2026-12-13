@@ -246,6 +246,7 @@ function drawSteward(
     nod: g.speaking ? 1 : 0,
     scarf: true,
     faceScale: faceBoost,
+    rigBase: opts.scale, // A13/U3: detail tiers freeze on the scene's base rig
     wordTimes,
     wordTexts,
     beatT,
@@ -331,7 +332,12 @@ function serifHeadline(
   const shown = Math.max(1, Math.round(lines.length * clamp01(p * 1.6)));
   let yy = y;
   for (let i = 0; i < shown; i++) {
-    const lp = clamp01((p * 1.6 - i) * 2.2);
+    // A3 (audit — THE LINE THAT NEVER APPEARS): the alpha gate was
+    // (p*1.6 − i)*2.2 — for a 3-line headline, line 2 needed p*1.6 ≥ 2,
+    // but p saturates at 1 → 'prophecy."' stayed at alpha 0 FOREVER while
+    // the VO read it (362s). The stagger now completes: every line reaches
+    // alpha 1 by p = 1 regardless of the line count.
+    const lp = clamp01((p * lines.length - i) * 2.2);
     ctx.save();
     ctx.globalAlpha = lp;
     const slide = (1 - easeOutCubic(lp)) * 26;
@@ -383,11 +389,11 @@ export function hostScene(g: SceneCtx): void {
   // host in front), the standard two-actor overlap: no text plating (the
   // reading column starts at 0.42W), no gap that reads as two solos.
   if (twoShot) {
-    // F01 (visual review): the prof stages BEHIND the host's left shoulder
-    // at 0.10W / rig 1.9 — the two envelopes no longer intersect (the old
-    // 0.315W @2.2 against the host's 0.215W @2.55 printed one two-headed
-    // body). He listens and reacts to the argument.
-    const p2x = W * 0.10;
+    // F01 (visual review) + A12 (audit — THE CLIPPED COMPANION): at 0.10W
+    // the crossed-arms elbow ran past the frame's left edge and the figure
+    // read as half-present (322s/362s). The prof stages at the lane's inner
+    // edge — his full envelope (crossed elbows included) stays on screen.
+    const p2x = W * 0.125;
     const ground2 = H * 0.665;
     const profRig = 1.9;
     const react = reactionAt(g.beat.scene.sceneKey, t, g.d);
@@ -434,7 +440,13 @@ export function hostScene(g: SceneCtx): void {
     scale: twoShot ? 2.4 : undefined,
     xShift: twoShot ? W * 0.085 : (deskMode ? W * 0.045 : 0),
     satchel: false, // U-2.4 final (panel): the white board reads as a sticker on every staging — the bag retires; the desk beat keeps the desk silhouette itself
-    pointAt: { x: colX, y: headY - 60, w: colW, h: 280, hand: 'point', enforce: true },
+    // A16 (audit — THE FINGERTIP ON THE KICKER) + reviewer pass 2/3: the
+    // enforce solve re-anchors the target ON the reading column's edge, so
+    // any gutter rect still delivered the fingertip to the first glyph.
+    // The host beats use the CLEARANCE-BAND solve (enforce:false): the
+    // fingertip holds 40-60px off the gutter rect — glyphs stay clear at
+    // every camera.
+    pointAt: { x: colX - 150, y: headY + 40, w: 40, h: 120, hand: 'point' },
     blockWalk: true,
   });
   // (the prof block moved ABOVE the host draw — U-8d: at the same-bench rig
@@ -855,6 +867,38 @@ export function twinNumbersScene(g: SceneCtx): void {
     }, 5);
   }
 
+  // U6 (audit Part 3 — THE PACKAGED OPEN): the promise-map rides the film's
+  // most-screenshot frame family (collide + verdict, both inside the first
+  // 45s — the steepest retention window). The map states where the film is
+  // going in one row: three gaps · the structures · the prices · the
+  // scorecard. Top-right, clear of the citation block, the numerals and the
+  // caption band.
+  if (phase === 'collide' || phase === 'verdict') {
+    const mapA = clamp01((t - 900) / 450);
+    if (mapA > 0) {
+      ctx.save();
+      ctx.globalAlpha = mapA;
+      setFont(ctx, 30, 700, FONT_UI);
+      ctx.fillStyle = PALETTE.goldInk;
+      ctx.textAlign = 'right';
+      const mapItems = ['three gaps', 'the structures', 'the prices', 'the scorecard'];
+      let mx = W * 0.945;
+      for (let mi = mapItems.length - 1; mi >= 0; mi--) {
+        ctx.fillText(mapItems[mi].toUpperCase(), mx, H * 0.28);
+        mx -= ctx.measureText(mapItems[mi].toUpperCase()).width + 18;
+        if (mi > 0) {
+          ctx.fillStyle = rgba(PALETTE.gold, 0.7);
+          ctx.beginPath();
+          ctx.arc(mx + 6, H * 0.28 - 10, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+          mx -= 20;
+          ctx.fillStyle = PALETTE.goldInk;
+        }
+      }
+      ctx.restore();
+    }
+  }
+
   // the collide payoff — "CONFIDENT. AND UNFINISHED."
   // V12: the payoff block lifts 30px — the serif verdict, the caption pill
   // and the gold rule previously stacked within 130px in the lower third.
@@ -1236,8 +1280,20 @@ export function commentPromptScene(g: SceneCtx): void {
     setFont(ctx, 34, 500, FONT_UI);
     ctx.fillStyle = PALETTE.inkSoft;
     ctx.textAlign = 'left';
-    const bls = wrapText(ctx, b.text, bw - 96, 34, 500);
-    bls.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, bx + 78, by + (bls.length > 1 ? 44 : bh / 2 + 12) + li * 40));
+    // A8 (audit — THE SLICED BUBBLE): wrapText(...).slice(0, 2) silently
+    // dropped the tail of long replies ('people — the heirs are not' lost
+    // its last word, 1145s). The text shrink-fits instead: 34 → 28px until
+    // the reply fits two rows; a 3-row fallback keeps every word on screen.
+    let bubbleFs = 34;
+    let bls = wrapText(ctx, b.text, bw - 96, bubbleFs, 500);
+    while (bubbleFs > 28 && bls.length > 2) {
+      bubbleFs -= 2;
+      bls = wrapText(ctx, b.text, bw - 96, bubbleFs, 500);
+    }
+    const rows2 = Math.min(bls.length, 3);
+    const pitch2 = rows2 > 2 ? Math.min(36, (bh - 26) / rows2) : 40;
+    const y0b = rows2 > 1 ? by + bh / 2 - (rows2 - 1) * pitch2 / 2 - bubbleFs * 0.32 : by + bh / 2 + 12;
+    bls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, bx + 78, y0b + li * pitch2));
     // the bubble tail pointing at the question
     ctx.fillStyle = PALETTE.card;
     ctx.beginPath();

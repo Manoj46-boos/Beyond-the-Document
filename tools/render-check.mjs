@@ -100,8 +100,28 @@ const pass = (msg) => console.log('ok  :', msg);
 function drawAt(tMs) {
   const canvas = createCanvas(1920, 1080);
   const ctx = canvas.getContext('2d');
+  engine.resetLawViolations();
   engine.drawFrame(ctx, tl, tMs, opts);
+  const law = engine.drainLawViolations();
+  if (law.length) fail(`stage law at ${tMs}ms: ${law.map((v) => v.detail).join(' | ')}`);
   return canvas;
+}
+
+// U7 (audit Part 3): the STAGE-LAW gate — every probe frame the checks
+// render above also asserts zero layout-law violations, and a dedicated
+// sweep over the whole timeline runs below (one frame per 8s stride).
+function lawSweep() {
+  engine.resetLawViolations();
+  const canvas = createCanvas(1920, 1080);
+  const ctx = canvas.getContext('2d');
+  let bad = 0;
+  for (let t = 1000; t < tl.durationMs; t += 8000) {
+    engine.resetLawViolations();
+    engine.drawFrame(ctx, tl, t, opts);
+    const law = engine.drainLawViolations();
+    if (law.length) { bad++; fail(`stage law sweep @${(t / 1000).toFixed(0)}s: ${law.map((v) => v.detail).join(' | ')}`); }
+  }
+  if (bad === 0) pass('stage-law sweep: zero layout violations across the timeline');
 }
 
 function inkRows(canvas, x0, y0, x1, y1) {
@@ -171,6 +191,9 @@ function inkRows(canvas, x0, y0, x1, y1) {
   fs.writeFileSync(path.join(outDir, 'trio-745s.png'), c.toBuffer('image/png'));
   pass('trioColumns frame rendered (visual pair lives in the evidence set)');
 }
+
+// ── check 5: U7 — the stage-law sweep (zero layout violations) ───────────────
+lawSweep();
 
 console.log(`\nrender-check: ${failures} failure(s)`);
 process.exit(failures > 0 ? 1 : 0);

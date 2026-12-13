@@ -142,11 +142,24 @@ async function decodeMonoF32(file, rate) {
   return new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
 }
 
+// U7 (audit Part 3 — THE OOM CLASS): per-frame createCanvas allocates native
+// memory faster than the GC can release it — a long node render was OOM-killed
+// at ~345 frames in the audit sandbox. ONE canvas is reused for the whole run
+// and cleared per draw; every consumer (frame writer, ffmpeg pipe, thumb)
+// reads the buffer before the next drawAt call.
+const __canvas = createCanvas(1920, 1080);
+const __ctx = __canvas.getContext('2d');
 function drawAt(tMs) {
-  const canvas = createCanvas(1920, 1080);
-  const ctx = canvas.getContext('2d');
-  engine.drawFrame(ctx, tl, tMs, opts);
-  return canvas;
+  __ctx.save();
+  __ctx.setTransform(1, 0, 0, 1, 0, 0);
+  __ctx.globalAlpha = 1;
+  __ctx.globalCompositeOperation = 'source-over';
+  __ctx.clearRect(0, 0, 1920, 1080);
+  __ctx.fillStyle = '#0E1420';
+  __ctx.fillRect(0, 0, 1920, 1080);
+  engine.drawFrame(__ctx, tl, tMs, opts);
+  __ctx.restore();
+  return __canvas;
 }
 
 // ── CLI ────────────────────────────────────────────────────────────────────────

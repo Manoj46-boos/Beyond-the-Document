@@ -278,6 +278,36 @@ export function bigTextScene(g: SceneCtx): void {
     ctx.stroke();
   }
 
+  // U6 (audit Part 3 — THE PAYOFF STAMP): a beat may carry `stamp: 'TEXT'` —
+  // the NO EVIDENCE stamp grammar reuses at the film's big payoffs, so every
+  // ~90s lands a screenshot-grade frame. Pops with the stampCard arrival
+  // (popIn + microShake), rides top-right inside the data zone.
+  const stampText = String(s.stamp ?? '');
+  if (stampText) {
+    const sa = popIn(t - 240, 520); // 240ms arrival delay after the lines land
+    if (sa.a > 0) {
+      ctx.save();
+      ctx.globalAlpha = sa.a;
+      ctx.translate(W * 0.845, H * 0.155);
+      ctx.rotate(-0.055);
+      microShake(t, 240, 4);
+      setFont(ctx, 46, 900, FONT_DISPLAY);
+      const sw = ctx.measureText(stampText.toUpperCase()).width + 64;
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.85);
+      ctx.lineWidth = 4;
+      roundRect(ctx, -sw / 2, -34, sw, 68, 10);
+      ctx.stroke();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.45);
+      ctx.lineWidth = 2;
+      roundRect(ctx, -sw / 2 + 8, -26, sw - 16, 52, 7);
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.goldDisplay;
+      ctx.textAlign = 'center';
+      ctx.fillText(stampText.toUpperCase(), 0, 14);
+      ctx.restore();
+    }
+  }
+
   // B1 — the Steward beside the statement, cleared point at the type block.
   // U3: the beat's gesture/entrance ride through (pe-close = 'hurry').
   // U-8h (this review): 1.45 → 1.7 — beside 84-100px serif the 1.45 rig read
@@ -874,37 +904,32 @@ export function scorecardScene(g: SceneCtx): void {
   if (focus === 4) {
     const fa = clamp01((t - 1600) / 500);
     if (fa > 0) {
-      // F-SR2 (market review): the verdict lives in the header band's FREE
-      // right side — the old 0.132H center at 0.63W put its ~850px span
-      // straight through the kicker 'THE FIVE-LAYER TEST' (verified in both
-      // BEFORE and AFTER at 1061s), and the first re-stage (38px serif
-      // right-aligned at 0.955W) rendered with its right edge ON the frame
-      // edge at STATEMENT zoom — the panel caught both. The repo's own
-      // camera-proof law (the U-01 chip comment: 140px right-edge margin)
-      // now anchors the line: 34px serif (the LABEL_FLOOR) ≈ 715px,
-      // right edge at 0.955W − 140, spanning ~1035-1750 design units —
-      // ≥120px gutter from the kicker's tail and inside worst-case camera.
-      const footerY = H * 0.142;
+      // F-SR2 + A6 (audit — THE VERDICT UNDER THE CHIP): at 0.142H the
+      // verdict sat ~10px under the SCREENSHOT THIS pill in the same
+      // corner — one crowded blob at the camera's worst case (1060s).
+      // The verdict now shares the CHIP'S ROW with a hard 48px gutter:
+      // right edge = chip.x − 48, baseline = chip center + 12. One header
+      // row, two elements, measured air — and the ledger owns everything
+      // below.
+      const footerY = H * 0.062 + 12;
       ctx.save();
       ctx.globalAlpha = fa;
       setFont(ctx, 34, 700, FONT_DISPLAY);
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.textAlign = 'right';
-      ctx.fillText('A plan is finished when all five are true.', W * 0.955 - 140, footerY);
+      ctx.fillText('A plan is finished when all five are true.', W * 0.62 - 48, footerY);
       ctx.restore();
-      registerText('scorecard-footer', W * 0.955 - 140 - 760, footerY - 34, 760, 46, true);
+      registerText('scorecard-footer', W * 0.62 - 48 - 760, footerY - 34, 760, 46, true);
       declareOnScreenHeadline('a plan is finished when all five are true');
     }
   } else if (focus < 0) {
     const fa = clamp01((t - 1300) / 500);
     if (fa > 0) {
-      // same law as the verdict (F-SR2): right-aligned, camera-proof
-      // (0.955W − 140 right edge), compressed echo (the karaoke captions
-      // carry the full sentence verbatim) — the full sentence cannot fit
-      // the header gutter at any legal size: 34px ≈ 969px vs the ~800px
-      // the camera-proof margin leaves. 44 chars ≈ 748px, spans
-      // ~1006-1754 design units, ≥90px gutter from the kicker's tail.
-      const footerY = H * 0.142;
+      // same law as the verdict (A6): the intro echo rides the header's top
+      // row (baseline chip-center + 12) — clear of the kicker's row below
+      // and the ledger below that; no chip on intro, so the camera-proof
+      // right edge (0.955W − 140) applies.
+      const footerY = H * 0.062 + 12;
       ctx.save();
       ctx.globalAlpha = fa;
       setFont(ctx, 34, 500, FONT_UI);

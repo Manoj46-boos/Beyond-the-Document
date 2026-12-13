@@ -38,9 +38,14 @@ const STAGE_TABLE: Record<FrameFamily, {
   floorAlpha: number;    // the floor plane's lightening
   floorLines: number;    // perspective lines on the floor
 }> = {
-  host:      { horizonY: 0.70, panels: 4, panelAlpha: 0.34, floorAlpha: 0.24, floorLines: 4 }, // R2 (S6)
-  data:      { horizonY: 0.72, panels: 3, panelAlpha: 0.24, floorAlpha: 0.18, floorLines: 3 }, // R2 (S6)
-  statement: { horizonY: 0.74, panels: 2, panelAlpha: 0.22, floorAlpha: 0.19, floorLines: 2 }, // R2 (S6)
+  // A14/U5 (audit — THE VOID ROOM): every register rises one step and each
+  // family gains a committed furniture kit (the shelf + book masses, and a
+  // window-light parallelogram on the floor) — the office must EXIST at the
+  // 320px twin, not hover as a void with a lamp dot. Still sub-contention:
+  // the room is structure at 0.30-0.44 alpha, never a competing mass.
+  host:      { horizonY: 0.70, panels: 4, panelAlpha: 0.44, floorAlpha: 0.30, floorLines: 4 },
+  data:      { horizonY: 0.72, panels: 3, panelAlpha: 0.32, floorAlpha: 0.24, floorLines: 3 },
+  statement: { horizonY: 0.74, panels: 2, panelAlpha: 0.30, floorAlpha: 0.25, floorLines: 2 },
 };
 
 /** scenes that own their own ground keep the atmosphere, yield the lines
@@ -101,6 +106,50 @@ export function drawStageWorld(
     ctx.moveTo(vpx + (footX - vpx) * 0.18, vpy + H * 0.008);
     ctx.lineTo(footX, H);
     ctx.stroke();
+  }
+
+  // ── 1b. THE FURNITURE KIT (A14/U5 — THE ROOM EXISTS) ────────────────────
+  // One committed shelf with five book masses on the upper-left wall, and
+  // a window-light parallelogram on the floor — the two pieces that turn
+  // "a field" into "a private office at dusk". Deterministic per family,
+  // static (no per-frame drift), sub-contention alpha.
+  {
+    const shelfY = H * 0.205;
+    const shelfX0 = W * 0.052, shelfW = W * 0.155;
+    const shelfA = family === 'statement' ? 0.16 : 0.22;
+    // the shelf line
+    ctx.strokeStyle = rgba(PALETTE.gold, shelfA);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(shelfX0, shelfY);
+    ctx.lineTo(shelfX0 + shelfW, shelfY);
+    ctx.stroke();
+    // five book masses — heights/colors from the family hash, leaning one
+    ctx.fillStyle = rgba('#3A4763', shelfA);
+    const bh2 = H * 0.052;
+    for (let bi = 0; bi < 5; bi++) {
+      const bw2 = shelfW / 7.2;
+      const bx2 = shelfX0 + shelfW * 0.10 + bi * (bw2 * 1.34);
+      const hMul = 0.78 + hash01(bi * 17.3 + (family === 'host' ? 5 : 9)) * 0.34;
+      ctx.fillRect(bx2, shelfY - bh2 * hMul, bw2, bh2 * hMul);
+    }
+    // the leaning book — a thin rotated mass at the row's end
+    ctx.save();
+    ctx.translate(shelfX0 + shelfW * 0.92, shelfY);
+    ctx.rotate(-0.16);
+    ctx.fillRect(0, -bh2 * 0.9, shelfW / 11, bh2 * 0.9);
+    ctx.restore();
+    // the window-light parallelogram on the floor — the room's second light
+    const wlY = horizonY + H * 0.055;
+    const wlA = family === 'host' ? 0.10 : 0.07;
+    ctx.fillStyle = rgba('#C9A25E', wlA);
+    ctx.beginPath();
+    ctx.moveTo(W * 0.615, wlY);
+    ctx.lineTo(W * 0.785, wlY);
+    ctx.lineTo(W * 0.865, H * 0.955);
+    ctx.lineTo(W * 0.655, H * 0.955);
+    ctx.closePath();
+    ctx.fill();
   }
 
   // ── 2. THE ARCHITECTURE BAND ──────────────────────────────────────────
