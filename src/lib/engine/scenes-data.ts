@@ -699,6 +699,14 @@ export function barsCompareScene(g: SceneCtx): void {
   const topY = fewBars ? H * 0.40 : H * 0.26;
   const rowH = fewBars ? 168 : Math.min(108, (H * 0.44) / Math.max(1, bars.length));
 
+  // F-BC3 (gate truth): the chart block REGISTERS as content — the occupancy
+  // gate was measuring the 2-bar layout from incidental rects only (5.9%)
+  // while the real hero block (labels + tracks + values, centered per F-BC3)
+  // is committed ink. Registered beside the F-S3 scale-instrument fix.
+  if (bars.length) {
+    registerRectSafe('bars-chart', x0 - 8, topY - 56, chartW + 16, bars.length * rowH + 56);
+  }
+
   if (s.title) title(g, String(s.title), x0, H * 0.165);
 
   bars.forEach((b, i) => {
@@ -1089,7 +1097,21 @@ export function pieChartScene(g: SceneCtx): void {
   const slices = (s.slices as Array<{ label: string; value: number; tone?: string }>) ?? [];
   // B1 (CHARACTER-IN-DATA): the donut shifts into the content column.
   const cx = W * 0.42, cy = H * 0.46, r = H * 0.24;
-  const p = clamp01(t / 1500);
+  // F-PC1 (market review, panel round 2): the sweep + center count key to
+  // the SCENE-RUN clock (g.sceneT), not the beat clock — the beat clock
+  // re-entered at every beat of the run, so on later beats the wedges
+  // re-swept and the center numeral dropped out entirely (p < 0.55 →
+  // 'empty donut center' on a hero chart, panel-verified at 252.6s). The
+  // run clock never resets inside the run: the donut sweeps ONCE, the
+  // center counts up ONCE and persists — same grammar as the barsCompare
+  // sceneT fix.
+  const p = clamp01(g.sceneT / 1500);
+
+  // F-PC1 (gate truth): the donut + legend register as content — the
+  // occupancy gate measured incidental rects only (6.7% < 18% floor) while
+  // the hero disc is committed ink. Same law as the F-S3 scale-instrument
+  // and F-BC3 bars-chart registrations.
+  registerRectSafe('donut', cx - r, cy - r, r * 2, r * 2);
 
   if (s.title) title(g, String(s.title), W * 0.30, H * 0.165);
   // F-PC1 (market review): the donut's center number COUNTS with the

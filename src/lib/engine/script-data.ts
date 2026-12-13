@@ -280,6 +280,7 @@ export const SCRIPT: ChapterSpec[] = [
         scene: P('pieChart', 'pe-donut', {
           title: 'Why wealth transfers fail',
           donut: true,
+          centerBig: '60%',
           slices: [
             { label: 'breakdown of communication & trust inside the family', value: 60, tone: 'gold' },
             { label: 'inadequately prepared heirs', value: 25, tone: 'neutral' },
@@ -612,6 +613,10 @@ export const SCRIPT: ChapterSpec[] = [
           kicker: 'CONSEQUENCE ONE',
           headline: 'The center of gravity moves:',
           sub: 'transfer taxes → income taxes. Specifically: basis.',
+          // U5 (SHOW WHAT THE NARRATION NARRATES): the VO cites "twenty
+          // percent of respondents reviewed their plan because of it" —
+          // the number now draws as the inline stat chip under the sub.
+          stat: { big: '20%', label: 'reviewed their plan after the law' },
         }),
       },
       {

@@ -48,7 +48,11 @@ const argOf = (name, dflt) => {
   return i >= 0 ? Number(args[i + 1]) : dflt;
 };
 const THRESHOLD = argOf('--threshold', 1.5); // % of pixels that must change
-const OUT = path.join(ROOT, process.argv[process.argv.indexOf('--out') + 1] ?? '.harness/novelty');
+// F-NV1: with --out omitted, argv[indexOf('--out') + 1] resolved to
+// argv[0] — the node binary path ('/usr/bin/node') — and the probe frames
+// were dumped into ROOT/usr/bin/node inside the repo. Guard the index.
+const outIdx = args.indexOf('--out');
+const OUT = path.join(ROOT, outIdx >= 0 && args[outIdx + 1] ? args[outIdx + 1] : '.harness/novelty');
 const STEP = 3500; // ms — the hold window the retention baseline uses
 
 // 1. dump the group starts (same manifest logic the harness uses)

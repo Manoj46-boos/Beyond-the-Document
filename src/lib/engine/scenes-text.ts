@@ -856,34 +856,42 @@ export function scorecardScene(g: SceneCtx): void {
       // F-SR2 (market review): the verdict lives in the header band's FREE
       // right side — the old 0.132H center at 0.63W put its ~850px span
       // straight through the kicker 'THE FIVE-LAYER TEST' (verified in both
-      // BEFORE and AFTER at 1061s). 38px serif centered at 0.66W spans
-      // 882-1652px: clear of the kicker (ends ~870) and the rows (top 178).
-      const footerY = H * 0.148;
+      // BEFORE and AFTER at 1061s), and the first re-stage (38px serif
+      // right-aligned at 0.955W) rendered with its right edge ON the frame
+      // edge at STATEMENT zoom — the panel caught both. The repo's own
+      // camera-proof law (the U-01 chip comment: 140px right-edge margin)
+      // now anchors the line: 34px serif (the LABEL_FLOOR) ≈ 715px,
+      // right edge at 0.955W − 140, spanning ~1035-1750 design units —
+      // ≥120px gutter from the kicker's tail and inside worst-case camera.
+      const footerY = H * 0.142;
       ctx.save();
       ctx.globalAlpha = fa;
-      setFont(ctx, 38, 700, FONT_DISPLAY);
+      setFont(ctx, 34, 700, FONT_DISPLAY);
       ctx.fillStyle = PALETTE.goldDisplay;
-      ctx.textAlign = 'center';
-      ctx.fillText('A plan is finished when all five are true.', W * 0.66, footerY);
+      ctx.textAlign = 'right';
+      ctx.fillText('A plan is finished when all five are true.', W * 0.955 - 140, footerY);
       ctx.restore();
-      registerText('scorecard-footer', W * 0.66 - 390, footerY - 32, 780, 42, true);
+      registerText('scorecard-footer', W * 0.955 - 140 - 760, footerY - 34, 760, 46, true);
       declareOnScreenHeadline('a plan is finished when all five are true');
     }
   } else if (focus < 0) {
     const fa = clamp01((t - 1300) / 500);
     if (fa > 0) {
-      // same law as the verdict (F-SR2): the intro footer sits in the
-      // header band's FREE right side — the shipped 0.132H center at
-      // 0.595W printed it straight through the kicker (verified at 1000s).
-      const footerY = H * 0.148;
+      // same law as the verdict (F-SR2): right-aligned, camera-proof
+      // (0.955W − 140 right edge), compressed echo (the karaoke captions
+      // carry the full sentence verbatim) — the full sentence cannot fit
+      // the header gutter at any legal size: 34px ≈ 969px vs the ~800px
+      // the camera-proof margin leaves. 44 chars ≈ 748px, spans
+      // ~1006-1754 design units, ≥90px gutter from the kicker's tail.
+      const footerY = H * 0.142;
       ctx.save();
       ctx.globalAlpha = fa;
       setFont(ctx, 34, 500, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
-      ctx.textAlign = 'center';
-      ctx.fillText('run your own plan against it — or better, run it with your attorney', W * 0.66, footerY);
+      ctx.textAlign = 'right';
+      ctx.fillText('run your own plan against it — with counsel', W * 0.955 - 140, footerY);
       ctx.restore();
-      registerText('scorecard-footer-intro', W * 0.66 - 420, footerY - 28, 840, 40, true);
+      registerText('scorecard-footer-intro', W * 0.955 - 140 - 780, footerY - 28, 780, 42, true);
     }
   }
 
