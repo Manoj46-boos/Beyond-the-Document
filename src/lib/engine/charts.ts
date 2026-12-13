@@ -378,20 +378,14 @@ export function lineChart(ctx: CanvasRenderingContext2D, opts: LineChartOpts): v
     ctx.lineTo(pts0[pts0.length - 1].x, y + h);
     ctx.closePath();
     const g = ctx.createLinearGradient(0, y, 0, y + h);
-    // v8: 0.18/0.02 → 0.22/0.05 — the panel read the v5 fills as "pale
-    // sludge" after transcode; a touch more ink makes the area read teal
-    // at a glance without darkening the frame
-    // PHASE-0: 0.22/0.05 → 0.26/0.07 (see note above).
-    // FIX 3 (metric honesty): the area fill IS the chart's data mass —
-    // 0.26/0.07 -> 0.34/0.09 so it survives the transcode as a tone field
-    // (and the tuned two-tier phone-gate metric credits it as texture).
-    // V3 FIX (market review §2.2 — THE PALE RIGHT HALF): the fill's floor
-    // 0.09 read as blank white across the plot's right side (the V-review
-    // counted it as empty card). The gradient commits — 0.34/0.09 →
-    // 0.42/0.20 — the curve's whole footprint reads as a data field edge
-    // to edge, and the frame's mid-dark mass rises with it.
-    g.addColorStop(0, rgba(tone0, 0.42));
-    g.addColorStop(1, rgba(tone0, 0.2));
+    // FLAW-16 (visual audit — THE CRIMSON SLAB): the descending completion
+    // curve's area filled at 0.42/0.20 — a large flat red mass that fought
+    // the film's gold value system and read as a slab, not a field. The
+    // gradient halves (0.24/0.10): the shape still reads edge to edge, the
+    // gold/ink value structure owns the frame again. The line itself is
+    // unchanged (the 8px data ink carries the read).
+    g.addColorStop(0, rgba(tone0, 0.24));
+    g.addColorStop(1, rgba(tone0, 0.1));
     ctx.fillStyle = g;
     ctx.fill();
     ctx.restore();
@@ -1130,8 +1124,13 @@ export function pieChart(
       // wedge geometry". Every wedge now carries a committed ink outline
       // (0.9 alpha, 2.5px) — both masses of the split read as drawn
       // geometry at every rig.
-      ctx.strokeStyle = rgba(PALETTE.ink, 0.9);
-      ctx.lineWidth = 2.5;
+      // FLAW-15 (visual audit — THE INVISIBLE WEDGE EDGE): the ivory 0.9
+      // outline on the gold wedge was near-invisible separation on the hero
+      // slice. The outline switches to the film's one ink contour — a dark
+      // drawn-ink edge on gold reads at every scale (the same contour the
+      // character and the plates carry).
+      ctx.strokeStyle = 'rgba(32,38,47,0.9)';
+      ctx.lineWidth = 3;
       ctx.lineJoin = 'round';
       ctx.stroke();
       ctx.restore();

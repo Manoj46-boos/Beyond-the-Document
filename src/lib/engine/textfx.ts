@@ -589,8 +589,20 @@ export function drawChapterCard(
     ctx.lineCap = 'round';
     const kS = H * 0.40;
     const kx = W * 0.30, ky = H * 0.46;
+    // FLAW-9 (visual audit — THE HAIRLINE THROUGH LIVE TEXT): the shaft ran
+    // one unbroken rect from 0.06H to 0.86H, crossing the title band, the
+    // chapter map numerals and (on long titles) the kicker. The column now
+    // draws in THREE segments that stop short of every live-text band:
+    // above the title (→548), between title and map (634→822), below the
+    // map (886→925); lintel and plinth unchanged.
     ctx.beginPath();
-    ctx.rect(kx - kS * 0.14, ky - kS, kS * 0.28, kS * 2);
+    ctx.rect(kx - kS * 0.14, ky - kS, kS * 0.28, 548 - (ky - kS));
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.rect(kx - kS * 0.14, 634, kS * 0.28, 822 - 634);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.rect(kx - kS * 0.14, 886, kS * 0.28, 925 - 886);
     ctx.stroke();
     ctx.beginPath();
     ctx.rect(kx - kS * 0.20, ky - kS - kS * 0.09, kS * 0.40, kS * 0.09);
@@ -626,12 +638,18 @@ function fitShrink(
   // D-4 (100-judge dossier): the family must ride every setFont inside the
   // shrink loop, or the measured-then-drawn face silently differs from the
   // caller's chosen face.
-  setFont(ctx, s, 700, family);
+  // U6 (visual audit — HONEST FLOORS): setFont clamps to the 34px floor and
+  // RETURNS the size that renders. The loop now tracks the RETURNED size and
+  // stops the moment it stops shrinking — the caller lays out from a size
+  // that is real, never from a request the floor silently overrode.
+  let rendered = setFont(ctx, s, 700, family);
   while (ctx.measureText(text).width > maxW && s > 30) {
     s -= 2;
-    setFont(ctx, s, 700, family);
+    const next = setFont(ctx, s, 700, family);
+    if (next === rendered) break; // the floor has taken over — this is the real size
+    rendered = next;
   }
-  return s;
+  return rendered;
 }
 
 /** Corner watermark: channel mark + episode chip. */
@@ -694,16 +712,23 @@ export function drawChapterLabel(
   setFont(ctx, TYPE_FLOOR, 600); // v9 (D-07): TYPE_FLOOR 24→28
   const tw = ctx.measureText(label).width;
   const x = W - 96 - tw - 40;
+  // FLAW-13 (visual audit — THE TIGHT PILL): 40px text in a 44px pill put
+  // the cap tops on the pill's top edge, and the element registered nothing
+  // with the layout guard. Pill height = text + 2×10px air, baseline
+  // vertically centered, and the whole pill joins the fixed-furniture
+  // registry so scene content can never plate it.
+  const pillH = 60;
   ctx.fillStyle = 'rgba(13,18,28,0.85)';
-  roundRect(ctx, x, 44, tw + 44, 44, 22);
+  roundRect(ctx, x, 44, tw + 44, pillH, pillH / 2);
   ctx.fill();
   ctx.lineWidth = 1.8;
   ctx.strokeStyle = rgba(PALETTE.gold, 0.40);
-  roundRect(ctx, x, 44, tw + 44, 44, 22);
+  roundRect(ctx, x, 44, tw + 44, pillH, pillH / 2);
   ctx.stroke();
   ctx.fillStyle = PALETTE.inkSoft;
   ctx.textAlign = 'left';
-  ctx.fillText(label, x + 22, 73);
+  ctx.fillText(label, x + 22, 44 + pillH / 2 + TYPE_FLOOR * 0.35);
+  registerFixed('chapterLabel', x, 44, tw + 44, pillH);
   ctx.restore();
 }
 

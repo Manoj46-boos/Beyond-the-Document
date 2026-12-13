@@ -4,12 +4,12 @@
  * Typography owns these frames — no furniture, no figure, whisper grain.
  */
 
-import { clamp01, easeOutCubic, easeOutBack, easeInOutSine, hash01, springTo } from './easing';
+import { clamp01, easeOutCubic, easeOutBack, easeInOutSine, hash01, springTo, seamArrival } from './easing';
 import {
   PALETTE, rgba, roundRect, setFont, card, chip, chipWidth, mixHex,
   FONT_DISPLAY, FONT_UI, LABEL_FLOOR,
 } from './theme';
-import { impactRing, microShake, slideUp, popIn, subjectHalo, heroImpact, logEvent } from './effects';
+import { impactRing, microShake, slideUp, popIn, subjectHalo, heroImpact, logEvent, sparkles } from './effects';
 import { consumeRetentionEvents } from './upgrades';
 import { sourceTag, wrapText } from './charts';
 import { Stickman, POSES, blendPose } from './stickman';
@@ -57,6 +57,7 @@ function stewardText(
     gesture: opts.gesture ?? 'present',
     speaking,
     seed: 5,
+    rigScale: opts.scale ?? 1.4, // U5: screen-constant accent travel at this rig
     sentenceId: g.sentenceId,
     prevSentenceId: g.prevSentenceId,
     sentenceT: g.sentenceT,
@@ -470,6 +471,21 @@ export function quoteCardScene(g: SceneCtx): void {
   ctx.fillText('\u201c', W * 0.295, by + 300);
   ctx.restore();
 
+  // U7 / FLAW-11 class (visual audit — LONG-HOLD SECOND ARRIVAL): quote
+  // beats run up to ~20s on one layout. seamArrival grants ONE mid-hold
+  // content event at ~55% of the beat — ring + sparkles on the panel
+  // (keyed to beatT: the group clock resets at resplits, the beat clock
+  // does not, so the event fires exactly once, wherever the seam falls).
+  {
+    const beatDur = g.beatDurMs;
+    const arrivalAt = seamArrival(String(g.beat.scene.sceneKey), beatDur, Number.POSITIVE_INFINITY);
+    const dt = g.beatT - arrivalAt;
+    if (dt > 0 && dt < 420) {
+      impactRing(ctx, W * 0.5975, by + 60, g.t, g.t - dt, 230, 1, PALETTE.gold);
+      sparkles(ctx, W * 0.5975, by + bh - 60, g.t, g.t - dt, { count: 7, radius: 130 });
+    }
+  }
+
   // the kicker
   if (kicker) {
     const ka = clamp01((t - 200) / 380);
@@ -601,11 +617,16 @@ export function quoteCardScene(g: SceneCtx): void {
 // SCORECARD — the five-layer test (the save-worthy frame)
 // ══════════════════════════════════════════════════════════════════════════════
 const LAYERS = [
-  { n: 1, name: 'Documents', desc: 'will, POAs, directives, the right trusts — current, signed, and FUNDED' },
-  { n: 2, name: 'People', desc: 'staged exposure to real decisions before the transfer — an apprenticeship' },
-  { n: 3, name: 'Governance', desc: 'who decides what after you\u2019re gone — and a dispute path that isn\u2019t \u201clitigate\u201d' },
-  { n: 4, name: 'Tax architecture', desc: 'every structure priced: basis vs inclusion, your state\u2019s regime, flexibility provisions' },
-  { n: 5, name: 'Rhythm', desc: 'a review in the last 12 months — and the next one already on the calendar' },
+  // FLAW-6 (visual audit — THE SAVE FRAME IS A SCREENSHOT): the two-line
+  // descriptions made the save frame a text wall at 320px and the active
+  // row's second line crossed its plate's bottom edge. Each layer carries
+  // ONE short verdict line — the name names it, the line prices it, the
+  // detail lives in the voice (the script's VO is unchanged).
+  { n: 1, name: 'Documents', desc: 'signed, funded, and current' },
+  { n: 2, name: 'People', desc: 'an apprenticeship, not a lecture' },
+  { n: 3, name: 'Governance', desc: 'decisions named — a dispute path' },
+  { n: 4, name: 'Tax architecture', desc: 'every structure priced' },
+  { n: 5, name: 'Rhythm', desc: 'reviewed in the last 12 months' },
 ];
 
 /** U-7/F-2.14.1 — the per-layer glyphs (document / person / council /

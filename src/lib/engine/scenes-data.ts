@@ -6,16 +6,16 @@
  * the design.
  */
 
-import { clamp, clamp01, easeOutCubic, easeOutQuad, easeInOutSine, easeOutBack, lerp, springTo, stagger, fmtCountUp } from './easing';
+import { clamp, clamp01, easeOutCubic, easeOutQuad, easeInOutSine, easeOutBack, lerp, springTo, stagger, fmtCountUp, seamArrival } from './easing';
 import {
-  PALETTE, rgba, roundRect, setFont, card, chip, chipWidth, hexLerp, mixHex, readableNote,
+  PALETTE, rgba, roundRect, setFont, card, chip, chipWidth, hexLerp, mixHex, readableNote, plate,
   CAPTION_ZONE_TOP, LABEL_FLOOR, FONT_DISPLAY, FONT_UI,
 } from './theme';
 import { impactRing, sparkles, microShake, slideUp, popIn, camState, depthShift, subjectHalo, logEvent } from './effects';
 import { sourceTag, sceneTitle, wrapText, barRow, pieChart, dotGrid as dotField, statCard, lineChart } from './charts';
 import { Stickman, walkIn, POSES, blendPose, type Pose } from './stickman';
 import { drawStickmanV2, talkAt } from './stickman-v2';
-import { registerRect as registerRectSafe, registerText } from './collision';
+import { registerRect as registerRectSafe, registerText, declareHostContact } from './collision';
 import { registerFigure } from './scale-law';
 import { declareOnScreenHeadline, type SceneCtx } from './scene-context';
 import { paintBg, scenePlate, chapterFamily, setRoomLook } from './theme';
@@ -130,7 +130,7 @@ function steward(
     contact?: { x: number; y: number; hand?: 'fist' | 'point' | 'palm'; bend?: 1 | -1; easeAt?: number };
     /** B2: pointAt a scene rect — fingertip terminates on its boundary
      *  (touch: 4–8px INSIDE, physically on the data). */
-    pointAt?: { x: number; y: number; w: number; h: number; touch?: boolean; hand?: 'point' | 'palm'; strength?: number };
+    pointAt?: { x: number; y: number; w: number; h: number; touch?: boolean; hand?: 'point' | 'palm'; strength?: number; enforce?: boolean };
     /** A5 (PROPS WITH CONTEXT): held-card props always carry their real
      *  content — the grey placeholder blob is retired. */
     prop?: 'coffee' | 'thumb' | 'holdCard' | 'coinStack';
@@ -150,8 +150,18 @@ function steward(
   const { ctx, W, H, t, beatT, speaking, wordTimes, wordTexts } = g;
   logEvent(g.t - 20, g.t + 1350, speaking ? 'steward-talk' : 'steward-hold'); // U15 presence
   const seed = opts.seed ?? 5;
-  const scale = opts.scale ?? 1.8; // U6/F23+U05: the 1.8 SIDE tier — the only-human figure must own the frame (>= 18% height), never read as a watermark
-  const groundY = opts.groundY ?? H * 0.68;
+  // U2 (visual audit — THE OWNERSHIP FLOOR): the side tier clamps to 1.9 —
+  // a presenter owns his third of the frame; the 1.45-1.8 side rigs read as
+  // a watermark beside big type. Callers that stage LARGER stay larger;
+  // the floor only lifts the small ones. Composition now carries a 10%
+  // figure floor on data beats too (composition.ts), so the harness
+  // measures the result.
+  const scale = Math.max(opts.scale ?? 1.9, 1.9);
+  // U2 follow-up (guard-verified): the 1.9 rig's feet band grew ~12px past
+  // the caption pill band at the old grounds (barsCompare 105s/122.5s).
+  // The MARK moves up, never the figure down: the wrapper clamps every data
+  // room's ground to 0.705H — inside the floor plane, feet clear of captions.
+  const groundY = Math.min(opts.groundY ?? H * 0.68, H * 0.705);
   const look = opts.look ?? 0.72;
   // A2/U6 (STAGING VERB ROTATION — market review §2.2): the side steward
   // shipped ONE verb (stand left, present) across ~25 data beats — the
@@ -168,6 +178,7 @@ function steward(
     gesture: explicitGesture ?? 'present',
     speaking,
     seed,
+    rigScale: scale, // U5: screen-constant accent travel at this rig
     sentenceId: g.sentenceId,
     prevSentenceId: g.prevSentenceId,
     sentenceT: g.sentenceT,
@@ -578,8 +589,19 @@ export function statCardsScene(g: SceneCtx): void {
       const ta = clamp01((ct - 800 - i * 220) / 420);
       const labelBottom = 44 + bigSize + 72 + Math.max(0, heroLabelRows - 1) * 48 + 14;
       const fitsBelow = labelBottom + 44 <= heroCh - 12;
-      const tagY = fitsBelow ? labelBottom : 30;
-      const tagX = fitsBelow ? 44 : heroW - 44 - chipWidth(ctx, c.tag.toUpperCase(), { size: 28, padX: 22 });
+      // FLAW-4 (visual audit — THE CHIP THAT HUNG OFF-CARD): the header slot
+      // right-aligned from a measured width without checking it FIT — a wide
+      // citation (BERNSTEIN · WEALTH BEYOND MEASURE 2026) computed a negative
+      // tagX, hung off the card's left edge and plated the steward's head.
+      // Three honest slots: below-label → header → ABOVE the plate's top-left
+      // (always empty air), and the header slot only when the chip fits it.
+      const chipW = chipWidth(ctx, c.tag.toUpperCase(), { size: 28 });
+      const fitsHeader = chipW <= heroW - 88;
+      let tagY: number;
+      let tagX: number;
+      if (fitsBelow) { tagY = labelBottom; tagX = 44; }
+      else if (fitsHeader) { tagY = 30; tagX = heroW - 44 - chipW; }
+      else { tagY = -58; tagX = 44; }
       if (ta > 0) chip(ctx, c.tag.toUpperCase(), tagX, tagY, { size: 28, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45), alpha: ta, reg: { x: x + tagX, y: y + sup.dy + tagY } }); // U-01: screen-space
     }
     ctx.restore();
@@ -696,8 +718,13 @@ export function barsCompareScene(g: SceneCtx): void {
   // of the frame empty navy between chart and caption (verified at 945s).
   const fewBars = bars.length <= 2;
   const barTrack = fewBars ? 46 : 34;
-  const topY = fewBars ? H * 0.40 : H * 0.26;
-  const rowH = fewBars ? 168 : Math.min(108, (H * 0.44) / Math.max(1, bars.length));
+  // FLAW-5 (visual audit — THE 7-ROW CRAM): the 0.44H band gave a 7-row
+  // chart a 67.9px pitch against ~76px of per-row content (38px label band +
+  // 34px track) — every label sat inside the row above's fill. The band
+  // widens (0.215H top / 0.525H span → 81px pitch at 7 rows) so label and
+  // track clear each other with air; source tag and caption zone untouched.
+  const topY = fewBars ? H * 0.40 : H * 0.215;
+  const rowH = fewBars ? 168 : Math.min(108, (H * 0.525) / Math.max(1, bars.length));
 
   // F-BC3 (gate truth): the chart block REGISTERS as content — the occupancy
   // gate was measuring the 2-bar layout from incidental rects only (5.9%)
@@ -705,6 +732,11 @@ export function barsCompareScene(g: SceneCtx): void {
   // is committed ink. Registered beside the F-S3 scale-instrument fix.
   if (bars.length) {
     registerRectSafe('bars-chart', x0 - 8, topY - 56, chartW + 16, bars.length * rowH + 56);
+    // U3 contact semantics: the steward's fingertip ON the punchline row's
+    // cap is the DESIGNED touch verb (the audit's own character-in-data law)
+    // — the plot rect is declared contact so the guard skips the touch
+    // column while still policing text rects.
+    declareHostContact('bars-chart');
   }
 
   if (s.title) title(g, String(s.title), x0, H * 0.165);
@@ -917,12 +949,17 @@ export function splitNumbersScene(g: SceneCtx): void {
         // and the headline row (513), so the facts the thesis is about stay
         // on screen with zero text-on-text (the B3 collision was the py+190
         // row; this row is clear).
+        // FLAW-3 (visual audit): the shipped py+92 baseline put the 118px
+        // glyph bottoms ~20px from the 88px headline's cap — text-on-text
+        // on the film's thesis frame. The ghosts lift to py+58 and shrink
+        // to 96px: ≥50px of clear air above the plate, ≥60px above the
+        // headline cap, facts still readable at feed scale (0.55 alpha).
         ctx.save();
         ctx.globalAlpha = sup.a * 0.55; // F-SN1: readable ghosts (0.30 was sub-legible at feed)
-        setFont(ctx, 118, 800, FONT_DISPLAY);
+        setFont(ctx, 96, 800, FONT_DISPLAY);
         ctx.textAlign = 'center';
         ctx.fillStyle = st.tone === 'down' ? PALETTE.downVivid : PALETTE.goldDisplay;
-        ctx.fillText(st.big, x + panelW / 2, py + 92);
+        ctx.fillText(st.big, x + panelW / 2, py + 58);
         ctx.restore();
       }
       ctx.restore();
@@ -1360,10 +1397,24 @@ export function stackDiagramScene(g: SceneCtx): void {
     ctx.globalAlpha = sup.a;
     ctx.translate(0, sup.dy);
     // the slab
+    // FLAW-8 / U6 (visual audit — DARK-ON-DARK): the tier plates sat within
+    // a few luminance points of the field (#161F30/#1C2638 on #0E1420) and
+    // read as faint bands. One value step up + the contrast guard's ink
+    // contour: every tier reads as an object at feed scale.
     const isGold = tr.tone === 'gold';
-    ctx.fillStyle = isGold ? mixHex(PALETTE.goldWash, PALETTE.goldDeep, 0.22) : i === 2 ? '#161F30' : '#1C2638';
+    const tierFill = isGold ? mixHex(PALETTE.goldWash, PALETTE.goldDeep, 0.30) : i === 2 ? '#25334E' : '#2C3B58';
+    // FLAW-8 iterate (reviewer-measured): the first lift (+0.088 luma) still
+    // read as a whisper on the phone gate. Every tier now carries the ink
+    // contour EXPLICITLY (drawn-ink grammar) and the non-gold fills take one
+    // further value step — the tiers read as objects, not bands.
+    plate(ctx, () => {
+      roundRect(ctx, cx, y, cw, rowH, 14);
+      ctx.fill();
+    }, tierFill, PALETTE.bgTop, 0.30);
+    ctx.strokeStyle = 'rgba(32,38,47,0.85)'; // FLAW-8: the explicit ink contour, every tier
+    ctx.lineWidth = 2.5;
     roundRect(ctx, cx, y, cw, rowH, 14);
-    ctx.fill();
+    ctx.stroke();
     ctx.strokeStyle = i === 0 ? rgba(PALETTE.gold, 0.65) : rgba(PALETTE.gold, 0.30);
     ctx.lineWidth = i === 0 ? 2.5 : 1.8;
     roundRect(ctx, cx, y, cw, rowH, 14);
@@ -1383,7 +1434,7 @@ export function stackDiagramScene(g: SceneCtx): void {
     ctx.fillText(tr.name, cx + 152, y + 62);
     // D11 (Frame Audit): desc rides 32px (was 30 — under the label floor).
     setFont(ctx, 32, 400, FONT_UI);
-    ctx.fillStyle = PALETTE.inkSoft;
+    ctx.fillStyle = rgba(PALETTE.ink, 0.82); // FLAW-8: inkSoft washed out on the navy tiers
     const ds = wrapText(ctx, tr.desc, cw - 200, 32, 400);
     ds.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, cx + 152, y + 108 + li * 40));
     registerText(`stack:${i}`, cx + 66, y + 8, cw - 86, 158); // U-01: the text span (tag/name/desc), not the empty card half
@@ -2143,9 +2194,14 @@ export function trioColumnsScene(g: SceneCtx): void {
   // 510px cards; col-2/summary three cards across 0.66W.
   const built = col < 0 ? 3 : col + 1;
   const gap = 150;
-  const boardW = built === 3 ? W * 0.66 : W * 0.62;
+  // FLAW-1 follow-up (reviewer-flagged): the 3-col board (0.29W + 0.66W =
+  // 0.95W) sat flush to the frame edge — the ch4 camera push (1.12) then
+  // carried the DAPT card ~10px past the right crop and squeezed its
+  // verdict pill. The 3-col board narrows (0.62W) and shifts left (0.255W):
+  // right edge 0.875W lands at 1766 under the same push — inside frame.
+  const boardW = built === 3 ? W * 0.62 : W * 0.62;
   const cw = (boardW - (built - 1) * gap) / built;
-  const x0 = W * 0.29 + splitDx; // U-5: the whole staging rides the hold-split slide (the steward mark derives from x0)
+  const x0 = (built === 3 ? W * 0.255 : W * 0.29) + splitDx; // U-5: the whole staging rides the hold-split slide (the steward mark derives from x0)
   const topY = H * 0.20;
   const chh = H * 0.58;
 
@@ -2226,8 +2282,16 @@ export function trioColumnsScene(g: SceneCtx): void {
     // the DAPT intro at 14:24 shipped ~1s of bare stage while the board
     // built and the steward walked).
     const prior = i < col;
-    const delay = prior ? 0 : 120 + i * 220 + Math.max(0, g.sceneT - g.t); // U1: scene-run clock, not the per-beat clock
-    const sup = slideUp(t - delay + (col < 0 ? 600 : 0), prior ? 200 : 640, 36);
+    // U1-A (visual audit — THE PRICE-BEAT CLOCK BUG): the old delay added
+    // the run-clock offset (max(0, g.sceneT - g.t) ≈ 20s on every price
+    // beat) to the BEAT-LOCAL clock passed to slideUp — the active column's
+    // entrance argument went ~-20,000ms and alpha stayed 0 for the whole
+    // beat (SLAT price: no card; GRAT price: card only in the last 2s;
+    // DAPT price: DAPT never drew). Entrance progress is measured on the
+    // RUN clock (sceneT — never resets inside a run), so the card persists
+    // across beats and the price pill still re-arrives on the price beat.
+    const delay = prior ? 0 : 120 + i * 220;
+    const sup = slideUp(g.sceneT - delay + (col < 0 ? 600 : 0), prior ? 200 : 640, 36);
     if (sup.a <= 0) return;
     ctx.save();
     ctx.globalAlpha = sup.a;
@@ -2265,7 +2329,18 @@ export function trioColumnsScene(g: SceneCtx): void {
     const nameRows = Math.min(2, nls.length);
     const whatY = topY + lift + 174 + nameRows * 38;   // below the name block
     const chipPitch = 62;
-    const chipBottom = whatY + 58 + 3 * chipPitch;     // label + 3 chips
+    // FLAW-1 follow-up (THE HONEST CHIP FIT): the shrink loop floored at 26px
+    // while setFont clamps to 34 — a fictional fit. The DAPT chips at
+    // 3-column width (~322px cards) printed past their own pills once the P0
+    // fix made the column visible. Chips now WRAP to two lines inside a
+    // taller pill (measured at the real 34px floor) and chipBottom flows
+    // from the actual stack height — the price block and mechanic band
+    // below stay clear for any chip length.
+    setFont(ctx, 34, 500, FONT_UI);
+    const chipTextBound = Math.max(140, cw - 104);
+    const chipLines = tr.chips.map((cpt) => wrapText(ctx, cpt, chipTextBound, 34, 500).slice(0, 2));
+    const chipHs = chipLines.map((ls) => (ls.length > 1 ? 84 : 54));
+    const chipBottom = whatY + 58 + chipHs.reduce((a, h) => a + h + 8, 0) - 8;
     // WHAT block — B4: three WORD-CHIPS, not a paragraph. The card's body
     // was 24-27px paragraph text (below the engine's own floors — 4px mush
     // at the feed twin, the film's weakest visual). Chips carry the same
@@ -2283,35 +2358,33 @@ export function trioColumnsScene(g: SceneCtx): void {
       setFont(ctx, 34, 700, FONT_UI);
       ctx.fillStyle = PALETTE.goldInk;
       ctx.fillText('WHAT IT DOES', x + 28, whatY);
+      let chipY = whatY + 58;
       tr.chips.forEach((cpt, ci) => {
         const ca = clamp01((t - delay - 380 - ci * 300) / 360);
         if (ca <= 0) return;
         ctx.save();
         ctx.globalAlpha = ca;
-        // U4/S5 (Frame Audit — FIT, DON'T CLAMP): the pill bound is the card
-        // width; the TEXT shrinks to it (floor 26px). The old clamp shrank
-        // the pill under a full-width text draw — labels printed past their
-        // own pill edges.
-        let chipFs = 34;
-        setFont(ctx, chipFs, 500, FONT_UI);
-        let tw = ctx.measureText(cpt).width;
-        const pillBound = cw - 64;
-        while (tw + 40 > pillBound && chipFs > 26) {
-          chipFs -= 2;
-          setFont(ctx, chipFs, 500, FONT_UI);
-          tw = ctx.measureText(cpt).width;
-        }
-        const pwid = Math.min(tw + 40, cw - 40), pxp = x + 24, pyp = whatY + 58 + ci * chipPitch;
+        const ls = chipLines[ci];
+        const ph = chipHs[ci];
+        setFont(ctx, 34, 500, FONT_UI);
+        const pwid = Math.min(Math.max(...ls.map((l) => ctx.measureText(l).width)) + 40, cw - 40);
+        const pxp = x + 24, pyp = chipY;
         ctx.fillStyle = 'rgba(34,44,63,0.88)';
-        roundRect(ctx, pxp, pyp, pwid, 54, 12);
+        roundRect(ctx, pxp, pyp, pwid, ph, 12);
         ctx.fill();
         ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
         ctx.lineWidth = 1.8;
-        roundRect(ctx, pxp, pyp, pwid, 54, 12);
+        roundRect(ctx, pxp, pyp, pwid, ph, 12);
         ctx.stroke();
         ctx.fillStyle = PALETTE.ink;
-        ctx.fillText(cpt, pxp + 20, pyp + 37);
+        if (ls.length > 1) {
+          ctx.fillText(ls[0], pxp + 20, pyp + 34);
+          ctx.fillText(ls[1], pxp + 20, pyp + 68);
+        } else {
+          ctx.fillText(ls[0], pxp + 20, pyp + 37);
+        }
         ctx.restore();
+        chipY += ph + 8;
       });
       ctx.restore();
     }
@@ -2447,22 +2520,28 @@ export function trioColumnsScene(g: SceneCtx): void {
         setFont(ctx, 34, 700, FONT_UI);
         ctx.fillStyle = PALETTE.downVivid;
         ctx.fillText('WHAT IT COSTS', x + 28, costY);
-        const vt = (tr as typeof tr & { verdict?: string }).verdict ?? tr.prices[0];
-        let vFs = 34;
-        setFont(ctx, vFs, 700, FONT_UI);
-        let vtw = ctx.measureText(vt).width;
-        while (vtw + 104 > cw - 40 && vFs > 26) {
-          vFs -= 2;
-          setFont(ctx, vFs, 700, FONT_UI);
-          vtw = ctx.measureText(vt).width;
+                const vt = (tr as typeof tr & { verdict?: string }).verdict ?? tr.prices[0];
+        // FLAW-1 follow-up (honest fit, mirrors the chip fix): the shrink
+        // loop floored at 26px while setFont clamps to 34 — the DAPT verdict
+        // ("court-dependent") printed past its pill on the narrow 3-col card.
+        // The verdict wraps to two lines inside a taller pill at the real floor.
+        setFont(ctx, 34, 700, FONT_UI);
+        const vBound = Math.max(120, cw - 144);
+        let vls = wrapText(ctx, vt, vBound, 34, 700).slice(0, 2);
+        // hyphenated verdicts ("court-dependent") don't space-wrap — break at the hyphen
+        if (vls.length === 1 && ctx.measureText(vls[0]).width > vBound && vls[0].includes('-')) {
+          const hi = vls[0].indexOf('-');
+          vls = [vls[0].slice(0, hi + 1), vls[0].slice(hi + 1)];
         }
+        const vph = vls.length > 1 ? 88 : 56;
+        const vtw = Math.max(...vls.map((l) => { setFont(ctx, 34, 700, FONT_UI); return ctx.measureText(l).width; }));
         const vpw = Math.min(vtw + 104, cw - 40), vpx = x + 24, vpy = costY + 24;
         ctx.fillStyle = 'rgba(64,34,42,0.85)';
-        roundRect(ctx, vpx, vpy, vpw, 56, 12);
+        roundRect(ctx, vpx, vpy, vpw, vph, 12);
         ctx.fill();
         ctx.strokeStyle = rgba(PALETTE.down, 0.85);
         ctx.lineWidth = 2.2;
-        roundRect(ctx, vpx, vpy, vpw, 56, 12);
+        roundRect(ctx, vpx, vpy, vpw, vph, 12);
         ctx.stroke();
         // the price tick — the crimson mark
         ctx.strokeStyle = PALETTE.down;
@@ -2474,8 +2553,14 @@ export function trioColumnsScene(g: SceneCtx): void {
         ctx.lineTo(vpx + 48, vpy + 14);
         ctx.stroke();
         ctx.fillStyle = PALETTE.ink;
-        setFont(ctx, vFs, 700, FONT_UI);
-        ctx.fillText(vt, vpx + 58, vpy + 38);
+        // FLAW-1 follow-up: wrapped verdict lines (1 or 2), vertically centered
+        setFont(ctx, 34, 700, FONT_UI);
+        if (vls.length > 1) {
+          ctx.fillText(vls[0], vpx + 58, vpy + 38);
+          ctx.fillText(vls[1], vpx + 58, vpy + 72);
+        } else {
+          ctx.fillText(vls[0], vpx + 58, vpy + 38);
+        }
         ctx.restore();
       }
     }
@@ -2548,6 +2633,20 @@ export function trioColumnsScene(g: SceneCtx): void {
       ctx.fillText('Every structure buys protection with a trade-off.', W * 0.62, H * 0.165);
       ctx.restore();
       declareOnScreenHeadline('every structure buys protection with a trade-off');
+    }
+  }
+  // U7 / FLAW-11 (visual audit — THE 21s HOLD GETS ITS SECOND ARRIVAL): the
+  // col-0 SLAT intro runs ~21s on one layout. seamArrival grants it one
+  // extra content event at ~55% of the beat — ring + sparkles on the active
+  // card's header (keyed to beatT: the group clock resets at resplits, the
+  // beat clock does not, so the event fires exactly once mid-beat).
+  if (col === 0 && !isPrice && !isSummary) {
+    const beatDur = g.beatDurMs;
+    const arrivalAt = seamArrival(String(g.beat.scene.sceneKey), beatDur, Number.POSITIVE_INFINITY);
+    const dt = g.beatT - arrivalAt;
+    if (dt > 0 && dt < 420) {
+      impactRing(ctx, x0 + cw / 2, topY + 60, g.t, g.t - dt, 190, 1, PALETTE.gold);
+      sparkles(ctx, x0 + cw - 60, topY + chh - 70, g.t, g.t - dt, { count: 8, radius: 140 });
     }
   }
 }

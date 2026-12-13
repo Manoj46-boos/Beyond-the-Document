@@ -136,7 +136,7 @@ SCRIPT.forEach((chapter, ci) => {
 
   SENTENCES.forEach(({ id, text }, i) => {
     const est = estSentenceMs(text);
-    const gate = hashStr(id + ':blk') < 0.5;
+    const gate = hashStr(id + ':blk') < 0.65; // U5 (visual audit): 0.5 → 0.65 — net ~42% of sentence boundaries move the host (inside the panel's documented 30-50% band, up from ~33%); 0.8 overshot into the host envelope plating the content column (guard-verified at 57.5s/92.5s)
     const target = hashBlock(id);
     let startIdx: number;
     let beforeMs: number;

@@ -77,7 +77,11 @@ export const FAMILY_TEMPLATE: Record<
   data: {
     darkMass: 'chart ink + the hero numeral',
     brightMass: 'the hero data surface (cream panel, gold highlight)',
-    figureFloorPct: 0,
+    // U2 (visual audit — THE FIGURE OWNS THE FRAME TOO): data beats gain the
+    // same 10% figure floor host beats carry — the side steward is a
+    // presenter, not a watermark beside the data. The harness now measures
+    // him on every data frame.
+    figureFloorPct: AREA_FLOORS.hostFigurePct,
     heroFloorPct: AREA_FLOORS.dataHeroPct,
   },
   statement: {

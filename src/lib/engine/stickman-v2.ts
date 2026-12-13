@@ -56,7 +56,7 @@ const INK_CONTOUR = '#20262F';
  * numerals; crimson reads at the 320px feed and stays exclusive to the
  * Steward (no other figure, prop or chart may use it).
  */
-const SCARF_MAIN = '#B3463E';
+const SCARF_MAIN = '#C0524A'; // U4: lifted one step from #B3463E so the crimson separates from the navy field and the gold vest at feed scale
 const SCARF_DEEP = '#8C3530';
 
 /**
@@ -134,7 +134,12 @@ const BODY_MASS = '#7A5D10';
 // old #3A4458 tee + chest-only vest panel rendered as a mustard bib on a
 // navy swimsuit; the waistcoat now spans chest-to-hip over the ivory
 // shirt with a real V neckline, hem rule and buttons.
-const OUTFIT = { tee: '#F6F1E3', shirtShade: '#E7DFC9', vest: '#C9A25E', vestDeep: '#96763B', trouser: '#1B2434' } as const;
+// U4 (visual audit — THE SHIRT STEPS BACK): the tee drops one value
+// (#F6F1E3 → #E9E2CF, shade #E7DFC9 → #D8CFB6) so the gold waistcoat owns
+// the chest at the 320 twin — the old tee was the same value as the head
+// and the limbs, and vest-on-ivory lost its two-tone read at feed scale.
+// Head/limb fills keep #F6F1E3 (the drawn-body value); only the SHIRT darkens.
+const OUTFIT = { tee: '#E9E2CF', shirtShade: '#D8CFB6', vest: '#C9A25E', vestDeep: '#96763B', trouser: '#1B2434' } as const;
 /** AUDIT-ROUND-3 iter-2 (ONE INK, ALL FOUR LIMBS): the gold near-arm
  *  sleeve (ARM_MASS) read to the re-review panel as "the near limb
  *  darker/warmer in tone than the far — the mismatched limb shading
@@ -2721,12 +2726,23 @@ export function drawStickmanV2(
       ctx.lineTo(x1, y1);
       ctx.stroke();
     };
-    // U-03 (audit upgrade 3): the kit lifts one more register so the crimson
-    // silhouette survives the 320px twin — knot and tail widths +~15%.
-    tailSeg(neckX, neckY + 6, kx, ky, 10.5, 7, rgba(SCARF_DEEP, 0.95));
-    tailSeg(kx, ky, tx, ty, 7, 3.8, rgba(SCARF_DEEP, 0.95));
-    tailSeg(neckX, neckY + 4, kx, ky - 1.5, 9.2, 6.3, SCARF_MAIN);
-    tailSeg(kx, ky - 1.5, tx, ty - 1.5, 6.3, 3.5, SCARF_MAIN);
+    // U-03 (audit upgrade 3) + U4 (visual audit — THE SCARF MUST READ): the
+    // tail masses grow ~25% (13/9 and 11.5/8 roots) so the crimson signature
+    // survives the 320 twin, and a SECOND tail flick joins the knot on the
+    // far side — cloth that reads as a tied scarf, not a thin necktie.
+    tailSeg(neckX, neckY + 6, kx, ky, 13, 9, rgba(SCARF_DEEP, 0.95));
+    tailSeg(kx, ky, tx, ty, 9, 5, rgba(SCARF_DEEP, 0.95));
+    tailSeg(neckX, neckY + 4, kx, ky - 1.5, 11.5, 8, SCARF_MAIN);
+    tailSeg(kx, ky - 1.5, tx, ty - 1.5, 8, 4.6, SCARF_MAIN);
+    // U4: the second tail — mirrored sway phase, shorter and behind
+    const swy2 = Math.sin(t / 760 + seed * 1.3 + Math.PI * 0.8) * 0.14
+      + (r.walkPhase !== undefined ? Math.sin(t / 150 + 0.9) * 0.16 : 0);
+    const k2x = neckX - Math.sin(0.5 + swy2 * 0.5) * 17;
+    const k2y = neckY + 21;
+    const t2x = k2x - Math.sin(0.8 + swy2 * 0.8) * 14;
+    const t2y = k2y + 16;
+    tailSeg(neckX, neckY + 5, k2x, k2y, 8.5, 5.5, rgba(SCARF_DEEP, 0.9));
+    tailSeg(k2x, k2y, t2x, t2y, 5.5, 3.4, rgba(SCARF_DEEP, 0.9));
     ctx.strokeStyle = rgba(SCARF_DEEP, 0.85);
     ctx.lineWidth = 1.8;
     ctx.beginPath();
@@ -3858,7 +3874,7 @@ export function drawStickmanV2(
   // below restores the inkDark mass.
   // C1: the lens is a secondary accent — proportional to the eye, capped so
   // two big rims never fuse into the goggle mask the earlier audits convicted.
-  const lensR = Math.max(9.0, featureFloor(6.5), Math.min(scleraR * 1.18, scleraR + 2.5));
+  const lensR = Math.max(9.0, featureFloor(6.5), Math.min(scleraR * 1.30, scleraR + 3.2)); // U4: lens cap 1.18/+2.5 → 1.30/+3.2 — two rims read as a frame, not a squiggle
   const ivoryPupR = Math.max(3.9, featureFloor(4.9), scleraR * 0.64); // A8: inkDark-dominant pupil — the whites stop dominating the eye
   if (becker) {
     ctx.fillStyle = faceInk;
@@ -4016,7 +4032,10 @@ export function drawStickmanV2(
     // U2 (ONE NAMEABLE SILHOUETTE): the wire takes one more step — 3.4 →
     // 4.2px screen floor. The glasses are identity element #1; they must
     // name the character at the 320px twin on every scene type.
-    ctx.lineWidth = Math.max(1.0, featureFloor(4.2));
+    // U4 (visual audit — IDENTITY #1 GETS THE FLOOR): 4.2 → 5.4px — the
+    // wire is the strongest identity element and was still the thinnest
+    // stroke on the figure; two rims must read as a frame at 320px.
+    ctx.lineWidth = Math.max(1.0, featureFloor(5.4));
     ctx.lineCap = 'round';
     const gR = lensR;
     ctx.beginPath();

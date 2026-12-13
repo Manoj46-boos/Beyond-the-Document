@@ -27,6 +27,9 @@ export interface SceneCtx {
   p: number;
   /** current beat progress 0..1 */
   beatP: number;
+  /** U7: the current beat's duration in ms — the stable clock basis for
+   *  seamArrival content events (the group clock resets at resplits). */
+  beatDurMs: number;
   /** current beat's scene props */
   s: Record<string, any>;
   beat: BeatSpec;

@@ -103,6 +103,7 @@ function drawSteward(
     gesture: opts.gesture ?? 'present',
     speaking,
     seed,
+    rigScale: scale, // U5: screen-constant accent travel at this rig
     sentenceId: g.sentenceId,
     prevSentenceId: g.prevSentenceId,
     sentenceT: g.sentenceT,
@@ -503,30 +504,20 @@ export function hostScene(g: SceneCtx): void {
   // the stage furniture — the desk silhouette when staged at the desk
   if (deskMode) { // R3: furniture rides the mode too (reviewer gap: mode-driven desk staging drew no desk)
     ctx.save();
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.32); // R3 round-2: the desk must READ at feed scale (was 0.16 hairline)
-    ctx.lineWidth = 4;
-    ctx.lineCap = 'round';
-    // D1 (Frame Audit): the desk sat at 0.86H — INSIDE the caption pill
-    // band (pill ≈ 906-998) — furniture cluttering the film's most
-    // persistent element. The whole desk group drops below it (rail 0.955H,
-    // legs to 0.985H) — benchmark: the caption zone is furniture-free.
-    const dy = H * 0.955, dx0 = W * 0.085, dw = W * 0.26; // R3 round-2: under the steward's desk-edge stance
-    ctx.beginPath();
-    ctx.moveTo(dx0, dy);
-    ctx.lineTo(dx0 + dw, dy);
-    ctx.moveTo(dx0 + dw * 0.1, dy);
-    ctx.lineTo(dx0 + dw * 0.1, dy + H * 0.03);
-    ctx.moveTo(dx0 + dw * 0.9, dy);
-    ctx.lineTo(dx0 + dw * 0.9, dy + H * 0.03);
-    ctx.stroke();
-    // the ledger on the desk
-    ctx.fillStyle = rgba('#3A4763', 0.62);
-    roundRect(ctx, dx0 + dw * 0.34, dy - 26, dw * 0.3, 26, 4);
-    ctx.fill();
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.3);
-    ctx.lineWidth = 2;
-    roundRect(ctx, dx0 + dw * 0.34, dy - 26, dw * 0.3, 26, 4);
-    ctx.stroke();
+    // FLAW-12 (visual audit — THE BOTTOM-EDGE CLUTTER): rail + legs + ledger
+    // drew at 0.955-0.985H, a busy strip between the caption pill and the
+    // progress bar. One committed silhouette remains — the desk edge as a
+    // drawn-ink line (ink contour under, gold over); legs and ledger retire.
+    const dy = H * 0.955, dx0 = W * 0.085, dw = W * 0.26;
+    for (const pass of [{ w: 6, c: 'rgba(32,38,47,0.55)' }, { w: 3.5, c: rgba(PALETTE.gold, 0.55) }]) {
+      ctx.strokeStyle = pass.c;
+      ctx.lineWidth = pass.w;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(dx0, dy);
+      ctx.lineTo(dx0 + dw, dy);
+      ctx.stroke();
+    }
     ctx.restore();
   }
   if (s.stage === 'shelf') {
@@ -789,8 +780,18 @@ export function twinNumbersScene(g: SceneCtx): void {
   // 1.2-2.9s), ground 0.70H so the shoes clear the caption band
   // (D1 — the caption never covers feet).
   if (phase === 'intro' && t > 1200) {
-    const wx = lerp(-140, W * 0.235, easeOutCubic(clamp01((t - 1200) / 1700)));
-    const w = walkIn(t - 1200, -140, wx, 1700, Stickman.poseAt(t, { gesture: 'present', speaking: false, seed: 5 }), 1.55, 5); // F2: 1.4 -> 1.55 — the left third carries a person
+    const walkT = t - 1200;
+    const wx = lerp(-140, W * 0.235, easeOutCubic(clamp01(walkT / 1700)));
+    // FLAW-10 / U3 (visual audit — THE BYSTANDER HOLD): the intro steward
+    // walked in and then stood neutral beside the numbers for the rest of
+    // the hold. After the walk settles he blends into pointR — the cold
+    // open's hold is presenter-presents-number, fingertip aimed at numeral
+    // A's plate (the same contact grammar every data room runs).
+    const arrived = Stickman.poseAt(t, { gesture: 'present', speaking: false, seed: 5, rigScale: 1.55 });
+    const holdPose = walkT > 1700
+      ? blendPose(arrived, POSES.pointR, 0.52 * easeOutCubic(clamp01((walkT - 1700) / 500)))
+      : arrived;
+    const w = walkIn(walkT, -140, wx, 1700, holdPose, 1.55, 5); // F2: 1.4 -> 1.55 — the left third carries a person
     subjectHalo(ctx, wx, H * 0.70 - 130 * 1.55 * 0.6, 300 * 1.55 * 0.62, 0.38);
     logEvent(g.t - 20, g.t + 1350, 'steward-walk'); // U15 presence
     drawStickmanV2(ctx, wx, H * 0.70, 1.55, t, {
@@ -821,6 +822,7 @@ export function twinNumbersScene(g: SceneCtx): void {
       gesture: phase === 'collide' ? (collideBt < 1600 ? 'crossed' : 'present') : 'present',
       speaking,
       seed: 5,
+      rigScale: 1.5, // U5: screen-constant accent travel at this rig
       sentenceId: g.sentenceId,
       prevSentenceId: g.prevSentenceId,
       sentenceT: g.sentenceT,

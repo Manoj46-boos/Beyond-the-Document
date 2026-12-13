@@ -983,7 +983,11 @@ export function slideUp(t: number, dur = 620, dist = 46): { dy: number; a: numbe
   // beats to the arrival, so the coil borrows from the dead zone before it.
   const ANT = 250;
   const e = springTo(0, 1, Math.min(Math.max(t - ANT, 0), dur), 200, 18);
-  const coil = t < ANT ? Math.sin((t / ANT) * Math.PI) * 8 : 0;
+  // U5 (visual audit — ANTICIPATION YOU CAN SEE): the coil dip doubled
+  // 8 → 16px. At feed scale the 8px pre-move was sub-perceptual — the
+  // anticipation half of the classical pair existed only in code. 16px
+  // reads as a wind-up at the 320 twin; the spring rise is unchanged.
+  const coil = t < ANT ? Math.sin((t / ANT) * Math.PI) * 16 : 0;
   const p = clamp01(t / (dur + ANT));
   return { dy: (1 - e) * dist + coil, a: Math.min(1, p * 2.4) };
 }

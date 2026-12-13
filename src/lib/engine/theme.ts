@@ -298,14 +298,55 @@ export function setFont(
   size: number,
   weight: 300 | 400 | 500 | 600 | 700 | 800 | 900 = 400,
   family = FONT_UI
-): void {
+): number {
   // F-S8/U8 (market review): the floor is REAL — 34px. The old silent 22px
   // clamp shipped sub-legibility text at the 640px feed twin (rail labels,
   // flow captions, chips measured 7-9px there). Call sites that need
   // smaller text were re-specced to >= 34 in the same pass.
+  // U6 (visual audit — HONEST FLOORS): the function RETURNS the size that
+  // actually renders, so fit/shrink loops can lay out from the clamped value
+  // instead of a request the floor silently overrode.
   const s = Math.max(size, 34);
   if (s !== size) typeFloorWarn('setFont', size);
   ctx.font = `${weight} ${s}px ${family}`;
+  return s;
+}
+
+/**
+ * U6 (visual audit — THE CONTRAST GUARD). Luminance (Rec. 709) of a hex
+ * color, 0..1. The dark-on-dark class (tier plates within a few luminance
+ * points of the field) is killed mechanically: any fill whose luma sits
+ * within 0.05 of the local field must carry an ink contour. Benchmark: the
+ * value law (one dark mass + one bright mass) requires every object to be
+ * separable from the field at feed scale.
+ */
+export function luma(hex: string): number {
+  const h = hex.replace('#', '');
+  const r = parseInt(h.slice(0, 2), 16) / 255;
+  const g = parseInt(h.slice(2, 4), 16) / 255;
+  const b = parseInt(h.slice(4, 6), 16) / 255;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/**
+ * U6 — draws a filled plate and adds the ink contour whenever the fill is
+ * within 0.13 luma of `field`. Call with the path ALREADY built and the fill
+ * applied inside `draw` (the guard strokes the CURRENT path).
+ */
+export function plate(
+  ctx: CanvasRenderingContext2D,
+  draw: () => void,
+  fill: string,
+  field = PALETTE.bgTop,
+  contourWidth = 2.5
+): void {
+  ctx.fillStyle = fill;
+  draw();
+  if (Math.abs(luma(fill) - luma(field)) < 0.13) {
+    ctx.strokeStyle = 'rgba(32,38,47,0.85)'; // the film's one ink contour
+    ctx.lineWidth = contourWidth;
+    ctx.stroke();
+  }
 }
 
 /** Text that auto-shrinks to fit maxW. Returns the final size used. */
@@ -624,17 +665,23 @@ export function scenePlate(
     // portrait: architecture-free
   } else if (opts.furniture !== false) {
     // the console table — a low silhouette on the left floor edge
+    // U6 (visual audit — COMMIT THE FURNITURE): a bare 0.50 gold hairline
+    // dies in the transcode and the room reads as a void. One committed
+    // silhouette: ink contour under, gold stroke over — drawn-ink grammar,
+    // visible at the 320 twin, still never a competing mass.
     const py = H * 0.72, px0 = W * 0.045, pw = W * 0.068;
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.50);
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.moveTo(px0, py);
-    ctx.lineTo(px0 + pw, py);
-    ctx.moveTo(px0 + pw * 0.12, py);
-    ctx.lineTo(px0 + pw * 0.12, py + H * 0.05);
-    ctx.moveTo(px0 + pw * 0.88, py);
-    ctx.lineTo(px0 + pw * 0.88, py + H * 0.05);
-    ctx.stroke();
+    for (const pass of [{ w: 6, c: 'rgba(32,38,47,0.55)' }, { w: 3.5, c: rgba(PALETTE.gold, 0.62) }]) {
+      ctx.strokeStyle = pass.c;
+      ctx.lineWidth = pass.w;
+      ctx.beginPath();
+      ctx.moveTo(px0, py);
+      ctx.lineTo(px0 + pw, py);
+      ctx.moveTo(px0 + pw * 0.12, py);
+      ctx.lineTo(px0 + pw * 0.12, py + H * 0.05);
+      ctx.moveTo(px0 + pw * 0.88, py);
+      ctx.lineTo(px0 + pw * 0.88, py + H * 0.05);
+      ctx.stroke();
+    }
     // a ledger book + lamp on the console (the room's warm light source)
     // U11: the lamp pool rises with the key-light register.
     glowBlob(ctx, px0 + pw * 0.5, py - H * 0.05, W * 0.05, PALETTE.gold, 0.32);
@@ -874,8 +921,8 @@ function drawMarbleVeins(ctx: CanvasRenderingContext2D, W: number, H: number, t:
       ctx.lineTo(x, yBase + Math.sin(x / (W / 3.2) + i * 1.7) * amp + drift);
     }
     ctx.strokeStyle = gold
-      ? rgba(PALETTE.gold, 0.028)
-      : rgba('#E8E2D2', 0.032);
+      ? rgba(PALETTE.gold, 0.10) // FLAW-14: 0.028 → 0.10 — the veins must survive the transcode
+      : rgba('#E8E2D2', 0.11);   // FLAW-14: 0.032 → 0.11 (visible texture, still background-grade)
     ctx.lineWidth = gold ? 2.2 : 3;
     ctx.stroke();
   }

@@ -179,12 +179,28 @@ function computeGroups(tl: Timeline): Group[] {
         // not sentences) — progress is guaranteed because the next
         // iteration's seam scan starts after gFrom, and runEnd always
         // terminates the loop when the tail fits
-        gTo = runEnd;
+        // U1-B (visual audit — THE 20-35s GROUP BUG): the old fallback
+        // closed the group at the RUN's end, so one uncapped span produced
+        // 20-35s groups exactly where the price beats lived. A sentence is
+        // atomic — close at the NEXT seam (even if that exceeds the cap by
+        // one sentence) so the reframe/exit machinery resumes interrupting
+        // every hold. runEnd stays the final terminator.
+        gTo = seams.find((c) => c > gFrom) ?? runEnd;
       }
       groups.push({ startMs: gFrom, endMs: gTo, beatIdx: i, resplit: gFrom > runStart + 250 });
       gFrom = gTo;
     }
     i = end + 1;
+  }
+  // U7 (visual audit — RETENTION PACING ENFORCEMENT): every beat longer
+  // than 12s owes ONE content arrival at its ~55% seam (seamArrival consumers:
+  // trioColumns col-0 hold, quoteCard long holds). The due markers let the
+  // QA sweep assert the arrival actually drew inside its window.
+  for (const b of tl.beats) {
+    const dur = b.endMs - b.startMs;
+    if (dur > 12000 && (b.beat.scene as { opening?: boolean }).opening !== true) {
+      logEvent(b.startMs + dur * 0.55 - 300, b.startMs + dur * 0.55 + 300, 'seam-arrival-due');
+    }
   }
   return groups;
 }
@@ -867,6 +883,7 @@ export function drawFrame(
     d: groupDur,
     p: clamp01(gt / groupDur),
     beatP: clamp01(bt / beatDur),
+    beatDurMs: beatDur, // U7: the beat's own duration — scene drawers key seamArrival on it (the group clock resets at resplits)
     s: sceneProps,
     beat: beat.beat,
     speaking,
@@ -1359,11 +1376,15 @@ export function drawFrame(
     // reading surfaces (data charts, serif plates) run the LEAST grain;
     // figure/statement frames carry the texture. data 0.16→0.09,
     // figure 0.14→0.12, statement 0.10→0.14.
+    // FLAW-14 (visual audit — THE INVISIBLE TEXTURE): 0.09-0.14 sat under
+    // the transcode noise floor — the marble/grain promise rendered as flat
+    // fill. Raised to a visible-but-background register (≈2.3x); reading
+    // surfaces (charts, serif plates) stay the cleanest tier.
     const grainAlpha =
       ['host', 'twinNumbers', 'takeaways', 'endScreen', 'commentPrompt',
-       'stampCard', 'quoteCard'].includes(sceneType) ? 0.12
-      : sceneType === 'bigText' || sceneType === 'scorecard' ? 0.14
-      : 0.09;
+       'stampCard', 'quoteCard'].includes(sceneType) ? 0.28
+      : sceneType === 'bigText' || sceneType === 'scorecard' ? 0.32
+      : 0.22;
     drawGrain(ctx, W, H, grainAlpha, t);
   }
   // B15 (MINT MONOTONY): the mint rooms carry the mud complaint — the

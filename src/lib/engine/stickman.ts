@@ -70,8 +70,8 @@ export interface Pose {
    *  and every contact-verb scene), and the fist/count set. 'palm'
    *  survives as a call-site alias that the renderer maps to 'point'.
    *  The four-finger splay fan is retired. */
-  lHand?: 'fist' | 'grip' | 'count1' | 'count2' | 'count3' | 'palm' | 'point';
-  rHand?: 'fist' | 'grip' | 'count1' | 'count2' | 'count3' | 'palm' | 'point';
+  lHand?: 'fist' | 'grip' | 'count1' | 'count2' | 'count3' | 'palm' | 'point' | 'open';
+  rHand?: 'fist' | 'grip' | 'count1' | 'count2' | 'count3' | 'palm' | 'point' | 'open';
   /** 100-JUDGE PANEL / Phase 1 item 3 — TAKE GRAMMAR (report §6 Phase 1):
    * 0..1 blink closure the take() helper drives through its overshoot
    * (closed → opening across the settle). The v2 renderer multiplies it
@@ -377,6 +377,12 @@ export class Stickman {
      *  re-verification verdict). Deterministic: the list is still keyed by
      *  the sentence-id hash. */
     pointBias?: 'left' | 'right';
+    /** U5 (visual audit — RIG-COMPENSATED ACCENT): the staging rig this pose
+     *  renders at. The word-accent amplitudes were calibrated at the 2.55
+     *  hero rig; below it the same degrees move proportionally fewer screen
+     *  pixels. poseAt scales the accent terms by heroRig/rig so hand travel
+     *  is constant in screen pixels at ANY staging. Omitted = hero rig. */
+    rigScale?: number;
   }): Pose {
     const seed = opts.seed ?? 0;
     const gesture = opts.gesture || 'idle';
@@ -604,6 +610,14 @@ export class Stickman {
           }
         }
         const arc = Math.sin(Math.PI * clamp01(fUp));
+        // U5 (visual audit — RIG-COMPENSATED ACCENT): the accent amplitudes
+        // were tuned at the 2.55 hero rig. At the 1.45-1.9 side rigs the same
+        // degrees move proportionally less screen ink (the 44° strike is
+        // ~15px of hand travel at 2.55 but ~9px at 1.55 — under the feed's
+        // acted threshold). The accent terms scale by heroRig/rig (capped at
+        // 1 above the hero rig) so hand travel is constant in screen pixels;
+        // the elbow-fold clamp below still bounds every extreme.
+        const rigK = Math.min(1, 2.55 / Math.max(0.9, opts.rigScale ?? 2.55));
         // AUDIT-ROUND-2 (fix 14 — GESTURE AMPLITUDE): forearm accent 16 →
         // 26°, arc bias 7 → 12° (the panel: "poses are readable but pose-y,
         // not acted" — at the host's scale the old pair moved the hand
@@ -626,11 +640,12 @@ export class Stickman {
           // PHASE 3: the hero strike rides ON TOP of the two-tier accent —
           // the tier-1 envelope drives the 2.4x increment, the whisper tier
           // stays at the ambient register (motion contrast, not louder noise).
-          rAL: pose.rAL + accent * 44 + full * 44 * (HERO.strikeMul - 1) + arc * 20,
-          lAU: pose.lAU - accent * 26 - full * 26 * (HERO.strikeMul - 1) - arc * 14,
-          lean: pose.lean + (accent * 2 + arc * 1.2),
-          headTilt: pose.headTilt - accent * 1.6,
-          shoulderTilt: (pose.shoulderTilt ?? 0) + accent * 6 + full * 4,
+          // U5: every accent increment scales by rigK (screen-constant travel).
+          rAL: pose.rAL + (accent * 44 + full * 44 * (HERO.strikeMul - 1) + arc * 20) * rigK,
+          lAU: pose.lAU - (accent * 26 + full * 26 * (HERO.strikeMul - 1) + arc * 14) * rigK,
+          lean: pose.lean + (accent * 2 + arc * 1.2) * rigK,
+          headTilt: pose.headTilt - accent * 1.6 * rigK,
+          shoulderTilt: (pose.shoulderTilt ?? 0) + (accent * 6 + full * 4) * rigK,
           // PANEL ACCEPTANCE (audit FIX 5 — THE HEAD LEAD): the head answers
           // the voice INSIDE the sentence — a small yaw into the presenting
           // side on every accent, on top of the content-bias yaw. The body
@@ -638,7 +653,7 @@ export class Stickman {
           // PHASE 3 (hero register): on tier-1 strikes the head LEADS the
           // take by HERO.headLeadDeg — the head-lead take the audit lists
           // as one of the three body-action hero events.
-          headYaw: (pose.headYaw ?? 0) + accent * 3.5 + full * HERO.headLeadDeg,
+          headYaw: (pose.headYaw ?? 0) + accent * 3.5 * rigK + full * HERO.headLeadDeg,
         };
         // U-2.7 (this review — NO PRESENTING INTO DEAD SPACE): the
         // counter-arm flare above (lAU − accent·26 − arc·14) can push the
