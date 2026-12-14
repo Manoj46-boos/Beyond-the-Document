@@ -134,8 +134,8 @@ export const POSES: Record<string, Pose> = {
   // PHASE-1 (100-judge report §11 Phase 1): pointR/pointL raise the dedicated
   // POINT glyph — the mitten with one extended index finger; present presents
   // with the plain mitten (the splay-fan palm is retired).
-  pointR: { ...base(), rAU: 78, rAL: 96, lAU: -8, lAL: -6, headTilt: -3, lean: 3, lLU: -8, rLU: 9, rLL: 5, rHand: 'point' },
-  pointL: { ...base(), lAU: -78, lAL: -96, rAU: 8, rAL: 6, headTilt: 3, lean: -2, lLU: -7, rLU: 9, rLL: 5, lHand: 'point' },
+  pointR: { ...base(), rAU: 64, rAL: 66, lAU: -8, lAL: -6, headTilt: -3, lean: 3, lLU: -8, rLU: 9, rLL: 5, rHand: 'point' }, // U-02: shoulder-height point (was 78/96)
+  pointL: { ...base(), lAU: -64, lAL: -66, rAU: 8, rAL: 6, headTilt: 3, lean: -2, lLU: -7, rLU: 9, rLL: 5, lHand: 'point' }, // U-02: shoulder-height point (was -78/-96)
   // U9 — THE WIND-UP KEYS: the coil before the strike (arm pulled back and
   // low, torso coiled opposite, root dipped, brow lifting). blendPose toward
   // these before every sentence-point; the release is the existing strike.
@@ -641,8 +641,8 @@ export class Stickman {
           // the tier-1 envelope drives the 2.4x increment, the whisper tier
           // stays at the ambient register (motion contrast, not louder noise).
           // U5: every accent increment scales by rigK (screen-constant travel).
-          rAL: pose.rAL + (accent * 44 + full * 44 * (HERO.strikeMul - 1) + arc * 20) * rigK,
-          lAU: pose.lAU - (accent * 26 + full * 26 * (HERO.strikeMul - 1) + arc * 14) * rigK,
+          rAL: pose.rAL + (accent * 24 + full * 24 * (HERO.strikeMul - 1) + arc * 10) * rigK, // U-02: 44/20 -> 24/10
+          lAU: pose.lAU - (accent * 14 + full * 14 * (HERO.strikeMul - 1) + arc * 7) * rigK, // U-02: 26/14 -> 14/7
           lean: pose.lean + (accent * 2 + arc * 1.2) * rigK,
           headTilt: pose.headTilt - accent * 1.6 * rigK,
           shoulderTilt: (pose.shoulderTilt ?? 0) + (accent * 6 + full * 4) * rigK,
@@ -688,14 +688,14 @@ export class Stickman {
       // releases into the strike. Pure function of sentenceT — scrub-safe.
       pose = POSES.pointR;
       const stU9 = opts.sentenceT ?? 1e9;
-      if (stU9 < 260) {
-        pose = blendPose(POSES.pointR, POSES.windup, Math.sin((stU9 / 260) * Math.PI) * 0.6);
+      if (stU9 < 200) { // U-02: windup window 260 -> 200ms
+        pose = blendPose(POSES.pointR, POSES.windup, Math.sin((stU9 / 200) * Math.PI) * 0.35); // U-02: coil 0.6 -> 0.35
       }
     } else if (opts.speaking && gesture === 'pointL') {
       pose = POSES.pointL;
       const stU9 = opts.sentenceT ?? 1e9;
-      if (stU9 < 260) {
-        pose = blendPose(POSES.pointL, POSES.windupL, Math.sin((stU9 / 260) * Math.PI) * 0.6);
+      if (stU9 < 200) { // U-02: windup window 260 -> 200ms
+        pose = blendPose(POSES.pointL, POSES.windupL, Math.sin((stU9 / 200) * Math.PI) * 0.35); // U-02: coil 0.6 -> 0.35
       }
     } else if (opts.speaking && gesture === 'think') {
       pose = POSES.think;

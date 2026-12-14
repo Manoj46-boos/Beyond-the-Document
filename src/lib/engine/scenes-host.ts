@@ -215,7 +215,7 @@ function drawSteward(
       // forearm passed under the chin at <1 head-width, verified at 49.8s).
       // The boost is clamped so the raised arm tops out below the chin line.
       const rAUBase = pose.rAU ?? 0;
-      const rAUBoost = Math.min(16 * over5, Math.max(0, 76 - rAUBase));
+      const rAUBoost = Math.min(16 * over5, Math.max(0, 62 - rAUBase)); // U-02: strike tops out below the jaw line (was 76)
       pose = { ...pose, lean: (pose.lean ?? 0) + 5 * over5, rAU: rAUBase + rAUBoost, rAL: (pose.rAL ?? 0) + 12 * over5, rootY: (pose.rootY ?? 0) - 2.5 * over5, headTilt: (pose.headTilt ?? 0) - 3.5 * over5 };
     } else if (st5 < 920) {
       const dt5 = st5 - 500;
@@ -396,9 +396,9 @@ export function hostScene(g: SceneCtx): void {
     // the crossed-arms elbow ran past the frame's left edge and the figure
     // read as half-present (322s/362s). The prof stages at the lane's inner
     // edge — his full envelope (crossed elbows included) stays on screen.
-    const p2x = W * 0.125;
+    const p2x = W * 0.14; // A8: room for the taller companion
     const ground2 = H * 0.665;
-    const profRig = 1.9;
+    const profRig = 2.15; // A8: adult beside adult (was 1.9 under a 2.4 host)
     const react = reactionAt(g.beat.scene.sceneKey, t, g.d);
     const nodClock = Math.sin(t / 2400 + 1.3) * 0.5 + 0.5;
     // F-H1 (market review — THE LISTENER ACTS): the prof leans IN at every
@@ -786,8 +786,8 @@ export function twinNumbersScene(g: SceneCtx): void {
     numeral(noteA, ax, aAt, 218, labelBound);
     if (bAt !== -1) numeral(noteB, bx, bAt, 218, labelBound);
     if (pulseA && (bAt === -1 || phase === 'intro' || phase === 'beside')) {
-      impactRing(ctx, ax, cy - 40, t, t - 60, 420, 1, PALETTE.gold);
-      sparkles(ctx, ax, cy - 60, t, t - 60, { count: 8, radius: 130 });
+      impactRing(ctx, ax, cy - 14, t, t - 60, 78, 1, PALETTE.gold); // FL-11: ring fully inside the cap (78 < the 109-unit cap half-height — never touches the glyph strokes)
+      sparkles(ctx, ax, cy - 40, t, t - 60, { count: 8, radius: 80 }); // FL-11
     }
   }
 
@@ -805,14 +805,14 @@ export function twinNumbersScene(g: SceneCtx): void {
     // the hold. After the walk settles he blends into pointR — the cold
     // open's hold is presenter-presents-number, fingertip aimed at numeral
     // A's plate (the same contact grammar every data room runs).
-    const arrived = Stickman.poseAt(t, { gesture: 'present', speaking: false, seed: 5, rigScale: 1.55 });
+    const arrived = Stickman.poseAt(t, { gesture: 'present', speaking: false, seed: 5, rigScale: 1.7 }); // A10: the working register
     const holdPose = walkT > 1400
       ? blendPose(arrived, POSES.pointR, 0.52 * easeOutCubic(clamp01((walkT - 1400) / 500)))
       : arrived;
-    const w = walkIn(walkT, -140, wx, 1400, holdPose, 1.55, 5); // F2: 1.4 -> 1.55 — the left third carries a person
-    subjectHalo(ctx, wx, H * 0.70 - 130 * 1.55 * 0.6, 300 * 1.55 * 0.62, 0.38);
+    const w = walkIn(walkT, -140, wx, 1400, holdPose, 1.7, 5); // A10: working register 1.7
+    subjectHalo(ctx, wx, H * 0.70 - 130 * 1.7 * 0.6, 300 * 1.7 * 0.62, 0.38);
     logEvent(g.t - 20, g.t + 1350, 'steward-walk'); // U15 presence
-    drawStickmanV2(ctx, wx, H * 0.70, 1.55, t, {
+    drawStickmanV2(ctx, wx, H * 0.70, 1.7, t, {
       pose: w.pose,
       walkPhase: w.phase,
       look: 0.72,
@@ -831,7 +831,7 @@ export function twinNumbersScene(g: SceneCtx): void {
   // during the collide (the sanctioned refusal — nothing to touch while
   // two contradictory numbers collide).
   if (phase !== 'intro') {
-    subjectHalo(ctx, W * 0.26, H * 0.72 - 130 * 1.5 * 0.6, 300 * 1.5 * 0.62, 0.38);
+    subjectHalo(ctx, W * 0.26, H * 0.72 - 130 * 1.7 * 0.6, 300 * 1.7 * 0.62, 0.38); // A10
     // F-TW1: during the collide the steward HOLDS the crossed refusal while
     // the numbers converge, then POINTS at the seam the moment they contact
     // — he participates in the payoff instead of standing beside it.
@@ -840,7 +840,7 @@ export function twinNumbersScene(g: SceneCtx): void {
       gesture: phase === 'collide' ? (collideBt < 1600 ? 'crossed' : 'present') : 'present',
       speaking,
       seed: 5,
-      rigScale: 1.5, // U5: screen-constant accent travel at this rig
+      rigScale: 1.7, // A10: the working register (was 1.5)
       sentenceId: g.sentenceId,
       prevSentenceId: g.prevSentenceId,
       sentenceT: g.sentenceT,
@@ -849,7 +849,7 @@ export function twinNumbersScene(g: SceneCtx): void {
       pointBias: 'right',
     });
     logEvent(g.t - 20, g.t + 1350, speaking ? 'steward-talk' : 'steward-hold'); // U15 presence
-    drawStickmanV2(ctx, W * 0.26, H * 0.72, 1.5, t, {
+    drawStickmanV2(ctx, W * 0.26, H * 0.72, 1.7, t, {
       pose: twinPose,
       look: 0.72,
       talk: speaking ? talkAt(beatT, wordTimes) : 0,
@@ -884,7 +884,7 @@ export function twinNumbersScene(g: SceneCtx): void {
     if (mapA > 0) {
       ctx.save();
       ctx.globalAlpha = mapA;
-      setFont(ctx, 30, 700, FONT_UI);
+      setFont(ctx, 38, 700, FONT_UI); // F12: the promise map at the read-text band (was 30 — sub-scan at feed)
       ctx.fillStyle = PALETTE.goldInk;
       ctx.textAlign = 'right';
       const mapItems = ['three gaps', 'the structures', 'the prices', 'the scorecard'];
@@ -903,7 +903,7 @@ export function twinNumbersScene(g: SceneCtx): void {
         if (mi > 0) {
           ctx.fillStyle = rgba(PALETTE.gold, 0.7);
           ctx.beginPath();
-          ctx.arc(mx + 6, mapY - 10, 3.5, 0, Math.PI * 2);
+          ctx.arc(mx + 6, mapY - 12, 4, 0, Math.PI * 2); // F12
           ctx.fill();
           mx -= 20;
           ctx.fillStyle = PALETTE.goldInk;
@@ -1480,21 +1480,11 @@ export function endScreenScene(g: SceneCtx): void {
   // fighting); the presenter's goodbye lives in the VO, not in a figure
   // fighting the frame edge.
 
-  // R8/S16: the farewell steward — the film's last frame keeps its person.
-  // One wave ('warm' open-hand register per the rig's own gesture set),
-  // staged in front of the teaser card's lower-left, feet planted just
-  // above the subscribe band. Benchmark: the last 30s own the next click —
-  // the end screen keeps the character the audience followed.
-  if (t > 400) {
-    drawSteward(g, 'right', {
-      gesture: 'wave',
-      scale: 1.15,
-      xShift: -W * 0.02,
-      groundY: H * 0.885,
-      look: 0.72,
-      walkMs: 900,
-    });
-  }
+  // A9 (market panel — THE END SCREEN BELONGS TO THE CLICK TARGETS): the
+  // farewell steward is RETIRED. Restaging attempts (band edge 1.15; column
+  // gap 1.55) both plated the ledger's rows or the teaser card — the right
+  // column has no clear body envelope. The ledger + watch-next + subscribe
+  // own the frame; the presenter's goodbye lives in the VO.
 
   if (sa > 0) {
     ctx.save();

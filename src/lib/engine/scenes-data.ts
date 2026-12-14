@@ -45,7 +45,7 @@ function bg(
  * that a 20-minute explainer shows a visible image change every few seconds.
  * 420ms pulse, deterministic, scrub-safe (pure function of g.t − nb.at).
  */
-function heroRing(g: SceneCtx, hx: number, hy: number, radius = 150): void {
+function heroRing(g: SceneCtx, hx: number, hy: number, radius = 110): void { // F11: default ring inside the hero object's clear margin (was 150)
   for (const nb of noveltyBeats(g.d, String(g.beat.scene.sceneKey))) {
     // the scheduler hash-gates the 0.52 beat as 'accent-swap' OR 'prop'
     // (hash < 0.5 ? accent : prop) — the ring fires on either, plus 'take'
@@ -738,8 +738,8 @@ export function barsCompareScene(g: SceneCtx): void {
   // 34px track) — every label sat inside the row above's fill. The band
   // widens (0.215H top / 0.525H span → 81px pitch at 7 rows) so label and
   // track clear each other with air; source tag and caption zone untouched.
-  const topY = fewBars ? H * 0.40 : H * 0.215;
-  const rowH = fewBars ? 168 : Math.min(108, (H * 0.525) / Math.max(1, bars.length));
+  const topY = fewBars ? H * 0.40 : H * 0.235; // F14: air under the title (was 0.215 — the first label crowded the kicker)
+  const rowH = fewBars ? 168 : Math.min(108, (H * 0.505) / Math.max(1, bars.length));
 
   // F-BC3 (gate truth): the chart block REGISTERS as content — the occupancy
   // gate was measuring the 2-bar layout from incidental rects only (5.9%)
@@ -812,7 +812,11 @@ export function barsCompareScene(g: SceneCtx): void {
       // F-BC2 (market review): when the fill nears full width the value
       // numeral used to clamp onto its OWN bar in the same fill color —
       // self-camouflage. It flips INSIDE the cap in near-ink instead.
-      const inside = bw > chartW * 0.86;
+      // FL-25: the value rides outside while it fits (>= label width + 40px
+      // of air); inside-in-ink only when geometry forces it — the 90% bar's
+      // outside label landed ON its own end cap
+      const spaceOut = x0 + chartW - bw - 24;
+      const inside = spaceOut < lw + 90; // FL-14: decisive — the 90% bar's label flips inside (the outside slot was narrower than the label)
       if (inside) {
         ctx.fillStyle = PALETTE.inkDeep;
         ctx.textAlign = 'right';
@@ -949,8 +953,13 @@ export function splitNumbersScene(g: SceneCtx): void {
       if (sup.a <= 0) return;
       const x = i === 0 ? px1 : px2;
       ctx.save();
-      ctx.globalAlpha = sup.a * (isPunch ? 0.5 : 1); // F-SN1 (market review): the wings persist READABLY (0.28 erased the data exactly when the thesis landed)
+      ctx.globalAlpha = sup.a * (isPunch ? 0.16 : 1); // F16: the wings DEMOTE (0.5 read as two empty dark slabs); the numerals carry the facts
       ctx.translate(0, sup.dy);
+      if (isPunch) { // F16: the demoted wings scale to 0.82 about their centers — receding context, not dead mass
+        ctx.translate(x + panelW / 2, py + panelH / 2);
+        ctx.scale(0.82, 0.82);
+        ctx.translate(-(x + panelW / 2), -(py + panelH / 2));
+      }
       card(ctx, x, py, panelW, panelH, { r: 30, glow: st.tone === 'gold' ? rgba(PALETTE.gold, 0.12) : undefined });
       // B3/U4 (THE PUNCH LINE NEVER SHARES PIXELS WITH PANEL TEXT — NOW
       // ACTUALLY TRUE): through the punch the panels demote to VALUE
@@ -983,7 +992,7 @@ export function splitNumbersScene(g: SceneCtx): void {
         // to 96px: ≥50px of clear air above the plate, ≥60px above the
         // headline cap, facts still readable at feed scale (0.55 alpha).
         ctx.save();
-        ctx.globalAlpha = sup.a * 0.55; // F-SN1: readable ghosts (0.30 was sub-legible at feed)
+        ctx.globalAlpha = sup.a * 0.85; // F16: the ghost numerals are the facts the thesis is about (readable on the demoted plates)
         setFont(ctx, 96, 800, FONT_DISPLAY);
         ctx.textAlign = 'center';
         ctx.fillStyle = st.tone === 'down' ? PALETTE.downVivid : PALETTE.goldDisplay;
@@ -1103,13 +1112,18 @@ export function curveScene(g: SceneCtx): void {
   const pts: [number, number][] = [
     [0, 71], [1, 69], [2, 63], [3, 50], [4, 44], [5, 31],
   ];
-  const xL = W * 0.315, yT = H * 0.175, cw = W * 0.58, chh = H * 0.40; // S5/R11 (creative audit): the plot grows to 0.40H and the axis commits — the chart stops reading as an unfinished sketch
+  const xL = W * 0.315, yT = H * 0.175, cw = W * 0.58, chh = H * 0.345; // S5/R11 + F15-followup: the plot keeps the committed axis but ends above the statement band (0.40H put the x-labels under the serif)
   const p = clamp01(t / 1700);
   lineChart(ctx, {
     x: xL, y: yT, w: cw, h: chh,
     series: [{ name: '% complete', points: pts, tone: 'down' }],
-    p, t, yFormat: 'pct', showYAxis: true, gridLines: 5,
+    p, t, yFormat: 'pct', showYAxis: true, gridLines: 6, // F15: committed grid
     axisScale: 1.15, axisWeight: 600, axisColor: 'rgba(195,201,212,0.95)',
+    xLabels: [ // F15: the x-axis the chart never had (the completion arc the VO narrates)
+      { at: 0, label: 'documents', anchor: 'start' as const },
+      { at: 2, label: 'titling' },
+      { at: 5, label: 'succession', anchor: 'end' as const },
+    ],
     emphasizeLast: true,
   });
   if (s.title) title(g, String(s.title), W * 0.30, H * 0.155, 1100);
@@ -1312,8 +1326,8 @@ export function dotGridScene(g: SceneCtx): void {
     // A7 (audit — THE UNCOUNTABLE MASS): base radius 0.36 of the pitch,
     // highlight 1.18x — adjacent gold discs keep ≥8px of air at every cell
     // size, so '55 of 100' stays COUNTABLE at feed scale.
-    const dotR = Math.min(cw, chh) * 0.36;
-    const hiR = dotR * 1.18;
+    const dotR = Math.min(cw, chh) * 0.26; // F18: the grey field breathes
+    const hiR = Math.min(cw, chh) * 0.36; // F18: gold diameter 0.72 of the pitch — ~12px of air between counted discs
     const brick = (row: number): number => (row % 2 === 1 ? cw / 2 : 0) - cw / 4;
     for (let i = 0; i < total; i++) {
       const col = i % cols, row = Math.floor(i / cols);
@@ -1475,6 +1489,20 @@ export function stackDiagramScene(g: SceneCtx): void {
     ds.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, cx + 152, y + 108 + li * 40));
     registerText(`stack:${i}`, cx + 66, y + 8, cw - 86, 158); // U-01: the text span (tag/name/desc), not the empty card half
     ctx.restore();
+    if (tier < 1 && i === 0) { // F19: the upcoming tiers render as ghosts — the stack reads as a stack being built, the frame stops being half-empty field
+      for (const gi of [1, 2]) {
+        const gy = topY + gi * (rowH + 34);
+        ctx.save();
+        ctx.globalAlpha = 0.44; // FL-19: decisive value step (panel could not confirm 0.30 at playback scale)
+        roundRect(ctx, cx, gy, cw, rowH, 14);
+        ctx.fillStyle = '#2C3B58'; // FL-19: one full value step above the field
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(32,38,47,0.85)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     // the connector flow to the next tier
     if (i < 2 && tier >= 1) {
       const fa = clamp01((t - (i + 1) * 500) / 400);
@@ -1820,7 +1848,7 @@ export function balanceScaleScene(g: SceneCtx): void {
     // root (max upward reach ≈ 158px at rig 1.5), and a dish at beam−64
     // (y≈474) was ~120px past that envelope: the fist could never land.
     ctx.strokeStyle = rgba(PALETTE.gold, 0.95);
-    ctx.lineWidth = 6.5; // S11 (creative audit): chains at committed weight — the ingots hang from visible links, not floating signs
+    ctx.lineWidth = 8; // F20: committed chain weight (the ingots hang from visible links, not floating signs)
     for (const dx of [-56, 0, 56]) {
       ctx.beginPath();
       ctx.moveTo(p.x + dx * 0.36, 9);
@@ -1834,7 +1862,7 @@ export function balanceScaleScene(g: SceneCtx): void {
     ctx.moveTo(p.x - 74, 118);
     ctx.quadraticCurveTo(p.x, 164, p.x + 74, 118);
     ctx.closePath();
-    ctx.fillStyle = active ? 'rgba(212,178,110,0.22)' : '#2A3549';
+    ctx.fillStyle = active ? 'rgba(228,196,126,0.85)' : '#2A3549'; // FL-20: the loaded pan is SOLID brass — the wash read as empty
     ctx.fill();
     ctx.strokeStyle = active ? PALETTE.goldDisplay : rgba(PALETTE.gold, 0.85);
     ctx.lineWidth = active ? 8 : 5;
@@ -2183,21 +2211,21 @@ const TRIO = [
     // U3 (§P0): the chips ride the 34px label floor — the strings tighten
     // to fit the pill at that register; the full sentences stay in the
     // voice and the caption band.
-    chips: ['spousal gift', 'access preserved', 'the UHNW workhorse'],
+    chips: ['spousal gift', 'access kept', 'workhorse'], // F21: one line at the 3-col bound
     what: 'One spouse gifts into an irrevocable trust; the beneficiary spouse keeps indirect access. The workhorse of married UHNW planning.',
     verdict: 'no step-up on gifts',
     prices: ['no step-up on gifted assets', 'divorce or death can sever access', 'mirror SLATs \u2192 Estate of Grace risk'],
   },
   {
     code: 'GRAT', name: 'Grantor Retained Annuity Trust',
-    chips: ['asset + annuity', 'growth above hurdle', 'bets on outgrowth'],
+    chips: ['asset in', 'annuity out', 'growth bet'], // F21
     what: 'Transfer an asset, take back annuity payments; growth above the \u00a77520 hurdle passes gift-tax-free. A bet on outperformance.',
     verdict: 'miss hurdle \u2192 a zero',
     prices: ['miss the hurdle \u2192 a zero', 'death in term \u2192 snaps back into the estate', 'the remainder carries no step-up'],
   },
   {
     code: 'DAPT', name: 'Domestic Asset Protection Trust',
-    chips: ['AK \u00b7 NV \u00b7 SD \u00b7 WY', 'you stay beneficiary', 'shields creditors'],
+    chips: ['AK NV SD WY', 'you stay in', 'creditor shield'], // F21
     what: 'An irrevocable trust (AK \u00b7 NV \u00b7 SD \u00b7 WY) where you stay a discretionary beneficiary \u2014 shielded from future creditors, proactively.',
     verdict: 'court-dependent',
     prices: ['only as strong as the court that respects it', 'In re Huber: Washington law voided an Alaska trust', 'post-claim transfers \u2192 fraudulent conveyance'],
@@ -2501,16 +2529,17 @@ export function trioColumnsScene(g: SceneCtx): void {
           ctx.lineWidth = 3;
           ctx.lineCap = 'round';
           for (let ai = 0; ai < 2; ai++) {
-            const ax0 = nxs[ai] + bw + 4, ax1 = nxs[ai + 1] - 4;
+            const ax0 = nxs[ai] + bw + 8, ax1 = nxs[ai + 1] - 8; // FL-24: air around the arrows
             const ay = ny + (ai === 0 ? midLift : 0) * 0.5;
+            ctx.lineWidth = 4; // FL-24: committed arrow weight
             ctx.beginPath();
             ctx.moveTo(ax0, ay);
-            ctx.lineTo(ax1 - 8, ay);
+            ctx.lineTo(ax1 - 10, ay);
             ctx.stroke();
             ctx.beginPath();
-            ctx.moveTo(ax1 - 8, ay - 5);
+            ctx.moveTo(ax1 - 10, ay - 7);
             ctx.lineTo(ax1, ay);
-            ctx.lineTo(ax1 - 8, ay + 5);
+            ctx.lineTo(ax1 - 10, ay + 7);
             ctx.stroke();
           }
           if (compactFlow) {

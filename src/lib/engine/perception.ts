@@ -202,7 +202,7 @@ export const HERO = {
    *  follows (the follow-through lag already ships), and arrival snaps
    *  feed the event smear. Measured by the novelty-audit extension:
    *  every 6s window must rise above the static-perception floor. */
-  strikeMul: 2.4,
+  strikeMul: 1.5, // U-02: hero multiplier 2.4 -> 1.5 (the 2.4x strike drove the forearm into the face plane)
   headLeadDeg: 8,
 };
 

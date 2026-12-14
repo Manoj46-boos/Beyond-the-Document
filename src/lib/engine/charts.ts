@@ -382,8 +382,8 @@ export function lineChart(ctx: CanvasRenderingContext2D, opts: LineChartOpts): v
     // read as a flat crimson slab fighting the gold/ink value structure
     // (132s). Outline-first: 0.10/0.04 — the 8px line IS the data ink; the
     // fill is a whisper of direction, not a mass.
-    g.addColorStop(0, rgba(tone0, 0.10));
-    g.addColorStop(1, rgba(tone0, 0.04));
+    g.addColorStop(0, rgba(tone0, 0.16)); // F15: the descending mass reads at feed scale (was 0.10/0.04 — a whisper under the 8px ink)
+    g.addColorStop(1, rgba(tone0, 0.06));
     ctx.fillStyle = g;
     ctx.fill();
     ctx.restore();
@@ -1088,11 +1088,17 @@ export function pieChart(
       // own semanticTone law from upgrades.ts, inlined to keep charts
       // dependency-clean): the gold hero wedge is the brightest mass
       // again; sage stays the remainder.
+      // F17 (market panel): TONE() has no 'sage' case — it fell through to
+      // the ink default and the 15% sage wedge rendered IVORY (the brightest
+      // mass on the chart, mismatching its sage legend swatch). Sage gets
+      // its own register here; isHi excludes it so the pop stays on the hero.
       const toneObj = s.tone === 'neutral' || s.tone === 'muted'
         ? { main: '#55627B', soft: '#2A3549', vivid: '#8B95A8' }
-        : TONE(s.tone);
+        : s.tone === 'sage'
+          ? { main: '#5E7266', soft: '#2A3549', vivid: '#7A8F7C' }
+          : TONE(s.tone);
       const tone = toneObj.main;
-      const isHi = !!s.tone && s.tone !== 'muted';
+      const isHi = !!s.tone && s.tone !== 'muted' && s.tone !== 'sage';
       // U-8g (this review): the hero wedge's landing pop 0.028 → 0.09 — at
       // 3% over 400ms the donut built but never "landed" as an event (the
       // bars' own overshoot register); 9% reads at 30fps like the bars do.
@@ -1111,7 +1117,9 @@ export function pieChart(
       // sage"). The legend's muted swatch matches (scenes-data).
       ctx.fillStyle = s.tone === 'neutral' || s.tone === 'muted'
         ? '#55627B' // S7/R10 (creative audit): the neutral wedge uses its MAIN slate — the shipped vivid #8B95A8 out-brightened the gold hero wedge and mismatched its legend swatch
-        : isHi ? (toneObj.vivid ?? tone) : rgba(PALETTE.sage, 0.92);
+        : s.tone === 'sage'
+          ? '#5E7266' // F17: the sage wedge renders SAGE (was ivory via the TONE() fall-through)
+          : isHi ? (toneObj.vivid ?? tone) : rgba(PALETTE.sage, 0.92);
       ctx.beginPath();
       ctx.moveTo(cx, cy);
       ctx.arc(cx, cy, rr, a0 + gap, drawA1 - gap);

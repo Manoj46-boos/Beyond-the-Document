@@ -450,7 +450,7 @@ export function stampCardScene(g: SceneCtx): void {
   })() : 0);
   const stewardMark = Math.min(cx - pw / 2 - 130, SUB_LEFT - 190);
   stewardText(g, stewardMark, {
-    scale: 1.45,
+    scale: 1.7, // A10: the working register (was 1.45)
     groundY: H * 0.72,
     look: 0.72,
     // U3: the beat's gesture rides through (pe-myth2 = facepalm — the
@@ -681,7 +681,7 @@ export function quoteCardScene(g: SceneCtx): void {
   // B1 — the Steward beside the quote panel (cleared point at its edge).
   // U3: the beat's gesture/entrance props ride through (hurry = fast stride).
   stewardText(g, W * 0.152, { // U-01: cleared the line-2 graze
-    scale: 1.45,
+    scale: 1.7, // A10: the working register (was 1.45)
     groundY: H * 0.72,
     look: 0.72,
     gesture: (s.gesture as string) ?? undefined,

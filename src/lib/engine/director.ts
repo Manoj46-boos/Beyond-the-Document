@@ -1469,7 +1469,9 @@ export function drawIdleFrame(
   ctx.save();
   ctx.scale(sx, sy);
   paintBg(ctx, 1920, 1080, tMs);
-  bokehField(ctx, 1920, 1080, tMs, { intensity: 1, seed: 5, gold: 0.55 });
+  // U-05 (report C-effects): the bokeh field retired — 10 discs at 0.085 alpha
+  // measured as dead render weight (invisible at every scale; the room's light
+  // lives in the stage world + the lamp pools).
   ctx.restore();
   // title
   ctx.save();

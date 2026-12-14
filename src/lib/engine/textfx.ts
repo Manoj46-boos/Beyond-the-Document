@@ -163,6 +163,9 @@ export function drawCaptions(
         }
       }
       if (best > 0) {
+        // U-06: no single-word orphans — a break that strands <2 words on
+        // either row steps toward the nearest width-fit break
+        while (best > 1 && (best < 2 || winWords.length - best < 2)) best--;
         rows = [winWords.slice(0, best), winWords.slice(best)];
       } else {
         // width fallback (the v2 greedy break, now with a graceful tail drop)
@@ -204,7 +207,10 @@ export function drawCaptions(
   if (style.dedup && captionDuplicatesHeadline(rows.flat().map((wd) => wd.w))) return;
 
   const rowH = fontSize + 22;
-  const totalH = rows.length * rowH + 24;
+  // FL-23: the pill is a CONSTANT 2-row plate on 2-row scenes — the sliding
+  // window's 1<->2 row churn made the bottom band breathe every ~1s
+  const pillRows = maxRows === 2 ? 2 : rows.length;
+  const totalH = pillRows * rowH + 24;
   const baseY = style.baseY ?? H - 128; // clear of the 8px progress bar + safe margin
   // PANEL-10: first row carries the leading mark, last row the trailing one
   // (a single row can carry both).
@@ -286,8 +292,8 @@ export function drawCaptions(
   rows.forEach((row, ri) => {
     const last = ri === rows.length - 1;
     const rowW = measure(row) + (ri === 0 ? ellW : 0) + (last ? trlW : 0);
-    let x = W / 2 - rowW / 2;
-    const y = py + 22 + ri * rowH + fontSize / 2;
+    let x = W / 2 - widest / 2; // U-06: block alignment (was per-row centering — orphan words floated dead-center)
+    const y = py + 22 + (pillRows - rows.length) * rowH + ri * rowH + fontSize / 2; // FL-23: rows anchor to the bottom slot
     for (const w of row) {
       const spoken = tMs >= w.t;
       const activeW = spoken && tMs <= w.t + w.d + 90;
@@ -443,7 +449,7 @@ export function drawChapterCard(
   // reads as THE FILM'S frame at every scale.
   ctx.save();
   ctx.globalAlpha = a * 0.5;
-  drawEmblem3D(ctx, W * 0.76, H * 0.44, 250, 0.4 + 0.6 * easeOutCubic(clamp01(t / 700)), t, false);
+  drawEmblem3D(ctx, W * 0.76, H * 0.44, 250, 0.25 + 0.37 * easeOutCubic(clamp01(t / 700)), t, false); // chapter-card: the numeral owns the frame — emblem backs to 0.62 (one-bright-mass law)
   ctx.restore();
   // the bottom band's complement accent (the designed per-chapter object)
   chapterAccent(ctx, W, H, t, tone);
