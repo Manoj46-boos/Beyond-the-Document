@@ -264,6 +264,20 @@ export const INK_WORKING = {
   legFar: [23, 18, 13.5] as [number, number, number], // U1
 };
 
+/** U-03 (VFX review — THE SEPARATION REGISTER): the ivory limbs (#E8DFC8)
+ *  and the ivory shirt (#E9E2CF) are one value — where an arm crosses the
+ *  torso the masses fuse (verified 10:30 te-1014: the shoulder read as one
+ *  lumpy blob). ONE documented register drives the rim: any ivory limb draw
+ *  whose segment crosses the torso capsule passes INK_RIM.near at
+ *  INK_RIM.rim units; the far limbs over light props take INK_RIM.far.
+ *  Benchmark: After Skool — drawn-line consistency at every camera
+ *  distance; the outfit's own 3.2px ink-contour language. */
+export const INK_RIM = {
+  near: 'rgba(32,38,47,0.85)',
+  rim: 1.5,
+  far: 'rgba(32,38,47,0.45)',
+} as const;
+
 /** Phase 3: the K's 3D language (report §11 Phase 3).
  *  AUDIT-PHASE-4: depthFrac 0.26 -> 0.40 — the extrusion becomes visibly
  *  deep, not hinted. The audit verdict was "a flat decal with offset

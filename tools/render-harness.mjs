@@ -55,11 +55,16 @@ for (const [file, fam] of [
 // ── engine bundle ──────────────────────────────────────────────────────────────
 const BUNDLE = path.join(ROOT, '.harness', 'engine.cjs');
 fs.mkdirSync(path.dirname(BUNDLE), { recursive: true });
-execSync(
-  `npx esbuild tools/harness-entry.ts --bundle --platform=node --format=cjs ` +
-  `--external:@napi-rs/canvas --outfile=${BUNDLE} --log-level=error`,
-  { cwd: ROOT, stdio: 'inherit' },
-);
+// Kaggle chunked mode: the bundle is prebuilt ONCE by the driver; workers set
+// BTD_SKIP_BUNDLE=1 so 4 parallel node processes never rewrite the same cjs
+// mid-require (the esbuild race).
+if (process.env.BTD_SKIP_BUNDLE !== '1') {
+  execSync(
+    `npx esbuild tools/harness-entry.ts --bundle --platform=node --format=cjs ` +
+    `--external:@napi-rs/canvas --outfile=${BUNDLE} --log-level=error`,
+    { cwd: ROOT, stdio: 'inherit' },
+  );
+}
 const engine = require(BUNDLE);
 const { SCRIPT } = engine;
 
@@ -199,6 +204,14 @@ if (argv.includes('--clip')) {
   const withAudio = argv.includes('--audio');
   let mixWav = null;
   if (withAudio) {
+    // Kaggle chunked mode: the driver renders mix.wav ONCE and every worker
+    // reuses it via BTD_MIX_WAV (each chunk takes its -ss/-t slice) — the
+    // 223-line mix is not rebuilt per worker.
+    const prebuilt = process.env.BTD_MIX_WAV;
+    if (prebuilt && fs.existsSync(prebuilt)) {
+      mixWav = prebuilt;
+      console.log('mix: reusing prebuilt', prebuilt);
+    } else {
     console.log('rendering the mix (real VO + beds + transients)...');
     // decode the cached mp3 lines to PCM (ffmpeg) and build AudioBuffer-like
     // objects renderMix resamples from
@@ -244,6 +257,7 @@ if (argv.includes('--clip')) {
     }
     mixWav = path.join(ROOT, '.harness', 'mix.wav');
     fs.writeFileSync(mixWav, buf.slice(0, 44 + n * 4));
+    }
   }
   const outFile = path.isAbsolute(arg('--out') ?? 'clip.mp4') ? arg('--out') : path.join(ROOT, arg('--out') ?? 'clip.mp4');
   const ffArgs = ['-y', '-f', 'image2pipe', '-framerate', String(fpsClip), '-i', '-'];

@@ -1242,17 +1242,24 @@ export function barRow(
   // watercolor at the feed — bars commit to a FLAT full-alpha vivid fill
   // (the report's "flat vivid fills at full alpha, no gradient") with the
   // crisp ink edge on every row, not just the muted ones.
-  ctx.fillStyle = cFill;
-  roundRect(ctx, x, by, Math.max(30, bw), 30, 15);
-  ctx.fill();
-  ctx.strokeStyle = rgba(PALETTE.ink, 0.5);
-  ctx.lineWidth = 1.5;
-  roundRect(ctx, x, by, Math.max(30, bw), 30, 15);
-  ctx.stroke();
+  // F-13 (VFX review — THE HONEST ZERO): bw < 2 (a zero value) drew the
+  // 30px minimum stub — a zero rendered as a visible bar. Zero now draws
+  // TRACK ONLY and the value numeral sits inside the empty track; a visible
+  // sliver stays honest for nonzero rows (min 30px stands for bw >= 2).
+  const stub = value <= 0 ? 0 : Math.max(30, bw); // value-gated: the renderer's own 6px bw floor would mask zero
+  if (stub > 0) {
+    ctx.fillStyle = cFill;
+    roundRect(ctx, x, by, stub, 30, 15);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.ink, 0.5);
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, x, by, stub, 30, 15);
+    ctx.stroke();
+  }
   // P4 — the ring fires from the bar CAP the instant the growth completes:
   // the record bar arriving is an EVENT the camera acknowledges (furniture
   // register — 60px radius, tone color; the guard layout is untouched).
-  if (landAge >= 0 && landAge < 380) {
+  if (landAge >= 0 && landAge < 380 && stub > 0) {
     impactRing(ctx, x + (value / maxV) * w, by + 15, opts.t as number, opts.landT as number, 60, 1, c);
   }
   // value text
@@ -1260,7 +1267,7 @@ export function barRow(
   setFont(ctx, 34, 700);
   ctx.fillStyle = isGold ? PALETTE.goldDeep : muted ? PALETTE.ink : c;
   ctx.textAlign = 'left';
-  ctx.fillText(`+${value}${suffix}`, x + Math.max(30, bw) + 18, by + 25);
+  ctx.fillText(`+${value}${suffix}`, x + stub + 18, by + 25);
   // optional tag chip
   if (opts.tag) {
     const ap = clamp01((p - 0.5) / 0.4);
@@ -1276,7 +1283,7 @@ export function barRow(
       // track has room; otherwise it right-aligns UNDER the bar cap, in
       // the row band below the fill — never on the fill, never past the
       // track end, registered either way.
-      const capX = x + Math.max(30, bw);
+      const capX = x + (value <= 0 ? 0 : Math.max(30, bw)); // F-13: honest cap for zero rows
       const chipW = tw + 30;
       const fitsRight = capX + 126 + chipW <= x + w;
       let chipX: number;
@@ -1393,7 +1400,7 @@ export function gauge(
   // caught the mismatch. Lockstep: displayed = value*wob, and the NEEDLE
   // angle = lerp(a0, a1, displayed/100). One instrument, one reading.
   const wob = springTo(0, 1, clamp01(p / 0.8) * 900, 60, 7.5);
-  const displayed = Math.max(0, Math.min(118, value * wob));
+  const displayed = Math.max(0, Math.min(100, value * wob)); // F-13: the reading never over-ranges the zones (was 118)
   const frac = clamp01(displayed / 100) * easeOutCubic(clamp01(p / 0.8));
   const needleA = lerp(a0, a1, frac);
   // arc track
@@ -1766,7 +1773,11 @@ export function sourceTag(
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = alpha;
   setFont(ctx, TYPE_FLOOR, 400);
-  ctx.fillStyle = PALETTE.inkFaint;
+  // F-09 / U-04 (VFX review): the citation rides inkSoft (#C3C9D4) — the
+  // inkFaint register measured ≈3.3:1 on the navy field, the film's least
+  // legible text. inkSoft keeps the whisper hierarchy and reads at feed
+  // scale (≈7.4:1). Benchmark: How Money Works — citations readable.
+  ctx.fillStyle = PALETTE.inkSoft;
   ctx.textAlign = 'right';
   const txt = `Source: ${source}`;
   const tw = ctx.measureText(txt).width;

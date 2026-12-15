@@ -28,7 +28,7 @@ import { PALETTE, rgba, roundRect, hexLerp } from './theme';
 import { clamp, clamp01, hash01, easeOutCubic, easeInOutSine } from './easing';
 import { registerRect } from './collision';
 import { camState, drawK } from './effects';
-import { AMP, INK, INK_WORKING } from './perception';
+import { AMP, INK, INK_WORKING, INK_RIM } from './perception';
 // PHASE 3 COMPOSITION (Visual Audit — Composition & value): subject
 // figures self-measure their drawn bbox and register the frame-area
 // occupancy they own; the harness asserts the family floors.
@@ -713,7 +713,16 @@ export function limb2(
    *  elbow balls, which no joint logic supports"): the knuckle mass
    *  multiplier. Knees carry more mass than elbows — legs call with
    *  1.14, arms with 0.92. */
-  jointK = 1
+  jointK = 1,
+  /** VFX REVIEW P1 (arm-on-torso value merge): the near limbs are ivory
+   *  #E8DFC8 and the shirt is ivory #E9E2CF — where the arm crosses the
+   *  torso the two masses fuse (verified 10:30 te-1014: the shoulder read
+   *  as one lumpy blob). rim > 0 draws a dark under-stroke (+2×rim units)
+   *  beneath the bone fills plus rimmed joint/wrist discs, giving the limb
+   *  a contour against same-value fills — the outfit's own ink-contour
+   *  language (3.2px), so ivory-on-ivory reads as drawn linework. */
+  rim = 0,
+  rimCol = '#20262F'
 ): { ex: number; ey: number } {
   const mx = x + Math.sin(aUpper * D2R) * lenU;
   const my = y + Math.cos(aUpper * D2R) * lenU;
@@ -763,6 +772,21 @@ export function limb2(
   const side1 = (n1x * v2x + n1y * v2y) < 0 ? 1 : -1;
   const n2x = -v2y / L2, n2y = v2x / L2;
   const side2 = (n2x * v1x + n2y * v1y) < 0 ? 1 : -1;
+  // P1 rim pass — under the bone fills, over whatever the limb crosses.
+  if (rim > 0) {
+    drawnBone(ctx, x, y, jx, jy, w0 * t0 + rim * 2, wJ * t0 + rim * 2, rimCol, side1 * BOW);
+    drawnBone(ctx, jx, jy, ex, ey, wJ * t1 + rim * 2, w1 * t1 + rim * 2, rimCol, side2 * BOW);
+    if (rawBend > 0.45) {
+      ctx.fillStyle = rimCol;
+      ctx.beginPath();
+      ctx.arc(jx, jy, wJ * 0.42 * jointK + rim, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = rimCol;
+    ctx.beginPath();
+    ctx.arc(ex, ey, w1 * 0.46 * t1 + rim, 0, Math.PI * 2);
+    ctx.fill();
+  }
   drawnBone(ctx, x, y, jx, jy, w0 * t0, wJ * t0, col, side1 * BOW);
   drawnBone(ctx, jx, jy, ex, ey, wJ * t1, w1 * t1, col, side2 * BOW);
   // AUDIT-ROUND-3 iter-2 — THE INK SPINE: a wide solid limb reads as a
@@ -1714,6 +1738,11 @@ export function drawStickmanV2(
      *  a cap". Accessory + color per role, never scale: the ownerWorker
      *  panels read as CAST, not copies. */
     variant?: 'prof' | 'worker';
+    /** VFX REVIEW P3 (SIGNATURE CAST): per-draw scarf re-tint — the twoShot
+     *  prof wears a deep-teal scarf so the second figure never reads as a
+     *  clone of the crimson-scarfed Steward (survey evidence 8:41/15:35). */
+    scarfMain?: string;
+    scarfDeep?: string;
     /** BLUEPRINT Phase 2 (report §11): the reaction-beat jaw multiplier —
      *  the shock/wry/warm poses drive a 2x jaw opening on the twist so the
      *  gasp reads at 320px. Drive from the reaction envelope at the call
@@ -2595,6 +2624,23 @@ export function drawStickmanV2(
     ctx.strokeStyle = INK_CONTOUR; // R2 (creative audit C2): visible ink contour on every variant
     ctx.lineWidth = 3.2;
     ctx.stroke();
+    // U-02 (VFX review — SIGNATURE CAST): the prof's blazer carries a gold
+    // pocket square at the chest — the third cast marker (teal scarf, slate
+    // blazer, square) so the two-shot reads as two people at feed scale.
+    // Benchmark: After Skool — every figure is a distinct silhouette.
+    if (prof) {
+      const psX = lX(0.58, wW * 0.92), psY = lY(0.58, wW * 0.92);
+      ctx.fillStyle = PALETTE.goldDisplay;
+      ctx.beginPath();
+      ctx.moveTo(psX - 6, psY - 2);
+      ctx.lineTo(psX + 6, psY - 2);
+      ctx.lineTo(psX, psY + 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = INK_CONTOUR;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
     // P1 — THE GOLD VEST PANEL: U1/A1 — the vest becomes a WAISTCOAT span
     // (0.34..0.80: chest band only), so the dark tee shows at the belly
     // AND the upper chest — "gold vest over dark shirt" instead of the
@@ -2928,32 +2974,32 @@ export function drawStickmanV2(
     // tail masses grow ~25% (13/9 and 11.5/8 roots) so the crimson signature
     // survives the 320 twin, and a SECOND tail flick joins the knot on the
     // far side — cloth that reads as a tied scarf, not a thin necktie.
-    tailSeg(neckX, neckY + 6, kx, ky, 9, 6, rgba(SCARF_DEEP, 0.95)); // U-03
-    tailSeg(kx, ky, tx, ty, 6, 3.4, rgba(SCARF_DEEP, 0.95)); // U-03
-    tailSeg(neckX, neckY + 4, kx, ky - 1.5, 9.5, 6, SCARF_MAIN); // U-03
-    tailSeg(kx, ky - 1.5, tx, ty - 1.5, 6, 3, SCARF_MAIN); // U-03
+    tailSeg(neckX, neckY + 6, kx, ky, 9, 6, rgba(r.scarfDeep ?? SCARF_DEEP, 0.95)); // U-03 · P3 tint
+    tailSeg(kx, ky, tx, ty, 6, 3.4, rgba(r.scarfDeep ?? SCARF_DEEP, 0.95)); // U-03 · P3 tint
+    tailSeg(neckX, neckY + 4, kx, ky - 1.5, 9.5, 6, r.scarfMain ?? SCARF_MAIN); // U-03 · P3 tint
+    tailSeg(kx, ky - 1.5, tx, ty - 1.5, 6, 3, r.scarfMain ?? SCARF_MAIN); // U-03 · P3 tint
     // C7 (creative audit): the mirrored second tail RETIRED — collar + knot
     // + one tail is the whole crimson signature (feed-scale clarity).
-    ctx.strokeStyle = rgba(SCARF_DEEP, 0.85);
+    ctx.strokeStyle = rgba(r.scarfDeep ?? SCARF_DEEP, 0.85);
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.moveTo(kx - 3, ky - 2);
     ctx.lineTo(kx + 3, ky + 1);
     ctx.stroke();
     // the collar wrap — wider, with the deep edge so it reads as TIED
-    ctx.fillStyle = SCARF_MAIN;
+    ctx.fillStyle = r.scarfMain ?? SCARF_MAIN;
     roundRect(ctx, neckX - 13, neckY + 1, 26, 12, 6);
     ctx.fill();
-    ctx.strokeStyle = SCARF_DEEP;
+    ctx.strokeStyle = r.scarfDeep ?? SCARF_DEEP;
     ctx.lineWidth = 2.2;
     roundRect(ctx, neckX - 13, neckY + 1, 26, 12, 6);
     ctx.stroke();
     // the knot — the tie's mass (V2 15×9.5, deep two-tone outline)
-    ctx.fillStyle = SCARF_MAIN;
+    ctx.fillStyle = r.scarfMain ?? SCARF_MAIN;
     ctx.beginPath();
     ctx.ellipse(neckX, neckY + 12, 15, 9.5, leanR * 0.6, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = SCARF_DEEP;
+    ctx.strokeStyle = r.scarfDeep ?? SCARF_DEEP;
     ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.ellipse(neckX, neckY + 12, 15, 9.5, leanR * 0.6, 0, Math.PI * 2);
@@ -3162,6 +3208,15 @@ export function drawStickmanV2(
   // AUDIT-ROUND-3 iter-2: ONE INK on every limb — the gold sleeve routing
   // is retired (see the note at ARM_MASS's grave above).
   const nearArmCol = limbInk;
+  // F-12 (VFX review — THE WALK-IN WAVE): during walk-in the pose blend and
+  // the R5 pointAt solve can sweep the near arm past the head box — the hand
+  // reads as a detached mass above the skull (verified 0:47.3 co-promise
+  // walk-in). While walkPhase is active the near arm clamps to a
+  // below-head-box apex: hand height ≤ ~60 units < the 69-unit head-box
+  // floor at every elbow fold. Pure f(pose, walkPhase) — scrub-safe.
+  const walkArm = r.walkPhase !== undefined;
+  const rAUd = walkArm ? Math.min(pose.rAU, 96) : pose.rAU;
+  const rALd = walkArm ? Math.min(pose.rAL, 112) : pose.rAL;
   // PHASE 3 (audit §8 — RESTORED ARM SMEAR): the three-speedline trail on
   // the strike arc, drawn BEFORE the arm so the ink limb stays on top.
   // The hand's position one strike-phase ago is reconstructed from the
@@ -3220,7 +3275,7 @@ export function drawStickmanV2(
   pose.rAU = clearedPose.rAU;
   pose.rAL = clearedPose.rAL;
   const zArmFront = nearArmInFrontOfHead(pose, armGeom);
-  const hand = limb2(ctx, neckX + 4 + Math.sin(shT) * 4, neckY + 3 - Math.sin(shT) * 9 + shDrop, pose.rAU, pose.rAL, U_ARM, L_ARM, IKr.armNear[0], IKr.armNear[1], IKr.armNear[2], nearArmCol, 0, 0.92); // iter-3: elbow mass
+  const hand = limb2(ctx, neckX + 4 + Math.sin(shT) * 4, neckY + 3 - Math.sin(shT) * 9 + shDrop, rAUd, rALd, U_ARM, L_ARM, IKr.armNear[0], IKr.armNear[1], IKr.armNear[2], nearArmCol, 0, 0.92, INK_RIM.rim, INK_RIM.near); // F-12: clamped during walk-in // iter-3: elbow mass · P1: rim separates the ivory arm from the ivory shirt
   bbTouch(hand.ex, hand.ey, 18); // PHASE 3 bbox: near hand glyph
   // C3 FIX (near arm): the bronze cuff band is retired with the far one —
   // two tones, one silhouette (see the far-arm note above).
@@ -3308,8 +3363,13 @@ export function drawStickmanV2(
     notePropDraw('holdCard');
     const cardW = 64;
     ctx.save();
-    ctx.translate(hand.ex - cardW + 18, hand.ey - 58); // U-03: chest-presenting anchor (was knee height)
-    ctx.rotate(-0.14 + Math.sin(t / 900 + seed) * 0.1);
+    // VFX REVIEW P2 (THE CARRY READ): at the 1.5-1.7 working rigs the card
+    // anchored at hand.ey − 58 hung at hip height — the hold read as
+    // "carrying a shopping bag" (verified 6:31 pe-methods). The anchor lifts
+    // 18 rig units toward chest height and the tilt wobble tightens
+    // (±0.1 → ±0.06 rad) so the card reads as PRESENTED, not carried.
+    ctx.translate(hand.ex - cardW + 18, hand.ey - 76); // P2: chest-presenting (was −58)
+    ctx.rotate(-0.14 + Math.sin(t / 900 + seed) * 0.06);
     // B5 (Frame Audit): the card grows 52×64 → 64×82 and the value floor
     // lifts 15 → 24 rig units (≈ 41px screen at the 1.7 working rig — above
     // the film's own 34px label floor). The held prop now carries a NUMBER
@@ -3343,7 +3403,7 @@ export function drawStickmanV2(
     ctx.restore();
     // the grip bar across the card edge — the fingers wrap the short side
     ctx.fillStyle = ink;
-    roundRect(ctx, hand.ex + 2, hand.ey - 70, 12, 34, 5); // U-03: grip tracks the raised card
+    roundRect(ctx, hand.ex + 2, hand.ey - 88, 12, 34, 5); // P2: grip tracks the lifted card
     ctx.fill();
   }
   if (r.prop === 'coinStack') {
@@ -4103,7 +4163,10 @@ export function drawStickmanV2(
     // drops 7 → 4.5 — the default read is calm line-work above the glasses,
     // not a permanent frown; the emotion channel (browEmo curvature + travel)
     // still carries the full expressive range.
-    ctx.lineWidth = Math.max(smallHead ? 4.2 : 4.6, featureFloor(4.6), scale >= 1.5 ? 5.0 : 0);
+    // U-02 (VFX review — SIGNATURE CAST): the prof's brows run 45% heavier —
+    // a reading of age and gravity that separates him from the Steward at
+    // feed distance (benchmark: After Skool cast silhouettes).
+    ctx.lineWidth = Math.max(smallHead ? 4.2 : 4.6, featureFloor(4.6), scale >= 1.5 ? 5.0 : 0) * (prof ? 1.45 : 1);
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(x0, y0);
@@ -4235,8 +4298,8 @@ export function drawStickmanV2(
   // shoulder root still tucks under the torso edge.
   if (zArmFront) {
     limb2(ctx, neckX + 4 + Math.sin(shT) * 4, neckY + 3 - Math.sin(shT) * 9 + shDrop,
-      pose.rAU, pose.rAL, U_ARM, L_ARM,
-      IKr.armNear[0], IKr.armNear[1], IKr.armNear[2], nearArmCol, 0, 0.92);
+      rAUd, rALd, U_ARM, L_ARM,
+      IKr.armNear[0], IKr.armNear[1], IKr.armNear[2], nearArmCol, 0, 0.92, INK_RIM.rim, INK_RIM.near); // P1: rim here too · F-12: clamped
     handGlyph(ctx, hand.ex, hand.ey, pose.rAL, r.contact ? 19 : 16, HAND_INK, r.rigBase ?? scale, pose.rHand, grip);
   }
   ctx.restore();

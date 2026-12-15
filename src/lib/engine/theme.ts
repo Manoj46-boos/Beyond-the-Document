@@ -867,7 +867,11 @@ export function paintBg(
   W: number,
   H: number,
   t = 0,
-  chapterTone: 'up' | 'down' | 'gold' | 'neutral' = 'neutral'
+  chapterTone: 'up' | 'down' | 'gold' | 'neutral' = 'neutral',
+  /** F-08 (VFX review): the warm diagonal key beam drops out on scenes that
+   *  own dense text zones (quoteCard) — FX must never compete with the copy
+   *  it decorates. Default on everywhere else. */
+  opts: { keyBeam?: boolean } = {}
 ): void {
   // the base gradient — bleeds past the canvas to absorb camera drift
   const base = ctx.createLinearGradient(0, -96, 0, H + 96);
@@ -896,11 +900,15 @@ export function paintBg(
   glowBlob(ctx, W * 0.82, H * 0.16 + driftY(t), W * 0.52, wash, strength + 0.012 * pulse);
   glowBlob(ctx, W * 0.09, H * 0.88, W * 0.44, '#3E4E6E', 0.10 + 0.008 * (1 - pulse));
   // the key light — a warm diagonal from the upper-left window
-  const key = ctx.createLinearGradient(0, 0, W * 0.55, H * 0.85);
-  key.addColorStop(0, rgba(PALETTE.gold, 0.06));
-  key.addColorStop(1, rgba(PALETTE.gold, 0));
-  ctx.fillStyle = key;
-  ctx.fillRect(-96, -96, W + 192, H + 192);
+  // F-08: skipped on quoteCard (opts.keyBeam === false) — the beam crossed
+  // the quote text zone on holds (verified 2:30 da-heck).
+  if (opts.keyBeam !== false) {
+    const key = ctx.createLinearGradient(0, 0, W * 0.55, H * 0.85);
+    key.addColorStop(0, rgba(PALETTE.gold, 0.06));
+    key.addColorStop(1, rgba(PALETTE.gold, 0));
+    ctx.fillStyle = key;
+    ctx.fillRect(-96, -96, W + 192, H + 192);
+  }
   ctx.restore();
 
   // THE MARBLE GRAIN — five deterministic long veins, ivory at 3.5% and two

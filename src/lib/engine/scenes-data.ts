@@ -2152,7 +2152,11 @@ export function stateMapScene(g: SceneCtx): void {
       // F27 (visual review): the shrink floor was 18px — sub-floor text the
       // render log flagged (LABEL_FLOOR 22). The bound widens to 0.30W so
       // the chip fits at the floor instead of shrinking past it.
-      let fedSize = 24;
+      // VFX REVIEW P5 (F-10, caught by the feed-legibility gate): the chip
+      // STARTED at 24px — the shrink loop only ever goes DOWN, so the floor
+      // comment was aspirational and the chip shipped at 24px (≈4px on the
+      // 320px feed twin). Start at the 34px floor the loop already enforces.
+      let fedSize = 34;
       setFont(ctx, fedSize, 600, FONT_UI);
       while (ctx.measureText(fed).width > W * 0.34 && fedSize > 34) { // S12/R9 (creative audit): the federal chip holds the 34px floor
         fedSize -= 1;
@@ -2183,18 +2187,22 @@ export function stateMapScene(g: SceneCtx): void {
       const mx = x0 + i * (mw + mgap);
       const my = py + ph + 20;
       ctx.save();
-      ctx.globalAlpha = a2 * 0.92;
+      // VFX REVIEW P4 (FEED LEGIBILITY): the 34px codes measured ~5.7px on
+      // the 320px feed twin — the smallest reading text in the film. The
+      // plate grows 80 → 92px and the code rides the LABEL_FLOOR register
+      // (34 → 40px) at full alpha; the row still clears the caption band.
+      ctx.globalAlpha = a2 * 0.98;
       ctx.fillStyle = 'rgba(26,35,52,0.85)';
-      roundRect(ctx, mx, my, mw, 80, 10); // S12 (creative audit): the fill matches its 80px border box — no stroke overhang
+      roundRect(ctx, mx, my, mw, 92, 10); // P4: 80 → 92
       ctx.fill();
       ctx.strokeStyle = rgba(PALETTE.down, 0.55);
       ctx.lineWidth = 1.8;
-      roundRect(ctx, mx, my, mw, 80, 12);
+      roundRect(ctx, mx, my, mw, 92, 12);
       ctx.stroke();
-      setFont(ctx, 34, 800, FONT_DISPLAY);
+      setFont(ctx, 40, 800, FONT_DISPLAY); // P4: 34 → 40
       ctx.fillStyle = PALETTE.inkSoft;
       ctx.textAlign = 'center';
-      ctx.fillText(String(st.code ?? String(st.label).slice(0, 2)), mx + mw / 2, my + 45);
+      ctx.fillText(String(st.code ?? String(st.label).slice(0, 2)), mx + mw / 2, my + 52);
       ctx.restore();
     });
   }

@@ -111,6 +111,32 @@ function silhouetteGate(img) {
   return { gate: 'cast-silhouette', ok: contrast >= 0.13, detail: `torso luma range ${(contrast * 100).toFixed(1)}% (floor 13%)` };
 }
 
+// ── gate 4: feed-legibility (VFX review F-04/F-09/F-10 class) ─────────────────
+// The film's floors are LABEL_FLOOR 34 / TYPE_FLOOR 40, but chips floor at 24 —
+// the 24px federal chip measured ≈4px on the 320px feed twin and the stateMap
+// minis 5.7px. This gate renders each hero frame with the collision registry
+// enabled and classifies every REGISTERED text rect by its design-space height:
+//   < 34px design (< 5.7px at the feed twin)  → FAIL (below the label floor)
+//   34-39px design (5.7-6.5px at the twin)    → WARN (marginal band)
+// Numeral/label text at ≥40px design passes (≈6.7px twin — feed-standard).
+function feedLegibilityGate(engine, tMs) {
+  const napiC = napi.createCanvas(1920, 1080);
+  const ctx = napiC.getContext('2d');
+  engine.collisionGuard.enabled = true; // drawFrame resets the guard at frame top
+  engine.drawFrame(ctx, engine.tl, tMs, engine.renderOpts);
+  const texts = engine.collisionGuard.texts.slice();
+  engine.collisionGuard.enabled = false;
+  const fails = texts.filter((t) => t.h > 0 && t.h < 34);
+  const warns = texts.filter((t) => t.h >= 34 && t.h < 40);
+  return {
+    gate: 'feed-legibility',
+    ok: fails.length === 0,
+    detail: fails.length
+      ? `${fails.length} below 34px floor: ${fails.slice(0, 3).map((t) => `${t.id}(${Math.round(t.h)}px)`).join(', ')}`
+      : (warns.length ? `clean (warn band: ${warns.slice(0, 2).map((t) => `${t.id} ${Math.round(t.h)}px`).join(', ')})` : 'clean'),
+  };
+}
+
 // ── main ──────────────────────────────────────────────────────────────────────
 async function main() {
   const BUNDLE = path.join(ROOT, '.harness', 'engine-gates.cjs');
@@ -145,6 +171,7 @@ async function main() {
     results.push({ frame: hf.name, ...(await textCollisionGate(engine, hf.t)) });
     if (hf.figure) results.push({ frame: hf.name, ...trouserGate(img, hf.figure) });
     if (hf.name === 'host-twoShot') results.push({ frame: hf.name, ...silhouetteGate(img) });
+    results.push({ frame: hf.name, ...feedLegibilityGate(engine, hf.t) });
   }
   let fail = 0;
   for (const r of results) {

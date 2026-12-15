@@ -10,7 +10,7 @@ import {
   FONT_DISPLAY, FONT_UI, LABEL_FLOOR,
 } from './theme';
 import { impactRing, microShake, slideUp, popIn, subjectHalo, heroImpact, logEvent, sparkles } from './effects';
-import { consumeRetentionEvents, noveltyBeats } from './upgrades'; // R7 (creative audit): in-type hold events
+import { consumeRetentionEvents, noveltyBeats, aimAt } from './upgrades'; // R7 (creative audit): in-type hold events
 import { sourceTag, wrapText } from './charts';
 import { Stickman, POSES, blendPose } from './stickman';
 import { drawStickmanV2, talkAt } from './stickman-v2';
@@ -87,6 +87,16 @@ function stewardText(
       p2 = { ...p2, rootY: (p2.rootY ?? 0) - Math.sin(sp * Math.PI) * 5 };
       settleSquash = Math.sin(sp * Math.PI);
     }
+  }
+  // U-01 (VFX review — LOOK-AT TARGETING): the statement-room steward's
+  // eyeline commits to the pointAt/contact target (the same grammar
+  // drawSteward runs). Skipped mid-walk so the stride keeps its balance.
+  const tgtT = opts.pointAt ?? opts.contact;
+  if (tgtT && walkPhase === undefined) {
+    p2 = aimAt(p2, { x: ex + 4 * scale, y: groundY - 180 * scale }, {
+      x: tgtT.x + (tgtT.w ?? 160) / 2,
+      y: tgtT.y + (tgtT.h ?? 90) / 2,
+    }, false);
   }
   logEvent(g.t - 20, g.t + 1350, speaking ? 'steward-talk' : 'steward-hold'); // U15 presence
   // U3 seat: the perch edge draws behind the figure (the desk-edge grammar
@@ -178,7 +188,9 @@ export function fitTitleBlock(
 function bg(g: SceneCtx): void {
   const { ctx, W, H, t, chapterTone } = g;
   const tone = chapterTone ?? 'neutral';
-  paintBg(ctx, W, H, t, tone);
+  // F-08: the diagonal key beam drops out on quoteCard — FX never competes
+  // with the film's densest text card.
+  paintBg(ctx, W, H, t, tone, { keyBeam: String(g.beat.scene.type ?? '') !== 'quoteCard' });
   scenePlate(ctx, W, H, tone, 0.88, null, { furniture: false });
 }
 
@@ -326,9 +338,14 @@ export function bigTextScene(g: SceneCtx): void {
   // as a bystander; at 1.7 the person carries the beat he is voicing.
   // U7: the centered groups stage the steward BELOW the statement (same
   // contact verb, rotated composition); standard groups keep the left third.
-  stewardText(g, centered ? W * 0.5 : W * 0.152, {
-    scale: centered ? 1.12 : 1.7,
-    groundY: centered ? H * 0.672 : H * 0.72, // U7 iterate: feet clear the 2-row pill under the guard camera
+  stewardText(g, centered ? W * 0.36 : W * 0.152, {
+    // F-07 (VFX review): the centered figure rises 1.12 -> 1.5 and anchors
+    // in the lower third at 0.36W — a presenter beside the statement, not a
+    // stamp under it. Head top clears the text band by ~20px; feet clear the
+    // 1-row caption pill (864) with the ground at 0.745H. Benchmark: the
+    // report's bigText flaw — premium statements humanize, not decorate.
+    scale: centered ? 1.5 : 1.7,
+    groundY: centered ? H * 0.745 : H * 0.72,
     look: centered ? 0.5 : 0.72,
     gesture: (s.gesture as string) ?? undefined,
     entrance: (s.entrance as string) ?? undefined,
@@ -861,6 +878,19 @@ export function scorecardScene(g: SceneCtx): void {
   // meter, glyph and verdict events (consistency beats variety).
   const lx = W * 0.285;
 
+  // F-05 / U-05 (VFX review — THE 75-SECOND HOLD): the save-frame's ledger
+  // gains an eased ±18px truck at the row-3 and row-5 focus boundaries — a
+  // 2.4s sine pulse (rise, settle, return) that reads as a camera reframe
+  // glance, not the S14a anchor jump. The registered row rects ride the
+  // same offset so the collision guard stays honest. Benchmark: MrBeast
+  // doctrine — re-engagement beats through the middle; Galloway — every
+  // 15s interval has a purpose.
+  let truckX = 0;
+  if (focus === 2 || focus === 4) {
+    truckX = (focus === 2 ? 18 : -18) * Math.sin(Math.PI * clamp01(t / 2400));
+  }
+  ctx.save();
+  ctx.translate(truckX, 0);
   LAYERS.forEach((layer, i) => {
     const ra = clamp01((t - 200 - i * 200) / 380);
     if (ra <= 0) return;
@@ -900,7 +930,7 @@ export function scorecardScene(g: SceneCtx): void {
     ctx.fillStyle = active ? PALETTE.inkDeep : PALETTE.ink;
     ctx.textAlign = 'left';
     ctx.fillText(layer.name, lx + 128, y + (active ? 42 : 44));
-    registerText(`layer:${i}`, lx + 8, y, lw - 16, rowH - 14); // U-08: content rect keeps the 14px card-pad law
+    registerText(`layer:${i}`, lx + 8 + truckX, y, lw - 16, rowH - 14); // U-08 card-pad law · F-05: rides the truck
     // R5 (F26): the 75-second hold gets a content event per row — a gold
     // meter fills as the row passes/activates (0 -> 100%), giving the
     // film's longest single-layout stretch a visible state change every
@@ -956,6 +986,7 @@ export function scorecardScene(g: SceneCtx): void {
     }
     ctx.restore();
   });
+  ctx.restore(); // F-05 truck
 
   // the footer verdict line (after layer 5)
   // F18 (visual review — THE SAVE FRAME'S TEXT-ON-TEXT): the verdict line

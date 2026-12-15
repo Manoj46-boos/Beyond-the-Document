@@ -13,6 +13,7 @@ import {
 import { subjectHalo, impactRing, sparkles, microShake, slideUp, popIn, camState, drawEmblem3D, logEvent } from './effects';
 import { sourceTag, wrapText } from './charts';
 import { Stickman, walkIn, POSES, blendPose, type Pose } from './stickman';
+import { aimAt } from './upgrades'; // U-01 (VFX review): the eyeline grammar wired at the point choke point
 import { drawStickmanV2, talkAt } from './stickman-v2';
 import { stageStartIdx, stageMoves } from './pivots';
 import { registerText } from './collision';
@@ -239,6 +240,21 @@ function drawSteward(
   // raised room registers — the halo is the figure's light IN the office.
   subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.38); // E1: the halo drops one register - the figure, not its glow, carries the contrast
 
+  // U-01 (VFX review — LOOK-AT TARGETING): the head and torso COMMIT to the
+  // point/contact target — the eyeline grammar (upgrades.ts aimAt) wired at
+  // the one choke point every scene's pointAt flows through, so the eye
+  // lands on the data the fingertip is already touching. Benchmark:
+  // After Skool — the hand completes the diagram and the eye follows;
+  // Dalio — the narrator steers the eye along the narrated line.
+  {
+    const tgtA = opts.pointAt ?? opts.contact;
+    if (tgtA && walkPhase === undefined) {
+      pose = aimAt(pose, { x: x + 4 * scale, y: groundY - 180 * scale }, {
+        x: tgtA.x + (tgtA.w ?? 160) / 2,
+        y: tgtA.y + (tgtA.h ?? 90) / 2,
+      }, side === 'right');
+    }
+  }
   // U11: the arrival squash wraps the whole figure (anchored at the ground
   // point so the shoes stay planted while the mass compresses).
   ctx.save();
@@ -430,6 +446,11 @@ export function hostScene(g: SceneCtx): void {
       pose: listenPose,
       look: 0.55, // F01: he looks RIGHT, toward the host he is listening to
       scarf: true,
+      // VFX REVIEW P3 (SIGNATURE CAST): the prof wears the deep-teal scarf —
+      // a second accent color the film never uses on the Steward — so the
+      // two-shot reads as two different people at feed scale, not clones.
+      scarfMain: '#3E7C6F',
+      scarfDeep: '#2C5A50',
       faceScale: 1.1,
       variant: 'prof',
       // U-8d round-3 (panel): the coffee mug plated the sub line's first
@@ -747,8 +768,12 @@ export function twinNumbersScene(g: SceneCtx): void {
     bx = lerp(W * 0.715, W * 0.698, cp);
     aAt = -800; bAt = 400;
     const contactAt = 1600; // U1: after B's slam + settle
-    if (bt > contactAt && bt < contactAt + 360) {
-      const cp2 = easeInOutSine(clamp01((bt - contactAt) / 360));
+    // F-06 (VFX review): the interpenetration window 360 -> 600ms — at 30fps
+    // the shipped 360ms apex was sampled by ~2 frames and the contact read
+    // as a flash. 600ms gives the collide 18 visible frames. Phase duration
+    // unchanged (the window sits inside the beat's clock).
+    if (bt > contactAt && bt < contactAt + 600) {
+      const cp2 = easeInOutSine(clamp01((bt - contactAt) / 600));
       const push = Math.sin(cp2 * Math.PI) * 40; // F-TW1: overlap ~13% of a numeral width — a felt CONTACT, not a near-miss
       // F16 + BUG-A (visual review — THE FELT CONTACT): the shipped
       // microShake(ctx, t, contactAt, 3.2, 260) passed the CANVAS as the
@@ -772,7 +797,7 @@ export function twinNumbersScene(g: SceneCtx): void {
       bx -= push + shDx;
       // F16: the hold carries continuing motion — a slow counter-drift
       // (±5px, incommensurate periods) so the thesis beat never parks.
-      const driftT = bt - contactAt - 360;
+      const driftT = bt - contactAt - 600; // F-06: follows the longer contact window
       if (driftT > 0) {
         ax += Math.sin(driftT / 1700) * 5;
         bx -= Math.sin(driftT / 2100 + 1.1) * 5;
@@ -780,6 +805,21 @@ export function twinNumbersScene(g: SceneCtx): void {
       if (t - contactAt < 640) {
         impactRing(ctx, (ax + bx) / 2, cy, t, contactAt, 320, 1.6, PALETTE.gold); // F-TW1: ring ×1.6 at the seam
         sparkles(ctx, (ax + bx) / 2, cy - 40, t, contactAt, { count: 14, radius: 190 });
+      }
+      // F-06: the white core flash — a 6px ivory core with a decaying halo
+      // on the contact frames (140ms) so the collide's contact frame reads
+      // at 30fps and on the feed twin. Benchmark: premium impact grammar —
+      // the contact frame is the readable one.
+      const flashAge = bt - contactAt;
+      if (flashAge >= 0 && flashAge < 140) {
+        const fa = 1 - clamp01(flashAge / 140);
+        ctx.save();
+        ctx.globalAlpha = fa * 0.9;
+        ctx.fillStyle = PALETTE.white;
+        ctx.beginPath();
+        ctx.arc((ax + bx) / 2, cy - 30, 6 + 10 * (1 - fa), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
     }
   }
@@ -878,6 +918,15 @@ export function twinNumbersScene(g: SceneCtx): void {
       pointBias: 'right',
     });
     logEvent(g.t - 20, g.t + 1350, speaking ? 'steward-talk' : 'steward-hold'); // U15 presence
+    // U-01: the twinNumbers steward's eyeline lands on the numeral he
+    // touches — the collide phase targets the seam, beside/reveal targets
+    // numeral A's plate. Same eyeline grammar as drawSteward (aimAt).
+    if (phase !== 'intro') {
+      const twinTgt = phase === 'collide'
+        ? { x: (ax + bx) / 2, y: cy - 6 }
+        : { x: ax - 64, y: cy - 6 };
+      Object.assign(twinPose, aimAt(twinPose, { x: W * 0.26 + 4 * 1.7, y: H * 0.72 - 180 * 1.7 }, twinTgt, false));
+    }
     drawStickmanV2(ctx, W * 0.26, H * 0.72, 1.7, t, {
       pose: twinPose,
       look: 0.72,
@@ -1431,7 +1480,7 @@ export function endScreenScene(g: SceneCtx): void {
     }
   }
   // WATCH NEXT chip + the next title
-  const wt = clamp01((t - 500) / 400);
+  const wt = clamp01((t - 380) / 400); // F-11: the plate's first read carries content
   if (wt > 0) {
     ctx.save();
     ctx.globalAlpha = wt;
@@ -1469,7 +1518,7 @@ export function endScreenScene(g: SceneCtx): void {
   // entry still clears the frame bound); nothing occludes the ledger.
   {
     const stX = W * 0.545, stY = H * 0.196;
-    const stampA = clamp01((t - 800) / 500);
+    const stampA = clamp01((t - 400) / 500); // F-11: ledger arrives 400ms earlier
     if (stampA > 0) {
       ctx.save();
       ctx.globalAlpha = stampA;
@@ -1484,7 +1533,7 @@ export function endScreenScene(g: SceneCtx): void {
       ctx.lineTo(stX + W * 0.30, stY + 18); // U-10: ledger narrows — the far-right column hosts the farewell
       ctx.stroke();
       FILM_CHAPTERS.forEach((cptName, ci) => {
-        const la = clamp01((t - 950 - ci * 130) / 380);
+        const la = clamp01((t - 550 - ci * 120) / 380); // F-11: stagger 400ms earlier, 120ms pitch
         if (la <= 0) return;
         ctx.save();
         ctx.globalAlpha = la;

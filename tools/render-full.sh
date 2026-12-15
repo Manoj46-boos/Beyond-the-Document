@@ -50,11 +50,31 @@ if [ "$CHUNKS" -gt 1 ]; then
   : "${DUR_MS:?timeline duration probe failed}"
   CHUNK_MS=$(( (DUR_MS + CHUNKS - 1) / CHUNKS ))
   echo "  duration ${DUR_MS}ms → $CHUNKS chunks of ${CHUNK_MS}ms"
+  # AUDIO FIX (was the silent-film default): the mix (real VO + beds +
+  # transients) is rendered ONCE — a 1-frame probe clip is enough, the mix
+  # writes before frames — and every worker reuses it via BTD_MIX_WAV with
+  # its own -ss/-t slice. Workers also set BTD_SKIP_BUNDLE=1: the bundle was
+  # already built in step [1/4]; 4 parallel esbuilds to the same cjs raced.
+  export BTD_SKIP_BUNDLE=1
+  MIX="$PWD/.harness/mix.wav"
+  if [ ! -f "$MIX" ]; then
+    echo "  rendering the audio mix once (VO + beds)"
+    node tools/render-harness.mjs --clip 0-40 --audio --out dist/_mixprobe.mp4 || true
+    rm -f dist/_mixprobe.mp4
+  fi
+  AUDIO_FLAG=()
+  if [ -f "$MIX" ]; then
+    export BTD_MIX_WAV="$MIX"
+    AUDIO_FLAG=(--audio)
+    echo "  mix ready — workers render with audio"
+  else
+    echo "  WARNING: no mix (TTS cache absent?) — rendering video-only chunks"
+  fi
   PIDS=()
   for c in $(seq 0 $((CHUNKS - 1))); do
     A=$((c * CHUNK_MS)); B=$(((c + 1) * CHUNK_MS))
     if [ "$B" -gt "$DUR_MS" ]; then B=$DUR_MS; fi
-    node tools/render-harness.mjs --clip "$A-$B" --out "dist/part$c.mp4" &
+    node tools/render-harness.mjs --clip "$A-$B" "${AUDIO_FLAG[@]}" --out "dist/part$c.mp4" &
     PIDS+=($!)
   done
   FAIL=0
@@ -75,6 +95,8 @@ if [ "${1:-}" = "--upload" ]; then
 import os
 from huggingface_hub import HfApi
 api = HfApi(token=os.environ["HF_TOKEN"])
+# FIX: create the repo first — upload_file alone fails on a new dataset repo
+api.create_repo(repo_id=os.environ["HF_REPO"], repo_type="dataset", exist_ok=True)
 api.upload_file(
     path_or_fileobj="dist/BeyondTheDocument.mp4",
     path_in_repo="BeyondTheDocument-1080p30.mp4",
