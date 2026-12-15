@@ -190,8 +190,9 @@ function bg(g: SceneCtx): void {
   const tone = chapterTone ?? 'neutral';
   // F-08: the diagonal key beam drops out on quoteCard — FX never competes
   // with the film's densest text card.
-  paintBg(ctx, W, H, t, tone, { keyBeam: String(g.beat.scene.type ?? '') !== 'quoteCard' });
-  scenePlate(ctx, W, H, tone, 0.88, null, { furniture: false });
+  const noBeam = String(g.beat.scene.type ?? '') === 'quoteCard';
+  paintBg(ctx, W, H, t, tone, { keyBeam: !noBeam });
+  scenePlate(ctx, W, H, tone, 0.88, null, { furniture: false, keyBeam: !noBeam });
 }
 
 // ══════════════════════════════════════════════════════════════════════════════

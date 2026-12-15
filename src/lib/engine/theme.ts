@@ -631,7 +631,7 @@ export function scenePlate(
   tone: 'up' | 'down' | 'gold' | 'neutral' = 'neutral',
   strength = 0.8,
   family: string | null = null,
-  opts: { furniture?: boolean } = {}
+  opts: { furniture?: boolean; keyBeam?: boolean } = {}
 ): void {
   ctx.save();
   // 1. THE GLASS LIFT — a faint ivory screen that raises the room one step
@@ -648,7 +648,14 @@ export function scenePlate(
     : '#5A6C8C';
   const veilA = (tone === 'neutral' ? 0.16 : 0.17) * (strength / 0.8); // X7 (creative audit): the neutral acts lift one register — the color journey reads
   const toneMain2 = tone === 'neutral' ? neutralTintNow() : toneMain;
-  glowBlob(ctx, W * 0.84, H * 0.14, W * 0.42, toneMain2, veilA);
+  // F-08 (VFX review round 3): the UPPER warm pool is the dominant wash over
+  // the quote card's text zone (screen composite at 0.16 alpha — the panel
+  // measured ~5.5k warm px in the text zone with only the paintBg gradient
+  // gated). On keyBeam:false scenes (quoteCard) it drops out; the lower-left
+  // pool stays (it never touches the copy).
+  if (opts.keyBeam !== false) {
+    glowBlob(ctx, W * 0.84, H * 0.14, W * 0.42, toneMain2, veilA);
+  }
   glowBlob(ctx, W * 0.10, H * 0.88, W * 0.34, toneMain2, veilA * 0.55);
   ctx.globalCompositeOperation = 'source-over';
   // 3. THE FLOOR BAND — below the stage horizon the room darkens (the one
@@ -897,7 +904,12 @@ export function paintBg(
     : 0.18;
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
-  glowBlob(ctx, W * 0.82, H * 0.16 + driftY(t), W * 0.52, wash, strength + 0.012 * pulse);
+  // F-08 (round 3): the upper-right KEY POOL is the dominant warm mass over
+  // the quote card's text zone (0.16-0.20 alpha, screen) — it drops out with
+  // the key gradient on keyBeam:false scenes. The lower-left cool pool stays.
+  if (opts.keyBeam !== false) {
+    glowBlob(ctx, W * 0.82, H * 0.16 + driftY(t), W * 0.52, wash, strength + 0.012 * pulse);
+  }
   glowBlob(ctx, W * 0.09, H * 0.88, W * 0.44, '#3E4E6E', 0.10 + 0.008 * (1 - pulse));
   // the key light — a warm diagonal from the upper-left window
   // F-08: skipped on quoteCard (opts.keyBeam === false) — the beam crossed
