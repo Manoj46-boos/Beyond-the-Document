@@ -22,13 +22,13 @@ import { resetFigureRegistry } from './scale-law';
 // occupancy registry reset beside the scale-law reset.
 import { setFrameContext, resetOccupancy, familyOf } from './composition';
 import { resetPropLedger, resetPropDraws } from './scene-props';
-import { hostScene, twinNumbersScene, endScreenScene, commentPromptScene, takeawaysScene } from './scenes-host';
+import { hostScene, twinNumbersScene, endScreenScene, commentPromptScene, takeawaysScene, hostGroupMirrored } from './scenes-host';
 import {
   statCardsScene, barsCompareScene, splitNumbersScene, pieChartScene, dotGridScene,
   stackDiagramScene, balanceScaleScene, stateMapScene, trioColumnsScene, curveScene,
 } from './scenes-data';
 import {
-  bigTextScene, stampCardScene, quoteCardScene, scorecardScene,
+  bigTextScene, stampCardScene, quoteCardScene, scorecardScene, bigTextCentered,
 } from './scenes-text';
 
 export const SCENES: Record<string, SceneDrawer> = {
@@ -625,7 +625,10 @@ function cameraV2(
       // (perched side hosts, the close-up outro) still get a visible exit,
       // never a dead hold; walkable hosts compound the walk on top.
       if (exitStyle === 3) {
-        charExit = e;
+        // U7: mirrored editorial groups hold their exit — the walk-out would
+        // carry a right-side host back THROUGH the left reading column (the
+        // guard's host-vs-content class). The chapterEntry iris covers the cut.
+        charExit = sceneType === 'host' && hostGroupMirrored(sceneKey, chapterIdx) ? 0 : e;
         camX -= 26 * easeInQuad(exitP);
         camScale *= 1 - 0.012 * exitP;
       }
@@ -1278,8 +1281,15 @@ export function drawFrame(
   // caption class — its SUBSCRIBE strip owns the below-pill band, and a
   // 2-row caption pill descended into it (the audit frame caught both
   // texts fighting). One row keeps the pill high; the strip keeps its band.
+  // U7: centered statement groups join the 1-row class — the steward stages
+  // below the statement and the 2-row pill's top band would plate his feet.
+  const isCenteredStatement = beat.beat.scene.type === 'bigText'
+    && Array.isArray(beat.beat.scene.lines)
+    && (beat.beat.scene.lines as string[]).length <= 2
+    && bigTextCentered(String(beat.beat.scene.sceneKey ?? ''));
   const isOneRowScene =
-    isHostScene || beat.beat.scene.type === 'splitNumbers' || beat.beat.scene.type === 'endScreen';
+    isHostScene || beat.beat.scene.type === 'splitNumbers' || beat.beat.scene.type === 'endScreen'
+    || isCenteredStatement;
   // F29 (visual review — THE BUSY BOTTOM FIFTH): every data-family scene
   // carries the source tag at the bottom edge AND a 2-row caption pill —
   // the frame's lower fifth was permanently stacked. Data scenes cap to a

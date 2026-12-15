@@ -43,9 +43,9 @@ const STAGE_TABLE: Record<FrameFamily, {
   // window-light parallelogram on the floor) — the office must EXIST at the
   // 320px twin, not hover as a void with a lamp dot. Still sub-contention:
   // the room is structure at 0.30-0.44 alpha, never a competing mass.
-  host:      { horizonY: 0.70, panels: 4, panelAlpha: 0.44, floorAlpha: 0.30, floorLines: 4 },
-  data:      { horizonY: 0.72, panels: 3, panelAlpha: 0.32, floorAlpha: 0.24, floorLines: 3 },
-  statement: { horizonY: 0.74, panels: 2, panelAlpha: 0.30, floorAlpha: 0.25, floorLines: 2 },
+  host:      { horizonY: 0.70, panels: 5, panelAlpha: 0.62, floorAlpha: 0.46, floorLines: 4 }, // U5: the office reads at feed scale
+  data:      { horizonY: 0.72, panels: 4, panelAlpha: 0.48, floorAlpha: 0.38, floorLines: 3 }, // U5
+  statement: { horizonY: 0.74, panels: 3, panelAlpha: 0.42, floorAlpha: 0.36, floorLines: 2 }, // U5
 };
 
 /** scenes that own their own ground keep the atmosphere, yield the lines

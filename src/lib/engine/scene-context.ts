@@ -104,22 +104,30 @@ export function declareOnScreenHeadline(text: string): void {
   if (words.length) headlineWords = words;
 }
 
-export function captionDuplicatesHeadline(windowWords: string[]): boolean {
-  if (!headlineWords.length || !windowWords.length) return false;
+export function captionDuplicatesHeadline(windowWords: string[]): number {
+  // U8 (frame audit — QUIETER, NOT VANISHED): the binary stand-down cost
+  // muted-feed comprehension on thesis beats. Returns the duplication
+  // strength: 1 = full overlap (>= 0.9) — the pill stands down; 0.75 =
+  // partial duplication (the old 0.6 gate / the A9 tail rule) — GHOST mode
+  // (0.62 alpha, 0.8 scale) keeps the narration thread on screen.
+  // Benchmark: report U8.
+  if (!headlineWords.length || !windowWords.length) return 0;
   const ws = windowWords.map(normWord).filter(Boolean);
-  if (!ws.length) return false;
+  if (!ws.length) return 0;
   const head = new Set(headlineWords);
   let hits = 0;
   for (const w of ws) if (head.has(w)) hits++;
-  if (hits / ws.length >= DEDUP_THRESHOLD) return true;
+  const ov = hits / ws.length;
+  if (ov >= 0.9) return 1;
+  if (ov >= DEDUP_THRESHOLD) return 0.75;
   // A9 noun-phrase rule: the window's trailing bigram appears CONSECUTIVELY
   // in the headline ('…a perception problem' ⊃ 'perception problem').
   if (ws.length >= 2) {
     const tail = `${ws[ws.length - 2]} ${ws[ws.length - 1]}`;
     const headStr = headlineWords.join(' ');
-    if (headStr.includes(tail) && !/^(that|this|it|is|a|an|the|of|and|to|in|on|for|with)$/.test(ws[ws.length - 2])) return true;
+    if (headStr.includes(tail) && !/^(that|this|it|is|a|an|the|of|and|to|in|on|for|with)$/.test(ws[ws.length - 2])) return 0.75;
   }
-  return false;
+  return 0;
 }
 
 // ── PANEL-12 / P2-6 (report §14.6): REACTION SHOTS ───────────────────────────

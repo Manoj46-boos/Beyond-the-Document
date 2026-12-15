@@ -5,7 +5,7 @@
  * the AURUM field with gold dust, one warm key light, dark glass plates.
  */
 
-import { clamp01, easeOutCubic, easeOutQuad, easeInOutSine, lerp, stagger } from './easing';
+import { clamp01, easeOutCubic, easeOutQuad, easeInOutSine, lerp, stagger, hashStr } from './easing';
 import {
   PALETTE, rgba, roundRect, setFont, card,
   FONT_DISPLAY, FONT_UI, LABEL_FLOOR,
@@ -37,6 +37,13 @@ function bg(
 
 // ── staging constants ─────────────────────────────────────────────────────────
 export const HOST_SCALE = 2.55;
+
+/** U7 (mirrored variant): whether a host group rotates to the mirrored
+ *  composition — the shared hash the scene drawer AND the director (exit
+ *  suppression) consume. Deterministic per (sceneKey, chapter). */
+export function hostGroupMirrored(sceneKey: string, chapterIdx: number): boolean {
+  return hashStr(String(sceneKey ?? '') + chapterIdx) < 0.34;
+}
 export const HOST_GROUND = (H: number): number => H * 0.66;
 const HOST_X = (W: number, side: 'left' | 'right'): number => (side === 'left' ? W * 0.215 : W * 0.775);
 
@@ -188,7 +195,7 @@ function drawSteward(
   let exitFade = 1;
   if (exitP > 0) {
     const halfBody = 78 * scale;
-    const rawX = x + exitP * (side === 'left' ? 460 : -460);
+    const rawX = x + exitP * (side === 'left' ? 460 : -460); // U7: mirrored groups suppress the character exit (see director.exitStyle 3)
     const minX = halfBody + 6, maxX = W - halfBody - 6;
     x = Math.max(minX, Math.min(maxX, rawX));
     walkPhase = (walkPhase ?? 0) + exitP * 2.4;
@@ -215,7 +222,7 @@ function drawSteward(
       // forearm passed under the chin at <1 head-width, verified at 49.8s).
       // The boost is clamped so the raised arm tops out below the chin line.
       const rAUBase = pose.rAU ?? 0;
-      const rAUBoost = Math.min(16 * over5, Math.max(0, 62 - rAUBase)); // U-02: strike tops out below the jaw line (was 76)
+      const rAUBoost = Math.min(14 * over5, Math.max(0, 48 - rAUBase)); // U4: strike tops out at chest height
       pose = { ...pose, lean: (pose.lean ?? 0) + 5 * over5, rAU: rAUBase + rAUBoost, rAL: (pose.rAL ?? 0) + 12 * over5, rootY: (pose.rootY ?? 0) - 2.5 * over5, headTilt: (pose.headTilt ?? 0) - 3.5 * over5 };
     } else if (st5 < 920) {
       const dt5 = st5 - 500;
@@ -362,15 +369,20 @@ function serifHeadline(
 export function hostScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   bg(g);
-  const side = 'left';
+  // U7 (mirrored variant): standard editorial groups rotate to the mirrored
+  // composition by sceneKey hash (~1/3) — the host stages on the right
+  // lane, the reading column moves left. Benchmark: report U7.
+  let side: 'left' | 'right' = 'left';
   // F01 (visual review — THE TWO-SHOT OVERLAP): in twoShot mode the host
   // steps right (0.30W) and the column shifts with him — the pair stages
   // with SEPARATION ≥ the envelopes' sum (prof 0.10W @1.9 behind, host
   // 0.30W @2.4 front) instead of two bodies printed inside each other.
   const HOST_STAGINGS = ['standard', 'desk', 'twoShot', 'standard', 'desk', 'twoShot', 'standard', 'standard'];
   const mode = HOST_STAGINGS[g.chapterIdx % HOST_STAGINGS.length];
-  const colX = W * (mode === 'twoShot' ? 0.44 : 0.42);
-  const colW = W * (mode === 'twoShot' ? 0.50 : 0.52);
+  const mirror = mode === 'standard' && hostGroupMirrored(String(g.beat.scene.sceneKey ?? ''), g.chapterIdx);
+  if (mirror) side = 'right'; // U7: the mirrored editorial group
+  const colX = mirror ? W * 0.055 : W * (mode === 'twoShot' ? 0.44 : 0.42);
+  const colW = mirror ? W * 0.60 : W * (mode === 'twoShot' ? 0.50 : 0.52);
   const headY = H * 0.30;
   // R3 (S7 — THE ONE-STAGING FILM): 30% of runtime sat on one left-figure /
   // right-column composition. Each chapter now opens on a DIFFERENT editorial
@@ -441,7 +453,7 @@ export function hostScene(g: SceneCtx): void {
     // F01: in twoShot mode the host steps to 0.30W at a 2.4 rig — the
     // separated pair the staging law requires.
     scale: twoShot ? 2.4 : undefined,
-    xShift: twoShot ? W * 0.085 : (deskMode ? W * 0.045 : 0),
+    xShift: twoShot ? W * 0.085 : (deskMode ? W * 0.030 : 0), // U1 iterate: the desk-edge shift keeps the hip envelope clear of the column
     satchel: false, // U-2.4 final (panel): the white board reads as a sticker on every staging — the bag retires; the desk beat keeps the desk silhouette itself
     // A16 (audit — THE FINGERTIP ON THE KICKER) + reviewer pass 2/3: the
     // enforce solve re-anchors the target ON the reading column's edge, so
@@ -449,7 +461,8 @@ export function hostScene(g: SceneCtx): void {
     // The host beats use the CLEARANCE-BAND solve (enforce:false): the
     // fingertip holds 40-60px off the gutter rect — glyphs stay clear at
     // every camera.
-    pointAt: { x: colX - 150, y: headY + 40, w: 40, h: 120, hand: 'point' },
+    // U7: the clearance gutter follows the column edge on the mirrored groups
+    pointAt: { x: mirror ? colX + colW + 110 : colX - 150, y: headY + 40, w: 40, h: 120, hand: 'point' },
     blockWalk: true,
   });
   // (the prof block moved ABOVE the host draw — U-8d: at the same-bench rig
@@ -789,6 +802,22 @@ export function twinNumbersScene(g: SceneCtx): void {
       impactRing(ctx, ax, cy - 14, t, t - 60, 78, 1, PALETTE.gold); // FL-11: ring fully inside the cap (78 < the 109-unit cap half-height — never touches the glyph strokes)
       sparkles(ctx, ax, cy - 40, t, t - 60, { count: 8, radius: 80 }); // FL-11
     }
+    // S14 (frame audit — THE OPEN LOOP NEEDS A VISIBLE STATE CHANGE): the
+    // revealA hold ran 5s+ with one numeral and only the caption moving.
+    // After film-second 12 the withheld twin draws as a 16%-alpha ghost at
+    // its collide position — a visible second-number tease that keeps the
+    // open loop (B still slams with the collide). Benchmark: report §3.4
+    // pacing checklist item 4.
+    if (phase === 'revealA' && (g.absT ?? 0) >= 12000 && bAt === -1) {
+      const tA = clamp01(((g.absT ?? 0) - 12000) / 700) * 0.16;
+      ctx.save();
+      ctx.globalAlpha = tA;
+      setFont(ctx, 218, 800, FONT_DISPLAY);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = noteB.tone === 'down' ? PALETTE.downVivid : PALETTE.goldDisplay;
+      ctx.fillText(noteB.big, W * 0.715, cy + 218 * 0.34);
+      ctx.restore();
+    }
   }
 
   // U1/U5: the Steward arrives AFTER both numerals have landed, ground 0.70H
@@ -1067,7 +1096,7 @@ export function takeawaysScene(g: SceneCtx): void {
     const da = clamp01((t - 500 - j * 140) / 420);
     if (da <= 0) return;
     ctx.save();
-    ctx.globalAlpha = da * 0.85;
+    ctx.globalAlpha = da; // S9: the docks stop whispering (full plate alpha)
     card(ctx, dockX, dockY, W * 0.135, 84, { r: 14 });
     ctx.beginPath();
     ctx.arc(dockX + 36, dockY + 42, 20, 0, Math.PI * 2);
@@ -1081,7 +1110,7 @@ export function takeawaysScene(g: SceneCtx): void {
     ctx.textAlign = 'center';
     ctx.fillText(String(j + 1), dockX + 36, dockY + 54);
     setFont(ctx, 34, 600, FONT_UI);
-    ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+    ctx.fillStyle = PALETTE.ink; // S9: dock labels read at full ink
     ctx.textAlign = 'left';
     // S15 (creative audit): the dock label ellipsifies — the shipped
     // slice(0,1) printed truncated mid-phrase labels ("Run the", "Tell me")

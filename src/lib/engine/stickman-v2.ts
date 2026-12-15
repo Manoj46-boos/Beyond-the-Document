@@ -891,7 +891,7 @@ export function handGlyph(
   // the same face" — the single fastest cheap-mascot tell). A 12px SCREEN
   // floor survives only below rig 1.4, where the feed twin needs the hand
   // to exist at all.
-  const HAND_SCALE = 0.62; // A2: wrist-proportional hands (mass = 1.6x wrist)
+  const HAND_SCALE = 0.84; // U2 iterate: palm mass reads at feed scale // A2: wrist-proportional hands (mass = 1.6x wrist)
   s *= HAND_SCALE;
   // F-S13 (market review — GLYPH TIER HYSTERESIS): detail tiers no longer
   // pop discretely. A camera push crossing a rig threshold (1.0 / 1.25)
@@ -1058,7 +1058,7 @@ export function handGlyph(
     roundRect(ctx, -s * 0.42, -s * 0.34, s * 0.56, s * 0.7, s * 0.26);
     if (contour) {
       ctx.strokeStyle = INK_CONTOUR;
-      ctx.lineWidth = Math.max(1.8, 3.0 / Math.max(0.9, rigScale)); // U-03: one-pencil contour, wrist-pocket safe at every rig
+      ctx.lineWidth = Math.max(3.4, 5.0 / Math.max(0.9, rigScale)); // U2 iterate: the contour reads at feed scale // U-03: one-pencil contour, wrist-pocket safe at every rig
       ctx.stroke();
     }
     ctx.restore();
@@ -1121,8 +1121,8 @@ export function handGlyph(
       const _fa = tierFade(rigScale, 1.25);
       const _ga0 = ctx.globalAlpha;
       ctx.globalAlpha = _ga0 * _fa;
-      for (const fy of [-0.33, -0.15, 0.03]) {
-        rrSub(ctx, s * 0.02, fy * s, s * 0.44, s * 0.13, s * 0.055);
+      for (const fy of [-0.36, -0.16, 0.04]) {
+        rrSub(ctx, s * 0.0, fy * s, s * 0.54, s * 0.17, s * 0.07); // U2 iterate: deeper finger breaks
       }
       ctx.globalAlpha = _ga0;
     }
@@ -1155,7 +1155,7 @@ export function handGlyph(
     roundRect(ctx, -s * 0.62, -s * 0.44, s * 0.84, s * 0.9, s * 0.4);
     if (contour) {
       ctx.strokeStyle = INK_CONTOUR;
-      ctx.lineWidth = Math.max(1.8, 3.0 / Math.max(0.9, rigScale)); // U-03: one-pencil contour, wrist-pocket safe at every rig
+      ctx.lineWidth = Math.max(3.4, 5.0 / Math.max(0.9, rigScale)); // U2 iterate: the contour reads at feed scale // U-03: one-pencil contour, wrist-pocket safe at every rig
       ctx.stroke();
     }
     ctx.restore();
@@ -1206,7 +1206,7 @@ export function handGlyph(
     // contour — one drawer for every mass on the figure.
     if (contour) {
       ctx.strokeStyle = INK_CONTOUR;
-      ctx.lineWidth = Math.max(1.8, 3.0 / Math.max(0.9, rigScale)); // U-03: one-pencil contour, wrist-pocket safe at every rig
+      ctx.lineWidth = Math.max(3.4, 5.0 / Math.max(0.9, rigScale)); // U2 iterate: the contour reads at feed scale // U-03: one-pencil contour, wrist-pocket safe at every rig
       ctx.stroke();
     }
     ctx.restore();
@@ -1276,7 +1276,7 @@ export function handGlyph(
     // A1 (ONE LINE LANGUAGE): the pinch's folded mass takes the ink contour.
     if (contour) {
       ctx.strokeStyle = INK_CONTOUR;
-      ctx.lineWidth = Math.max(1.8, 3.0 / Math.max(0.9, rigScale)); // U-03: one-pencil contour, wrist-pocket safe at every rig
+      ctx.lineWidth = Math.max(3.4, 5.0 / Math.max(0.9, rigScale)); // U2 iterate: the contour reads at feed scale // U-03: one-pencil contour, wrist-pocket safe at every rig
       ctx.stroke();
     }
     ctx.restore();
@@ -1327,7 +1327,7 @@ export function handGlyph(
   // clockwise winding, unioned by nonzero fill — turn the silhouette
   // into bump-and-notch knuckles: a hand, not a fruit, on any plane
   // (no interior lines to survive or die at feed scale).
-  if (rigScale >= 1.25) { // F-S13 note: subpath of the single open-hand fill — alpha here is inert; hard threshold kept (fist/count/pinch details carry the fades)
+  if (rigScale >= 1.0) { // U2: one hand language from every working rig — alpha here is inert; hard threshold kept (fist/count/pinch details carry the fades)
     const fxc = x + Math.sin(a) * s * 0.58, fyc = y + Math.cos(a) * s * 0.58;
     const pxs = Math.sin(a + Math.PI / 2), pys = Math.cos(a + Math.PI / 2);
     for (const f of [-1, 0, 1]) {
@@ -1362,7 +1362,7 @@ export function handGlyph(
   ctx.beginPath();
   roundRect(ctx, -s * 0.65, -s * 0.46, s * 1.3, s * 0.98, s * 0.44);
   ctx.strokeStyle = INK_CONTOUR;
-  ctx.lineWidth = Math.max(1.8, 3.0 / Math.max(0.9, rigScale)); // U-03: one-pencil contour, wrist-pocket safe at every rig
+  ctx.lineWidth = Math.max(3.4, 5.0 / Math.max(0.9, rigScale)); // U2 iterate: the contour reads at feed scale // U-03: one-pencil contour, wrist-pocket safe at every rig
   ctx.stroke();
   ctx.restore();
   return;
@@ -2158,7 +2158,7 @@ export function drawStickmanV2(
     // shrinks a FURTHER 13% at the working rigs (below 1.4) so the foot
     // never outsizes the shin at the side stagings either — the report's
     // "wedge length −15% at rigs < 1.4".
-    ctx.scale(0.85, 0.85); // U-03: one committed shoe size at every rig
+    ctx.scale(1.0, 1.0); // U2/S8: committed shoe wedge restored (feet read as shoes)
     // U-2.3 (this review — SHOES BECOME SHOES): the wedge filled with the
     // limb ink (ivory), so the shoe had no contrast against the shin and
     // read as a bare ivory foot. It now fills with the TROUSER navy — a
@@ -2543,8 +2543,8 @@ export function drawStickmanV2(
     // the ownerWorker pair reads as two PEOPLE by mass — the report's
     // "body width, not accessory alone" — before any prop or color.
     const stoutK = scale < 2.0 ? 1.1 : 1; // C4 (creative audit): side rigs gain 10% torso mass — heads count lands ≈5.4 (the Becker 4.5-5.5 band)
-    const wH = (prof ? 20.6 : worker ? 19.4 : 17.7) * stoutK, wW = (prof ? 15.3 : worker ? 14.5 : 13) * stoutK;
-    const wC = (prof ? 28.3 : worker ? 27.0 : 26) * chestBreathe, wS = (prof ? 23.6 : worker ? 23.0 : 22.4) * chestBreathe;
+    const wH = (prof ? 24.0 : worker ? 22.0 : 21.0) * stoutK, wW = (prof ? 18.0 : worker ? 17.0 : 16.5) * stoutK; // U1: torso mass
+    const wC = (prof ? 34.0 : worker ? 32.0 : 33.0) * chestBreathe, wS = (prof ? 29.0 : worker ? 27.5 : 29.5) * chestBreathe; // U1: chest ~1.8x waist
     const rX = (h: number, w: number) => tdx * h + tnx * w;
     const rY = (h: number, w: number) => ty0 + tdy * h + tny * w;
     const lX = (h: number, w: number) => tdx * h - tnx * w;
@@ -2775,10 +2775,13 @@ export function drawStickmanV2(
         ctx.stroke();
       };
       // widths: limb half-width + cover margin at BOTH registers (working/hero)
+      // S8 (frame audit — THE UNFINISHED FEET): the trouser masses widen at
+      // the knee and ankle so the ivory shin stroke never escapes the cuff
+      // (report S8; the committed shoe wedge rides U2).
       trouserLeg(hipRX, hipRY, pose.rLU, pose.rLL, pose.rLift ?? 0,
-        IKr.legNear[0] * 0.62 + 3, IKr.legNear[1] * 0.62 + 2.5, IKr.legNear[2] * 0.62 + 2.5);
+        IKr.legNear[0] * 0.62 + 3, IKr.legNear[1] * 0.66 + 3, IKr.legNear[2] * 0.74 + 3.5);
       trouserLeg(hipLX, hipLY, pose.lLU, pose.lLL, pose.lLift ?? 0,
-        IKr.legFar[0] * 0.62 + 3, IKr.legFar[1] * 0.62 + 2.5, IKr.legFar[2] * 0.62 + 2.5);
+        IKr.legFar[0] * 0.62 + 3, IKr.legFar[1] * 0.66 + 3, IKr.legFar[2] * 0.74 + 3.5);
       // the waist rule — the belt line, one garment boundary.
       // U-03: dark contour ink (the old ivory line read as a white sticker
       // strip at the belt on every working rig)
@@ -3614,7 +3617,7 @@ export function drawStickmanV2(
   // one step bigger inside the same egg silhouette; the screen-space
   // feature floors keep the feed safe and the head stays in the playbook's
   // 4.5-5.2-head caricature band (the drawn stack is ~4.7 heads now).
-  const HEAD_SHRINK = scale < 2.0 ? 0.80 : 0.88; // C4 (creative audit): side rigs drop the head one register — the bobblehead read retires while the torso widens (below) keeps the figure stout
+  const HEAD_SHRINK = scale < 2.0 ? 0.62 : 0.70; // U1: the 4.7-head caricature band (head ~26% of drawn height) // C4 (creative audit): side rigs drop the head one register — the bobblehead read retires while the torso widens (below) keeps the figure stout
   ctx.scale(faceS * HEAD_SHRINK * (1 - 0.12 * yawMag) * (1 + jawOpen * 0.04), faceS * HEAD_SHRINK * (1 - jawOpen * 0.04));
   // Panel round 2: the head outline yaws ±14° about the neck; the FACE
   // rotates an additional fraction of the same term about the head's own
@@ -3671,11 +3674,11 @@ export function drawStickmanV2(
   if (prof) {
     ctx.fillStyle = becker ? (scale < 1.0 ? '#F7EFD8' : '#FFFFFF') : inkDark;
     ctx.beginPath();
-    ctx.ellipse(hb.dx, 33, 15.5, 10.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(hb.dx, 37, 10.5, 6.0, 0, 0, Math.PI * 2); // U3: the beard clears the mouth zone
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(-13 + hb.dx, 30 + hb.dy);
-    ctx.quadraticCurveTo(hb.dx, 50 + hb.dy, 13 + hb.dx, 30 + hb.dy);
+    ctx.moveTo(-9 + hb.dx, 34 + hb.dy);
+    ctx.quadraticCurveTo(hb.dx, 45 + hb.dy, 9 + hb.dx, 34 + hb.dy); // U3: jaw wedge off the mouth
     ctx.fill();
   }
   if (headStroke > 0) {
@@ -4167,7 +4170,7 @@ export function drawStickmanV2(
   if (prof) {
     // the lens fill — a light wash so the frames read as GLASSES,
     // not as two more face lines
-    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.fillStyle = 'rgba(255,255,255,0.18)'; // U3: the lens whispers — pupils read through
     ctx.beginPath();
     ctx.arc(-14 + eyeDX, -5.5, 15.5, 0, Math.PI * 2);
     ctx.fill();

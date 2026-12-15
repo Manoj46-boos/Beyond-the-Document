@@ -26,6 +26,22 @@ export const ZONES = {
   dataZone: { x0: 0.335, x1: 0.945 },
 };
 
+// U7 (frame audit — ROTATE THE COMPOSITION GRAMMAR): the staging law gains
+// three legal variants, rotated by group index/hash at the call sites.
+//   mirrored — the presenter's lane flips to the right third, content left
+//   centered — the figure stages below a top-anchored content band
+//   shoulder — a large cropped figure rides the frame edge beside the data
+// Benchmark: report U7 ('add three legal variants to the layout law and
+// rotate by group index').
+export type StageVariant = 'standard' | 'mirrored' | 'centered' | 'shoulder';
+
+export const VARIANT_ZONES: Record<StageVariant, { charLane: { x0: number; x1: number }; dataZone: { x0: number; x1: number } }> = {
+  standard: ZONES,
+  mirrored: { charLane: { x0: 0.705, x1: 0.945 }, dataZone: { x0: 0.055, x1: 0.62 } },
+  centered: ZONES,
+  shoulder: { charLane: { x0: 0.80, x1: 1.0 }, dataZone: { x0: 0.055, x1: 0.72 } },
+};
+
 export interface LayoutRect { x: number; y: number; w: number; h: number; }
 
 export interface LawViolation {

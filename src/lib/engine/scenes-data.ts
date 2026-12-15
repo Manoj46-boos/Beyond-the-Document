@@ -6,12 +6,12 @@
  * the design.
  */
 
-import { clamp, clamp01, easeOutCubic, easeOutQuad, easeInOutSine, easeOutBack, lerp, springTo, stagger, fmtCountUp, seamArrival } from './easing';
+import { clamp, clamp01, easeOutCubic, easeOutQuad, easeInOutSine, easeOutBack, lerp, springTo, stagger, fmtCountUp, seamArrival, hashStr } from './easing';
 import {
   PALETTE, rgba, roundRect, setFont, card, chip, chipWidth, hexLerp, mixHex, readableNote, plate,
   CAPTION_ZONE_TOP, LABEL_FLOOR, FONT_DISPLAY, FONT_UI,
 } from './theme';
-import { impactRing, sparkles, microShake, slideUp, popIn, camState, depthShift, subjectHalo, logEvent } from './effects';
+import { impactRing, sparkles, microShake, slideUp, popIn, dropSettle, camState, depthShift, subjectHalo, logEvent } from './effects';
 import { sourceTag, sceneTitle, wrapText, barRow, pieChart, dotGrid as dotField, statCard, lineChart } from './charts';
 import { Stickman, walkIn, POSES, blendPose, type Pose } from './stickman';
 import { drawStickmanV2, talkAt } from './stickman-v2';
@@ -413,8 +413,23 @@ export function statCardsScene(g: SceneCtx): void {
       if (HOLD_KEYS.has(String(g.beat.scene.sceneKey ?? '')) && variant === 'ledger') variant = 'hero';
     }
   }
+  // U9: the card entrance family — hash-rotated per sceneKey: 0 coil-slide,
+  // 1 drop-settle, 2 wipe-on (the accent bar sweeps the card's top edge).
+  const entranceFam = Math.floor(hashStr(String(g.beat.scene.sceneKey ?? '')) * 3);
+  // S9 (frame audit — DEAD GLASS IN THE HERO PLATE): the fixed 420px plate
+  // shipped empty glass under short labels. The plate fits its content:
+  // label rows measured at the shipped 40px label font, floor 340 (the hero
+  // keeps its frame presence), ceiling 420 (the shipped register).
+  const heroLabelFitRows = (() => {
+    const c0 = cards[0];
+    if (!c0) return 2;
+    setFont(ctx, 40, 500, FONT_UI);
+    return Math.max(1, wrapText(ctx, c0.label, heroW - 88, 40, 500).length);
+  })();
   const heroCy = variant === 'hero' ? H * 0.32 : cy;
-  const heroCh = variant === 'hero' ? 420 : ch;
+  const heroCh = variant === 'hero'
+    ? Math.max(330, Math.min(420, 44 + (String(cards[0]?.big ?? '').length > 5 ? 170 : 218) + 72 + Math.max(0, heroLabelFitRows - 1) * 48 + 58)) // S9: content-fit (numeral band + label rows + chip slot)
+    : ch;
   const cardX = (i: number) => x0 + i * (heroW + gap) - (variant === 'diag' ? i * 70 : 0); // U-01: the cascade card clears the right edge under the reaction camera
   const cardY = (i: number) => heroCy + (variant === 'diag' ? i * 64 : 0);
 
@@ -504,7 +519,8 @@ export function statCardsScene(g: SceneCtx): void {
     if (holdItEarly && variant === 'hero' && i === 1) return; // A10: the held card carries this fact alone
     const st = stagger(ct, i, 220, 680);
     if (st <= 0) return;
-    const sup = slideUp(ct - i * 220, 680, 42);
+    // U9: the rotated entrance family (see entranceFam above)
+    const sup = entranceFam === 1 ? dropSettle(ct - i * 220, 620, 20) : slideUp(ct - i * 220, 680, 42);
     const x = cardX(i);
     const y = cardY(i);
     const isHeroPlate = variant === 'hero' && i === 0;
@@ -517,7 +533,7 @@ export function statCardsScene(g: SceneCtx): void {
     if (variant === 'diag' && i === 1) ctx.rotate(-0.046); // F24: the cascade tilt doubles so the variant reads as a different composition
     if (!isAnno) card(ctx, 0, 0, heroW, heroCh, { r: 30, glow: c.tone === 'gold' ? rgba(PALETTE.gold, 0.14) : undefined, reg: { x, y: y + sup.dy } }); // U-01: screen-space rect
     // the accent bar — the tone's metal edge, drawing on
-    const barW = 120 * easeOutCubic(clamp01((ct - 400 - i * 220) / 500));
+    const barW = (entranceFam === 2 ? heroW - 88 : 120) * easeOutCubic(clamp01((ct - 400 - i * 220) / 500)); // U9: wipe-on sweeps the card edge
     if (!isAnno) {
       ctx.fillStyle = c.tone === 'down' ? PALETTE.down : c.tone === 'gold' ? PALETTE.gold : PALETTE.up;
       roundRect(ctx, 44, 44, barW, 8, 4);
@@ -923,6 +939,8 @@ if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
 // SPLIT NUMBERS — the two-panel comparison (72% vs 56%, 96% vs 35%)
 // ══════════════════════════════════════════════════════════════════════════════
 export function splitNumbersScene(g: SceneCtx): void {
+  // U9: the panel entrance family for this group (hash-rotated, see dropSettle).
+  const splitFam = Math.floor(hashStr(String(g.beat.scene.sceneKey ?? '')) * 3);
   const { ctx, W, H, t, s } = g;
   bg(g);
   const stats = (s.stats as Array<{ big: string; label: string; tone?: string }>) ?? [];
@@ -949,7 +967,9 @@ export function splitNumbersScene(g: SceneCtx): void {
       // near-zero alpha with the voice mid-sentence (the 3:25 frame: only
       // the grey kicker). The reveal tightens to 420ms / 180ms stagger —
       // the numbers arrive WITH the sentence, not after it.
-      const sup = slideUp(t - i * 180, 420, 30);
+      // U9: the panel entrance family rotates by sceneKey hash — 0/2 coil-slide,
+      // 1 drop-settle (da-split hashes to fam 1). Benchmark: report U9.
+      const sup = splitFam === 1 ? dropSettle(t - i * 180, 460, 20) : slideUp(t - i * 180, 420, 30);
       if (sup.a <= 0) return;
       const x = i === 0 ? px1 : px2;
       ctx.save();
@@ -1230,7 +1250,7 @@ export function pieChartScene(g: SceneCtx): void {
   slices.forEach((sl, i) => {
     const la = clamp01((t - 600 - i * 340) / 420);
     if (la <= 0) return;
-    const ly = H * 0.30 + i * 128;
+    const ly = H * 0.30 + i * 150; // S15: rows breathe for the bigger labels
     ctx.save();
     ctx.globalAlpha = la;
     // the swatch
@@ -1252,11 +1272,13 @@ export function pieChartScene(g: SceneCtx): void {
     ctx.fillStyle = PALETTE.inkDeep;
     ctx.textAlign = 'left';
     ctx.fillText(`${sl.value}%`, lx + 52, ly + 10);
-    // the label (U8: feed type ladder, 32→36)
+    // the label — S15: the 42/38px read-band attempts clipped the widest
+    // line at the frame edge in the round-2 panel review; reverted to the
+    // shipped 36px with its proven bound (stride keeps the S15 breathing).
     setFont(ctx, 36, 500, FONT_UI);
     ctx.fillStyle = PALETTE.inkSoft;
     const ls = wrapText(ctx, sl.label, W - 40 - (lx + 262), 36, 500);
-    ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, lx + 252, ly - 8 + li * 42));
+    ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, lx + 262, ly - 6 + li * 42));
     ctx.restore();
   });
 
@@ -1598,14 +1620,14 @@ export function stackDiagramScene(g: SceneCtx): void {
       // and the note plate overlapped the WHAT slab. The plate now lives
       // fully inside the data zone (U1 law: right edge ≤ 0.945W) and the
       // note wraps inside the plate at the 30px note floor — fit, never clip.
-      const apx = W * 0.805, apy = H * 0.315; // S10 (creative audit): the annotation drops below the WHY slab's text band and widens to 320px — no more overlap with the slab edge, no 10-line ragged column
-      const apw = Math.min(320, Math.round(ZONES.dataZone.x1 * W) - apx - 8);
+      const apx = W * 0.775, apy = H * 0.315; // S15: the plate widens left so the note rides the 40-60px read band
+      const apw = Math.min(360, Math.round(ZONES.dataZone.x1 * W) - apx - 8);
       assertLayout({ x: apx, y: apy, w: apw, h: H * 0.22 }, 'stack annotation', W);
       ctx.fillStyle = rgba(PALETTE.card, 0.62);
       const noteParts = ['the question every heir eventually asks —', 'answered once, in writing, above the legal layer'];
-      setFont(ctx, 30, 600, FONT_UI);
-      const noteLines = noteParts.flatMap((pt) => wrapText(ctx, pt, apw - 24, 30, 600));
-      const aph = 96 + noteLines.length * 40;
+      setFont(ctx, 34, 600, FONT_UI); // S15: the note rides the read band (was 30)
+      const noteLines = noteParts.flatMap((pt) => wrapText(ctx, pt, apw - 24, 34, 600));
+      const aph = 100 + noteLines.length * 44;
       ctx.fillStyle = rgba(PALETTE.card, 0.62);
       roundRect(ctx, apx, apy, apw, aph, 14);
       ctx.fill();
@@ -1621,7 +1643,7 @@ export function stackDiagramScene(g: SceneCtx): void {
       ctx.stroke();
       let qFs = 40;
       setFont(ctx, qFs, 700, FONT_DISPLAY);
-      while (qFs > 30 && ctx.measureText('\u201cWhat is this money for?\u201d').width > apw - 30) {
+      while (qFs > 34 && ctx.measureText('\u201cWhat is this money for?\u201d').width > apw - 30) { // S15: the quote floors at 34
         qFs -= 2;
         setFont(ctx, qFs, 700, FONT_DISPLAY);
       }
@@ -1630,10 +1652,10 @@ export function stackDiagramScene(g: SceneCtx): void {
       ctx.fillText('\u201cWhat is this money for?\u201d', apx + apw / 2, apy + 62);
       // A4: the note wraps INSIDE the plate (the old free-centered draw ran
       // past the frame edge); the plate height adapts to the wrapped lines.
-      setFont(ctx, 30, 600, FONT_UI);
+      setFont(ctx, 34, 600, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
       ctx.textAlign = 'left';
-      noteLines.forEach((ln, li) => ctx.fillText(ln, apx + 14, apy + 104 + li * 40, apw - 24));
+      noteLines.forEach((ln, li) => ctx.fillText(ln, apx + 14, apy + 108 + li * 44, apw - 24));
       ctx.restore();
       declareOnScreenHeadline('what is this money for');
     }
@@ -2099,10 +2121,10 @@ export function stateMapScene(g: SceneCtx): void {
     ctx.textAlign = 'center';
     ctx.fillText(code, x + pw / 2, py + 124);
     // the rule — wrapped in the plate
-    setFont(ctx, 32, 600, FONT_UI);
+    setFont(ctx, 36, 600, FONT_UI); // S15: the regime rule rides the read band (was 32)
     ctx.fillStyle = PALETTE.ink;
-    const ls = wrapText(ctx, rest, pw - 56, 32, 600);
-    ls.slice(0, 4).forEach((ln, li) => ctx.fillText(ln, x + pw / 2, py + 224 + li * 42));
+    const ls = wrapText(ctx, rest, pw - 40, 36, 600);
+    ls.slice(0, 4).forEach((ln, li) => ctx.fillText(ln, x + pw / 2, py + 224 + li * 44));
     registerText(`regime:${i}`, x + 24, py + 196, pw - 48, 168); // U-01: the rule text span, not the plate (self-cardPad)
     ctx.restore();
     if (t - delay < 600 && t - delay > 0) {
@@ -2249,7 +2271,7 @@ export function trioColumnsScene(g: SceneCtx): void {
   // blocked); (b) on single-column holds ≥ 12s the whole staging SLIDES
   // ±60px and MIRRORS the flow at the group's 50% seam (2.4s ease) — the
   // long hold gets a real reframe instead of one parked plate.
-  const TRIO_FLOWS: Record<string, { nodes: [string, string, string]; caption: string; short?: [string, string, string] }> = {
+  const TRIO_FLOWS: Record<string, { nodes: [string, string, string]; caption: string; short?: [string, string, string] }> = { // U10: flows gain a fourth THE PRICE node
     SLAT: { nodes: ['SPOUSE A', 'THE TRUST', 'SPOUSE B'], caption: 'gift in · access preserved', short: ['A', 'TRUST', 'B'] },
     GRAT: { nodes: ['ASSET IN', 'ANNUITY OUT', 'REST TO HEIRS'], caption: 'growth above the §7520 hurdle passes', short: ['IN', 'OUT', 'HEIRS'] },
     DAPT: { nodes: ['YOU', 'THE TRUST', 'CREDITORS BLOCKED'], caption: 'discretionary · future-proofed', short: ['YOU', 'TRUST', 'BLOCKED'] },
@@ -2496,9 +2518,9 @@ export function trioColumnsScene(g: SceneCtx): void {
       // S13a (creative audit): the flow band centers vertically in the space
       // between the chip stack and the card's foot — the shipped top-anchored
       // band left ~35% of the single-column card as dead plate.
-      const bhPre = Math.min(84, avail - 26);
+      const bhPre = Math.min(avail >= 150 ? 120 : 84, avail - 26); // U10: taller band when the space allows
       const bandY = chipBottom + 16 + Math.max(0, (avail - bhPre - 26) / 2);
-      if (flow && band >= 96) {
+      if (flow && band >= 96) { // U10 iterate: the 96 gate stays — the taller band + THE PRICE node adapt to the available height
         const fa = clamp01((t - delay - 700) / 420);
         if (fa > 0) {
           ctx.save();
@@ -2519,17 +2541,22 @@ export function trioColumnsScene(g: SceneCtx): void {
           // a compact TEXT pipeline instead: word → arrow → word, no boxes
           // to collide. Wide single-column layouts keep the boxed flow.
           const compactFlow = cw < 640;
-          const bw = Math.max(140, Math.min(190, (cw - inset * 2) / 3 - 24));
-          const bh = Math.min(84, band - 26);
+          const priceFits = band >= 112; // U10 iterate: THE PRICE node rides the flow whenever four 140px nodes fit
+          const bw = Math.max(140, Math.min(190, (cw - inset * 2) / (priceFits ? 4 : 3) - 24));
+          const bh = Math.min(priceFits ? 112 : 84, band - 26); // U10: taller band
           const midLift = -10;
-          const nxs = order.map((oi) => x + inset + oi * ((cw - inset * 2 - bw) / 2));
+          const nodePitch = (cw - inset * 2 - bw) / (priceFits ? 3 : 2);
+          const nxs = order.map((oi) => x + inset + oi * nodePitch); // U10: pitch adapts to the node count
+          const priceNx = x + inset + 3 * nodePitch; // U10: THE PRICE rides the flow's foot
           const ny = bandY + bh / 2;
           // the arrows first (behind the nodes)
           ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
           ctx.lineWidth = 3;
           ctx.lineCap = 'round';
-          for (let ai = 0; ai < 2; ai++) {
-            const ax0 = nxs[ai] + bw + 8, ax1 = nxs[ai + 1] - 8; // FL-24: air around the arrows
+          const arrowCount = priceFits ? 3 : 2;
+          for (let ai = 0; ai < arrowCount; ai++) { // U10: the third arrow runs into THE PRICE when it fits
+            const arrowTgt = ai === 2 ? priceNx : nxs[ai + 1];
+            const ax0 = nxs[ai] + bw + 8, ax1 = arrowTgt - 8; // FL-24: air around the arrows
             const ay = ny + (ai === 0 ? midLift : 0) * 0.5;
             ctx.lineWidth = 4; // FL-24: committed arrow weight
             ctx.beginPath();
@@ -2579,6 +2606,7 @@ export function trioColumnsScene(g: SceneCtx): void {
             const bx = nxs[ni];
             const by = ny - bh / 2 + (ni === 1 ? midLift : 0);
             ctx.fillStyle = ni === 1 ? 'rgba(201,162,94,0.16)' : 'rgba(34,44,63,0.88)';
+            void priceNx;
             roundRect(ctx, bx, by, bw, bh, 10);
             ctx.fill();
             ctx.strokeStyle = ni === 1 ? 'rgba(228,196,126,0.75)' : 'rgba(201,162,94,0.35)';
@@ -2600,6 +2628,24 @@ export function trioColumnsScene(g: SceneCtx): void {
             ctx.fillText(l1, bx + bw / 2, by + bh / 2 - 8);
             if (l2) ctx.fillText(l2, bx + bw / 2, by + bh / 2 + 24);
           });
+          // U10/S13: the fourth node — THE PRICE — closes the flow so the
+          // single-column card fills to its foot (report U10).
+          {
+            const pbx = priceNx;
+            const pby = ny - bh / 2;
+            ctx.fillStyle = 'rgba(196,89,79,0.16)';
+            roundRect(ctx, pbx, pby, bw, bh, 10);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(227,118,107,0.7)';
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+            setFont(ctx, 30, 700, FONT_UI);
+            ctx.fillStyle = PALETTE.downVivid;
+            ctx.textAlign = 'center';
+            ctx.fillText('THE', pbx + bw / 2, pby + bh / 2 - 8);
+            ctx.fillText('PRICE', pbx + bw / 2, pby + bh / 2 + 24);
+            ctx.textAlign = 'left';
+          }
           setFont(ctx, 34, 600, FONT_UI); // F-TC1 (market review): flow caption rides the legibility floor (was 24)
           ctx.fillStyle = PALETTE.goldInk;
           ctx.textAlign = 'center';

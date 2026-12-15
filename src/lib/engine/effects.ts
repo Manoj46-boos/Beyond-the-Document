@@ -3,7 +3,7 @@
  * film grain tile, soft vignette (bright edges), sparkle bursts, K motif glow.
  */
 
-import { clamp01, drift, easeOutCubic, hash01, hashRange, springTo } from './easing';
+import { clamp01, drift, easeOutBack, easeOutCubic, hash01, hashRange, springTo } from './easing';
 import { PALETTE, rgba, glowBlob, hexLerp } from './theme';
 import { AMP, HERO, K3D } from './perception';
 
@@ -995,6 +995,21 @@ export function slideUp(t: number, dur = 620, dist = 46): { dy: number; a: numbe
 export function popIn(t: number, dur = 560): { s: number; a: number } {
   const p = clamp01(t / dur);
   return { s: 0.86 + 0.14 * springTo(0, 1, Math.min(Math.max(p, 0) * dur, dur), 170, 21), a: Math.min(1, p * 2) };
+}
+
+// U9 (frame audit — ENTRANCE VOCABULARY ROTATION): the coil-slide was the
+// film's only entrance family (~150 elements). Two more closed-form,
+// scrub-safe families join it, rotated by sceneKey hash at the call sites
+// that own element lists. Benchmark: report U9.
+/** (a) drop-settle: the element falls 18px and settles with a 9% easeOutBack. */
+export function dropSettle(t: number, dur = 560, dist = 18): { dy: number; a: number } {
+  const e = easeOutBack(clamp01(t / dur));
+  return { dy: (1 - e) * dist, a: Math.min(1, (t / dur) * 2.2) };
+}
+/** (b) wipe-on: a gold rule sweeps the element's top edge, then it fades up. */
+export function wipeOn(t: number, dur = 560): { w: number; a: number } {
+  const p = easeOutCubic(clamp01(t / dur));
+  return { w: p, a: Math.min(1, p * 1.9) };
 }
 
 /** Soft radial flash used on hard cuts / reveals.

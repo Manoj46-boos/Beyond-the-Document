@@ -204,7 +204,11 @@ export function drawCaptions(
   // the caption returns the moment the narration moves past it. Pure
   // function of (tMs, declared text) — scrub-safe, no timing change.
   // Gated behind style.dedup: only the 16:9 path opts in (see CaptionStyle).
-  if (style.dedup && captionDuplicatesHeadline(rows.flat().map((wd) => wd.w))) return;
+  // U8: ghost mode — the pill drops to 0.62 alpha / 0.8 scale on partial
+  // headline duplication instead of vanishing (report U8).
+  const dupStrength = style.dedup ? captionDuplicatesHeadline(rows.flat().map((wd) => wd.w)) : 0;
+  if (dupStrength === 1) return;
+  const ghostCaption = dupStrength === 0.75;
 
   const rowH = fontSize + 22;
   // FL-23: the pill is a CONSTANT 2-row plate on 2-row scenes — the sliding
@@ -242,12 +246,20 @@ export function drawCaptions(
   const enterMs = tMs - active.start;
   const enterE = springTo(0, 1, Math.min(Math.max(enterMs, 0), 420), 200, 24);
   const enterDy = (1 - enterE) * 14;
-  registerPill(W / 2 - widest / 2 - 34, baseY - totalH + 4, widest + 68, totalH);
+  registerPill(W / 2 - widest / 2 - 34, baseY - totalH + 4, widest + 68, totalH, ghostCaption);
   ctx.save();
   const px = W / 2 - widest / 2 - 34;
   const py = baseY - totalH + 4;
   ctx.globalAlpha = fade;
   ctx.translate(0, enterDy);
+  // U8: the ghost transform — 0.8 scale around the pill center, 0.62 alpha
+  if (ghostCaption) {
+    ctx.globalAlpha = fade * 0.62;
+    const pcY = baseY - totalH / 2;
+    ctx.translate(W / 2, pcY);
+    ctx.scale(0.8, 0.8);
+    ctx.translate(-W / 2, -pcY);
+  }
   // PHASE-0 (panel report §7-D4 — ONE LIGHT): the pill's whisper shadow
   // used to fall (+1, +4) — LOWER-RIGHT, the one shadow in the film that
   // contradicted the upper-right key light, on the element that appears in
@@ -449,7 +461,7 @@ export function drawChapterCard(
   // reads as THE FILM'S frame at every scale.
   ctx.save();
   ctx.globalAlpha = a * 0.5;
-  drawEmblem3D(ctx, W * 0.76, H * 0.44, 250, 0.25 + 0.37 * easeOutCubic(clamp01(t / 700)), t, false); // chapter-card: the numeral owns the frame — emblem backs to 0.62 (one-bright-mass law)
+  drawEmblem3D(ctx, W * 0.76, H * 0.44, 250, 0.45 + 0.45 * easeOutCubic(clamp01(t / 700)), t, false); // U6: the emblem grows to a committed mass (report U6)
   ctx.restore();
   // the bottom band's complement accent (the designed per-chapter object)
   chapterAccent(ctx, W, H, t, tone);
@@ -462,8 +474,8 @@ export function drawChapterCard(
   // carries committed mass at the feed.
   {
     const total = 8; // the film's chapter count (the card's own structure)
-    const mapY = H * 0.80;
-    setFont(ctx, 40, 700, FONT_DISPLAY);
+    const mapY = H * 0.72; // U6: the map row rises off the card foot
+    setFont(ctx, 64, 700, FONT_DISPLAY); // U6: 64px numerals (report U6)
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     for (let i = 1; i <= total; i++) {
@@ -478,10 +490,58 @@ export function drawChapterCard(
         ctx.strokeStyle = rgba(PALETTE.ink, 0.16);
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(mx + 46, mapY - 13);
-        ctx.lineTo(mx + W * 0.088 - 46, mapY - 13);
+        ctx.moveTo(mx + 70, mapY - 24);
+        ctx.lineTo(mx + W * 0.088 - 70, mapY - 24); // U6: connectors ride the bigger numerals
         ctx.stroke();
       }
+    }
+  }
+  // U6 (frame audit — THE CARD PREVIEWS ITS SET PIECE): the incoming
+  // chapter's hero prop draws as a 12%-alpha silhouette beside the title —
+  // donut (01), people (02), dais (03), scale (04), columns (05), ledger
+  // (06), scorecard (07). Benchmark: report U6 + the film's own ghost
+  // grammar (background-grade, behind every element, never a competing mass).
+  {
+    const ga = a * 0.12 * easeOutCubic(clamp01((t - 500) / 600));
+    if (ga > 0.004) {
+      ctx.save();
+      ctx.globalAlpha = ga;
+      ctx.strokeStyle = PALETTE.gold;
+      ctx.fillStyle = PALETTE.gold;
+      ctx.lineWidth = 10;
+      const gx = W * 0.235, gy = H * 0.58;
+      if (index === 1) { // the donut — hero arc + remainder arc
+        ctx.beginPath(); ctx.arc(gx, gy, 118, -Math.PI / 2, Math.PI * 0.7); ctx.stroke();
+        ctx.globalAlpha = ga * 0.7;
+        ctx.beginPath(); ctx.arc(gx, gy, 118, Math.PI * 0.7, Math.PI * 1.5); ctx.stroke();
+      } else if (index === 2) { // the people — two silhouettes
+        for (const [pxo, pr] of [[-52, 60], [58, 48]] as const) {
+          ctx.beginPath(); ctx.arc(gx + pxo, gy - pr - 20, pr, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.ellipse(gx + pxo, gy + 96, pr * 1.7, pr * 1.1, 0, 0, Math.PI * 2); ctx.fill();
+        }
+      } else if (index === 3) { // governance — the three-slab dais
+        for (let si = 0; si < 3; si++) {
+          const sw = 250 - si * 52;
+          ctx.fillRect(gx - sw / 2, gy + 110 - si * 58, sw, 42);
+        }
+      } else if (index === 4) { // the balance scale — beam, post, two pans
+        ctx.beginPath(); ctx.moveTo(gx - 148, gy - 78); ctx.lineTo(gx + 148, gy - 98); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(gx, gy - 88); ctx.lineTo(gx, gy + 128); ctx.stroke();
+        for (const [pxo, pyo] of [[-148, -78], [148, -98]] as const) {
+          ctx.beginPath(); ctx.moveTo(gx + pxo, gy + pyo); ctx.lineTo(gx + pxo - 42, gy + pyo + 58); ctx.lineTo(gx + pxo + 42, gy + pyo + 58); ctx.closePath(); ctx.fill();
+        }
+      } else if (index === 5) { // the structures — three columns
+        for (const pxo of [-118, 0, 118]) {
+          ctx.fillRect(gx + pxo - 25, gy - 86, 50, 200);
+          ctx.fillRect(gx + pxo - 38, gy - 112, 76, 20);
+        }
+      } else { // 06/07 — the ledger / scorecard rows
+        for (let ri = 0; ri < 5; ri++) {
+          ctx.globalAlpha = ga * (0.7 + ri * 0.07);
+          ctx.fillRect(gx - 148, gy - 98 + ri * 50, 296 - (ri % 2) * 38, 24);
+        }
+      }
+      ctx.restore();
     }
   }
   // gold rule grows

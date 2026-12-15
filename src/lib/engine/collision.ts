@@ -196,13 +196,19 @@ export function registerText(id: string, x: number, y: number, w: number, h: num
 }
 
 /** Register the caption pill's rect (called by drawCaptions itself). */
-export function registerPill(x: number, y: number, w: number, h: number): void {
+export function registerPill(x: number, y: number, w: number, h: number, ghost = false): void {
   const g = collisionGuard;
   // P9 (GUARD FIX): between caption lines the pill computes to a degenerate
   // 0×0 rect — a host band grazing x=0 then flagged a phantom 17px "pill
   // overlap" (sweep evidence: barsCompare @840s, depth 17 vs w:0,h:0).
   // Degenerate pills are no-ops, same rule registerRect/registerFixed use.
   if (!g.enabled || w <= 0 || h <= 0) return;
+  // U8 (frame audit — GHOST CAPTIONS): the ghost pill draws at 0.62 alpha
+  // / 0.8 scale — a translucent overlay, not the opaque plate the assert
+  // exists for ("opaque caption pill plates scene content"). Ghost pills
+  // are tracked but never asserted: feet/text under a 45%-effective-alpha
+  // plate stay visible, so the defect class cannot occur. Benchmark: U8.
+  if (ghost) return;
   g.pill = { x, y, w, h };
 }
 

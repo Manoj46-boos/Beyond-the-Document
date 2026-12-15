@@ -4,7 +4,7 @@
  * Typography owns these frames — no furniture, no figure, whisper grain.
  */
 
-import { clamp01, easeOutCubic, easeOutBack, easeInOutSine, hash01, springTo, seamArrival } from './easing';
+import { clamp01, easeOutCubic, easeOutBack, easeInOutSine, hash01, hashStr, springTo, seamArrival } from './easing';
 import {
   PALETTE, rgba, roundRect, setFont, card, chip, chipWidth, mixHex,
   FONT_DISPLAY, FONT_UI, LABEL_FLOOR,
@@ -185,6 +185,12 @@ function bg(g: SceneCtx): void {
 // ══════════════════════════════════════════════════════════════════════════════
 // BIG TEXT — the hard-cut serif statement (the film's loudest frames)
 // ══════════════════════════════════════════════════════════════════════════════
+/** U7: whether a statement group rotates to the centered composition — the
+ *  shared hash the scene drawer AND the director (caption rows) consume. */
+export function bigTextCentered(sceneKey: string): boolean {
+  return hashStr(String(sceneKey ?? '')) < 0.34;
+}
+
 export function bigTextScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   bg(g);
@@ -194,7 +200,13 @@ export function bigTextScene(g: SceneCtx): void {
   const lh = size * 1.24;
   // B1: the statement shifts into the content column; the Steward owns the
   // left third (the film's loudest frames gain the person saying them).
-  const centerX = W * 0.60;
+  // U7 (centered variant): ~1/3 of statement groups rotate to the centered
+  // composition — the statement owns the top band, the steward presents it
+  // from below. DESIGN CHOICE vs the report's 0.62H sketch: the ground sits
+  // at 0.77H with a 1.05 rig because the engine's own laws (pill/feet D-02,
+  // body-on-type) forbid a figure plating the block or the caption band.
+  const centered = bigTextCentered(String(g.beat.scene.sceneKey ?? '')) && n <= 2; // U7 iterate: only 1-2 line statements rotate centered (3-line blocks leave no clean band between type and caption)
+  const centerX = centered ? W * 0.5 : W * 0.60;
 
   // U2 (Frame Audit S2 — FIT EVERY HERO LINE TO THE FRAME): the fixed size
   // let long serif statements clip off BOTH frame edges (7:00 "…s judgmen",
@@ -204,7 +216,7 @@ export function bigTextScene(g: SceneCtx): void {
   const fitSize = (ln: string, base: number): number => {
     let fs = base;
     setFont(ctx, fs, 800, FONT_DISPLAY);
-    const maxW = W * 0.72;
+    const maxW = centered ? W * 0.78 : W * 0.72; // U7: the centered band spans wider
     while (ctx.measureText(ln).width > maxW && fs > 52) {
       // C2 (Frame Audit): the 3-line fit floor lifts 44 → 52 — long statements
       // no longer fall from hero (84-100px) to body register mid-film.
@@ -218,7 +230,7 @@ export function bigTextScene(g: SceneCtx): void {
   const lineSizes = lines.map((ln) => fitSize(ln, size));
   const lineHeights = lineSizes.map((fs) => fs * 1.24);
   const totalH = lineHeights.reduce((a, b) => a + b, 0);
-  const startY = H / 2 - totalH / 2 + lineHeights[0] * 0.5 + 10;
+  const startY = (centered ? H * 0.28 : H / 2) - totalH / 2 + lineHeights[0] * 0.5 + 10; // U7: top-anchored band
   const yOf = (i: number): number => startY + lineHeights.slice(0, i).reduce((a, b) => a + b, 0);
 
   // C3 (HERO FOLLOW-THROUGH): the statement slam gains a REAL drop-in
@@ -267,7 +279,7 @@ export function bigTextScene(g: SceneCtx): void {
   // the underline sweep — the statement's gold rule (the follow-through's
   // settle beat, drawn after the shake's decay window)
   const ua = clamp01((t - landT - 120) / 500);
-  if (ua > 0) {
+  if (ua > 0 && !centered) { // U7: the underline skips the centered groups (the steward's crown owns that band)
     const uw = Math.min(560, W * 0.36) * easeOutCubic(ua);
     ctx.strokeStyle = rgba(PALETTE.gold, 0.85);
     ctx.lineWidth = 5;
@@ -312,13 +324,18 @@ export function bigTextScene(g: SceneCtx): void {
   // U3: the beat's gesture/entrance ride through (pe-close = 'hurry').
   // U-8h (this review): 1.45 → 1.7 — beside 84-100px serif the 1.45 rig read
   // as a bystander; at 1.7 the person carries the beat he is voicing.
-  stewardText(g, W * 0.152, { // U-01: cleared the line-2 graze
-    scale: 1.7,
-    groundY: H * 0.72,
-    look: 0.72,
+  // U7: the centered groups stage the steward BELOW the statement (same
+  // contact verb, rotated composition); standard groups keep the left third.
+  stewardText(g, centered ? W * 0.5 : W * 0.152, {
+    scale: centered ? 1.12 : 1.7,
+    groundY: centered ? H * 0.672 : H * 0.72, // U7 iterate: feet clear the 2-row pill under the guard camera
+    look: centered ? 0.5 : 0.72,
     gesture: (s.gesture as string) ?? undefined,
     entrance: (s.entrance as string) ?? undefined,
-    pointAt: {
+    pointAt: centered ? {
+      x: centerX - Math.min(560, W * 0.3), y: yOf(n - 1) - size * 0.9,
+      w: Math.min(1120, W * 0.6), h: size * 1.3, hand: 'point' as const,
+    } : {
       // U-01: the fingertip aims beside the LONGEST line's left edge — a
       // fixed 560px offset landed the hand ON the wide statement lines.
       x: Math.min(centerX - 560, centerX - Math.max(...lineSizes.map((fs, i) => {

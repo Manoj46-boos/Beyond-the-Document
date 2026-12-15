@@ -134,8 +134,8 @@ export const POSES: Record<string, Pose> = {
   // PHASE-1 (100-judge report §11 Phase 1): pointR/pointL raise the dedicated
   // POINT glyph — the mitten with one extended index finger; present presents
   // with the plain mitten (the splay-fan palm is retired).
-  pointR: { ...base(), rAU: 64, rAL: 66, lAU: -8, lAL: -6, headTilt: -3, lean: 3, lLU: -8, rLU: 9, rLL: 5, rHand: 'point' }, // U-02: shoulder-height point (was 78/96)
-  pointL: { ...base(), lAU: -64, lAL: -66, rAU: 8, rAL: 6, headTilt: 3, lean: -2, lLU: -7, rLU: 9, rLL: 5, lHand: 'point' }, // U-02: shoulder-height point (was -78/-96)
+  pointR: { ...base(), rAU: 52, rAL: 58, lAU: -8, lAL: -6, headTilt: -3, lean: 3, lLU: -8, rLU: 9, rLL: 5, rHand: 'point' }, // U4: chest-height point — the hand never approaches the head
+  pointL: { ...base(), lAU: -52, lAL: -58, rAU: 8, rAL: 6, headTilt: 3, lean: -2, lLU: -7, rLU: 9, rLL: 5, lHand: 'point' }, // U4: chest-height point
   // U9 — THE WIND-UP KEYS: the coil before the strike (arm pulled back and
   // low, torso coiled opposite, root dipped, brow lifting). blendPose toward
   // these before every sentence-point; the release is the existing strike.
@@ -267,7 +267,7 @@ export const POSES: Record<string, Pose> = {
   // from the pelvis, knees below); rootY drops the pelvis to the seat
   // height (the card edge lives ~92px above the ground line at host
   // scale — rootY +58 sinks the hip onto it).
-  sitBack: { ...base(), rootY: 58, lean: 8, headTilt: 4, lLU: 74, lLL: 4, rLU: 94, rLL: 14, lAU: -24, lAL: -40, rAU: 30, rAL: 26, smile: 0.3, browRaise: 0.2, pelvisTilt: 2, shoulderTilt: -1.5 }, // PHASE-1 re-key: thighs separate (74/94) so the two legs read as two, not one tangle
+  sitBack: { ...base(), rootY: 50, lean: 4, headTilt: 4, lLU: 74, lLL: 4, rLU: 94, rLL: 14, lAU: -24, lAL: -40, rAU: 30, rAL: 26, smile: 0.3, browRaise: 0.2, pelvisTilt: 2, shoulderTilt: -1.5 }, // U10: the torso stops leaning past the hips // PHASE-1 re-key: thighs separate (74/94) so the two legs read as two, not one tangle
   // sitRise: the push-up off the edge — weight driving through the
   // planted feet, hands pressing the card, the body at 60% between
   // sitBack and standing. The rise reads as EFFORT: arms straight,

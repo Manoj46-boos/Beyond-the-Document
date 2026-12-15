@@ -229,13 +229,13 @@ export const INK = {
    *  arms read as wire tubes under the capsule torso; the limb taper now
    *  holds ~55% of the torso half-width instead of ~40% (the Becker-grade
    *  mass law: limbs share the body's silhouette). */
-  armNear: [15, 12, 9] as [number, number, number],
+  armNear: [19, 15, 11] as [number, number, number], // U1
   /** Far arm taper — keeps the film's ~0.66 occlusion ratio of the near limb. */
-  armFar: [10, 8, 6.2] as [number, number, number],
+  armFar: [13, 10, 8] as [number, number, number], // U1
   /** Near leg taper (U-2.1: 16/12.5/9 → 19/15/11 — legs hold the mass too). */
-  legNear: [19, 15, 11] as [number, number, number],
+  legNear: [24, 19, 14] as [number, number, number], // U1
   /** Far leg taper (U-2.1: 10.6/8.5/6.5 → 12.5/10/7.6). */
-  legFar: [12.5, 10, 7.6] as [number, number, number],
+  legFar: [16, 13, 10] as [number, number, number], // U1
   /** Torso taper: hips → shoulders (B1: 19/30 → 21/32 — the torso, not the
    *  limbs, carries the figure's dark mass once the limbs are drawn ink). */
   torso: [21, 32] as [number, number],
@@ -258,10 +258,10 @@ export const INK_WORKING = {
   // arms stopped reading as wire against the vest mass at side rigs
   // (1.4–1.7). Benchmark: Becker-grade limb mass as a constant share of
   // head mass at every camera distance (the report's B5/U2 law).
-  armNear: [23.5, 18, 13] as [number, number, number],
-  armFar: [15.5, 12, 9] as [number, number, number],
-  legNear: [29, 22.5, 17] as [number, number, number],
-  legFar: [19, 14.5, 11] as [number, number, number],
+  armNear: [28, 21.5, 15.5] as [number, number, number], // U1
+  armFar: [18.5, 14.5, 11] as [number, number, number], // U1
+  legNear: [34, 26.5, 20] as [number, number, number], // U1
+  legFar: [23, 18, 13.5] as [number, number, number], // U1
 };
 
 /** Phase 3: the K's 3D language (report §11 Phase 3).

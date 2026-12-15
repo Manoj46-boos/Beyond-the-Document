@@ -76,14 +76,18 @@ export function drawParticles(
   const camX = camState.dx * (1 - 0.45);
   const camY = camState.dy * (1 - 0.45);
   // E1: the fog register — halved counts, one alpha register down
-  const counts: Record<string, number> = { dust: 16, gold: 18, mist: 12, ember: 8 };
+  // S16 (frame audit — COST WITHOUT READ): the sub-gate far band retires
+  // (composition law: an element that cannot survive the 320px gate is
+  // deleted, not faded); counts drop, the surviving motes grow one step so
+  // the atmosphere actually reads.
+  const counts: Record<string, number> = { dust: 8, gold: 9, mist: 6, ember: 4 };
   const N = counts[kind] ?? 0;
   ctx.save();
   for (let i = 0; i < N; i++) {
-    // three depth bands: near 0.95 / mid 0.6 / far 0.3
-    const band = i % 3;
-    const depth = band === 0 ? 0.95 : band === 1 ? 0.6 : 0.3;
-    const r = (band === 0 ? 4.6 : band === 1 ? 3.2 : 2.2) * camState.scale;
+    // S16: two bands — near 0.95 / mid 0.6 (the 0.3 far band retired)
+    const band = i % 2;
+    const depth = band === 0 ? 0.95 : 0.6;
+    const r = (band === 0 ? 4.6 : 3.2) * camState.scale;
     let x: number, y: number, a: number, col: string;
     if (kind === 'gold') {
       // rising champagne dust, 5.2s cycle, gentle thermal wobble
