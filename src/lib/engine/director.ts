@@ -1289,6 +1289,7 @@ export function drawFrame(
     && bigTextCentered(String(beat.beat.scene.sceneKey ?? ''));
   const isOneRowScene =
     isHostScene || beat.beat.scene.type === 'splitNumbers' || beat.beat.scene.type === 'endScreen'
+    || beat.beat.scene.type === 'twinNumbers' // U-KIT1: the signature collide/verdict serif owns 0.62-0.70H; a 2-row pill plated it (review F-01)
     || isCenteredStatement;
   // F29 (visual review — THE BUSY BOTTOM FIFTH): every data-family scene
   // carries the source tag at the bottom edge AND a 2-row caption pill —

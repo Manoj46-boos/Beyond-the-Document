@@ -369,6 +369,12 @@ export class Stickman {
      *  full 44° strike; function words drop to a 12° whisper. Omitted =
      *  every word accents full (the legacy behavior). */
     words?: string[];
+    /** U-KIT2f (review FL-06): when a contact/point verb owns the arm
+     *  (chest-height law, U-KIT2), the sentence cycle skips the count
+     *  slots — count keys raise the FAR arm overhead, which next to a
+     *  solved grip reads as two competing arm duties pointing away from
+     *  the data. Filtered, deterministic, scrub-safe. */
+    verbOwned?: boolean;
     /** AUDIT-3 / §1.5 (report Phase 1.5 — the host points at what he
      *  presents): directional bias for the sentence-gesture list. When the
      *  content sits to the host's right ('right'), pointR joins the list
@@ -418,11 +424,13 @@ export class Stickman {
         // a vocabulary list: every sentence picks a distinct HAND, not
         // just a distinct arm angle — "hands stop being mitts in every
         // non-hero frame".
-        const list = opts.pointBias === 'right'
+        const list0 = opts.pointBias === 'right'
           ? ['talkA', 'pointR', 'present', 'count2', 'pointR', 'talkB', 'count1']
           : opts.pointBias === 'left'
             ? ['talkB', 'pointL', 'present', 'count2', 'pointL', 'talkA', 'count1']
             : ['talkA', 'talkB', 'present', 'count2', 'pointR', 'count3', 'talkC'];
+        // U-KIT2f (review FL-06): a solved verb owns the arm — counts out.
+        const list = opts.verbOwned ? list0.filter((g5) => !g5.startsWith('count')) : list0;
         const pick = (id: string): Pose =>
           POSES[list[Math.min(list.length - 1, Math.floor(hashStr(id) * list.length))]];
         // F20 (retention pacing — THE 4.5S GESTURE CLOCK): a long sentence

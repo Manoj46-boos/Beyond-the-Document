@@ -825,6 +825,7 @@ function drawLayerIcon(ctx: CanvasRenderingContext2D, kind: number, cx: number, 
 export function scorecardScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   bg(g);
+  const ct = g.sceneT; // U-KIT3 (review F-03): the ledger builds ONCE per run — beat-local clocks re-ran the row entrances at every focus beat
   const focus = typeof s.focus === 'number' ? (s.focus as number) : -1;
 
   // the header — the ledger title
@@ -837,7 +838,7 @@ export function scorecardScene(g: SceneCtx): void {
   // the "screenshot this" chip — F-ST1 (market review): gated fade-in, no
   // full-alpha pop at t=0 (the chip used to land before the frame did).
   if (focus >= 0) {
-    const chipA = clamp01((t - 500) / 380);
+    const chipA = clamp01((ct - 500) / 380); // U-KIT3
     if (chipA > 0) {
       ctx.save();
       ctx.globalAlpha *= chipA;
@@ -893,12 +894,12 @@ export function scorecardScene(g: SceneCtx): void {
   ctx.save();
   ctx.translate(truckX, 0);
   LAYERS.forEach((layer, i) => {
-    const ra = clamp01((t - 200 - i * 200) / 380);
+    const ra = clamp01((ct - 200 - i * 200) / 380); // U-KIT3: run clock — rows never re-animate mid-run
     if (ra <= 0) return;
     const y = topY + i * (rowH + rowGap);
     const active = i === focus;
-    const passed = focus < 0 ? false : i <= focus;
-    const sup = slideUp(t - 200 - i * 200, 520, 28);
+    const passed = focus < 0 ? false : i < focus; // U-KIT4 (review F-15): the check fires only AFTER a layer completes — the narrated row is active, not passed
+    const sup = slideUp(ct - 200 - i * 200, 520, 28);
     ctx.save();
     ctx.globalAlpha = ra * sup.a;
     ctx.translate(0, sup.dy);
@@ -973,7 +974,7 @@ export function scorecardScene(g: SceneCtx): void {
     // the checkmark — layers up to focus
     if (passed) {
       ctx.save();
-      ctx.globalAlpha = clamp01((t - 200 - i * 200 - 400) / 380);
+      ctx.globalAlpha = clamp01((ct - 200 - i * 200 - 400) / 380); // U-KIT3
       ctx.strokeStyle = PALETTE.upVivid;
       ctx.lineWidth = 5;
       ctx.lineCap = 'round';
@@ -997,7 +998,7 @@ export function scorecardScene(g: SceneCtx): void {
   // save frame's takeaway reads at the top, the captions own the bottom,
   // and a hard guard keeps any future footer above the pill band.
   if (focus === 4) {
-    const fa = clamp01((t - 1600) / 500);
+    const fa = clamp01((ct - 1600) / 500); // U-KIT3
     if (fa > 0) {
       // F-SR2 + A6 (audit — THE VERDICT UNDER THE CHIP): at 0.142H the
       // verdict sat ~10px under the SCREENSHOT THIS pill in the same
@@ -1018,7 +1019,7 @@ export function scorecardScene(g: SceneCtx): void {
       declareOnScreenHeadline('a plan is finished when all five are true');
     }
   } else if (focus < 0) {
-    const fa = clamp01((t - 1300) / 500);
+    const fa = clamp01((ct - 1300) / 500); // U-KIT3
     if (fa > 0) {
       // same law as the verdict (A6): the intro echo rides the header's top
       // row (baseline chip-center + 12) — clear of the kicker's row below

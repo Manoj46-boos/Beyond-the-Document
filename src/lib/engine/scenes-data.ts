@@ -174,9 +174,15 @@ function steward(
   // caller gives no gesture or the neutral default; keyed stagings
   // (trioColumns' own rotation, per-beat gestures) are respected.
   const explicitGesture = opts.gesture;
-  const wantsRotation = !explicitGesture || explicitGesture === 'present';
+  const wantsRotation = (!explicitGesture || explicitGesture === 'present') && !opts.contact && !opts.pointAt; // U-KIT2b: a solved verb owns the arm; the rotation never fights it (review F-06)
+  // U-KIT2e (review FL-06): count keys raise the FAR arm overhead (lAU −96)
+  // — with a solved grip or point on the near arm the frame carried two
+  // competing arm duties and the overhead fist pointed away from the data.
+  // A solved verb owns both arms: counts demote to present beside a verb.
+  const safeGesture = explicitGesture && explicitGesture.startsWith('count') && (opts.contact || opts.pointAt) ? 'present' : explicitGesture;
   let pose = Stickman.poseAt(beatT, {
-    gesture: explicitGesture ?? 'present',
+    gesture: safeGesture ?? 'present',
+    verbOwned: !!(opts.contact || opts.pointAt), // U-KIT2f (FL-06)
     speaking,
     seed,
     rigScale: scale, // U5: screen-constant accent travel at this rig
@@ -224,7 +230,8 @@ function steward(
   // at the data (bearing-solved yaw, capped at the rig's 14°, half carried
   // into the lean). Benchmark: the report's C5 eyeline law.
   {
-    const tgt5 = opts.contact ?? (opts.pointAt ? { x: opts.pointAt.x + (opts.pointAt.w ?? 0) / 2, y: opts.pointAt.y + (opts.pointAt.h ?? 0) / 2 } : undefined);
+    const tgt5raw = opts.contact ?? (opts.pointAt ? { x: opts.pointAt.x + (opts.pointAt.w ?? 0) / 2, y: opts.pointAt.y + (opts.pointAt.h ?? 0) / 2 } : undefined);
+    const tgt5 = tgt5raw ? { ...tgt5raw, y: Math.max(tgt5raw.y, groundY - 205 * scale) } : undefined; // U-KIT2: eyeline follows the clamped target
     if (tgt5) {
       const shX5 = x + 4 * scale;
       const shY5 = groundY - 180 * scale;
@@ -244,6 +251,23 @@ function steward(
       // in, a bow is a different verb.
       pose = { ...pose, lean: Math.max(-6, Math.min(6, pose.lean ?? 0)) };
     }
+  }
+  // U-KIT2 (review F-05/F-02): THE PRESENTING-ARM LAW. Targets above chest
+  // height (groundY − 205·scale) fold the IK back at the presenter's face;
+  // the verb then reads 'hand at cheek' (twinNumbers 10s, curve 134s, quote
+  // cards, host 560s) and on the toolkit beats the fold holds as a hunch.
+  // Every contact/point target clamps to chest-or-below BEFORE the solve.
+  {
+    const yCap = groundY - 205 * scale;
+    if (opts.contact && opts.contact.y < yCap) opts.contact = { ...opts.contact, y: yCap };
+    if (opts.pointAt && opts.pointAt.y < yCap) opts.pointAt = { ...opts.pointAt, y: yCap };
+  }
+  // U-KIT2g (review FL-06 iterate): with a solved verb the FAR arm keeps
+  // the same calm clamp the host path carries (U-2.7 round-2) — it never
+  // rides above the shoulder line, so the figure reads one coordinated
+  // gesture instead of two competing arm duties.
+  if (opts.contact || opts.pointAt) {
+    pose = { ...pose, lAU: Math.max(pose.lAU ?? 0, -14), lAL: Math.max(pose.lAL ?? 0, -18) };
   }
   const exitP = camState.exitCharP;
   let ex = x;
@@ -516,7 +540,28 @@ export function statCardsScene(g: SceneCtx): void {
   const holdItEarly = HOLD_KEYS.has(String(g.beat.scene.sceneKey ?? '')) && variant === 'hero' && cards.length > 1;
 
   cards.forEach((c, i) => {
-    if (holdItEarly && variant === 'hero' && i === 1) return; // A10: the held card carries this fact alone
+    if (holdItEarly && variant === 'hero' && i === 1) {
+      // U-KIT5 (review F-10): the held card's SLOT stays on the wall — a
+      // recessed dashed plate at 0.30 alpha, so the right third keeps mass
+      // and the hold reads as 'lifted out of the deck', not as a hole.
+      const sx2 = cardX(1), sy2 = cardY(1);
+      const slotA = clamp01((ct - 500) / 500) * 0.52; // U-KIT5 iterate: 0.34 → 0.52 — the panel read the slot only at 3x brighten
+      if (slotA > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = slotA;
+        ctx.fillStyle = rgba(PALETTE.card, 0.5);
+        roundRect(ctx, sx2, sy2, heroW, heroCh, 30);
+        ctx.fill();
+        ctx.setLineDash([10, 12]);
+        ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
+        ctx.lineWidth = 2.5;
+        roundRect(ctx, sx2 + 10, sy2 + 10, heroW - 20, heroCh - 20, 24);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+      return;
+    } // U-KIT5: slot replaces the bare return (A10 rule kept — no duplicated facts)
     const st = stagger(ct, i, 220, 680);
     if (st <= 0) return;
     // U9: the rotated entrance family (see entranceFam above)
@@ -833,15 +878,30 @@ export function barsCompareScene(g: SceneCtx): void {
       // outside label landed ON its own end cap
       const spaceOut = x0 + chartW - bw - 24;
       const inside = spaceOut < lw + 90; // FL-14: decisive — the 90% bar's label flips inside (the outside slot was narrower than the label)
+      // U-KIT15 (review FL-15): Playfair's % left bearing opened a hairline
+      // gap ('50 %'). The % pulls 4px toward the digits — glyph hygiene.
+      const pctPull = (txt: string, px: number, py: number, al: 'left' | 'right'): void => {
+        if (!txt.endsWith('%')) { ctx.fillText(txt, px, py); return; }
+        const digits = txt.slice(0, -1);
+        const dw2 = ctx.measureText(digits).width;
+        const pw2 = ctx.measureText('%').width;
+        if (al === 'left') {
+          ctx.fillText(digits, px, py);
+          ctx.fillText('%', px + dw2 - 4, py);
+        } else {
+          ctx.fillText('%', px, py);
+          ctx.fillText(digits, px - pw2 + 4, py);
+        }
+      };
       if (inside) {
         ctx.fillStyle = PALETTE.inkDeep;
         ctx.textAlign = 'right';
-        ctx.fillText(label, Math.min(x0 + bw - 18, x0 + chartW - 18), y + barTrack / 2 + 15);
+        pctPull(label, Math.min(x0 + bw - 18, x0 + chartW - 18), y + barTrack / 2 + 15, 'right');
       } else {
         ctx.fillStyle = col;
         ctx.textAlign = 'left';
         const vx = Math.max(x0 + bw + 20, x0 + 130);
-        ctx.fillText(label, Math.min(vx, x0 + chartW - 60 - lw), y + barTrack / 2 + 15);
+        pctPull(label, Math.min(vx, x0 + chartW - 60 - lw), y + barTrack / 2 + 15, 'left');
       }
       ctx.restore();
     }
@@ -930,7 +990,7 @@ export function barsCompareScene(g: SceneCtx): void {
     const lb = bars[li];
     const ly = topY + li * rowH;
     const capX = x0 + Math.min(chartW, (lb.value / yMax) * chartW);
-    heroRing(g, capX + 78, ly + 66, 62);
+    heroRing(g, capX, ly + barTrack / 2, 46); // U-KIT8 (review F-11): the ring centers on the bar cap at half radius — never floats below the chart
   }
 if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
 }
@@ -1444,6 +1504,7 @@ const STACK_TIERS = [
 export function stackDiagramScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   bg(g, { furniture: false });
+  const ct = g.sceneT; // U-KIT3 (review F-04): the stack builds once per run — beat-local clocks re-slid the slabs at 489s
   const tier = typeof s.tier === 'number' ? (s.tier as number) : 1;
   // B1 (CHARACTER-IN-DATA): the stack shifts into the content column; the
   // Steward owns the left third with his fist ON the governance slab.
@@ -1462,8 +1523,8 @@ export function stackDiagramScene(g: SceneCtx): void {
     // tier visibility: tier 0 shows constitution; tier 1 shows all three
     const visible = i === 0 ? true : tier >= 1;
     if (!visible) return;
-    const st = stagger(t - i * 500, 0, 0, 640);
-    const sup = slideUp(Math.max(120, t - i * 500), 640, 36);
+    const st = stagger(ct - i * 500, 0, 0, 640);
+    const sup = slideUp(Math.max(120, ct - i * 500), 640, 36);
     const y = topY + i * (rowH + 34);
     ctx.save();
     ctx.globalAlpha = sup.a;
@@ -1507,7 +1568,7 @@ export function stackDiagramScene(g: SceneCtx): void {
     // D11 (Frame Audit): desc rides 32px (was 30 — under the label floor).
     setFont(ctx, 32, 400, FONT_UI);
     ctx.fillStyle = rgba(PALETTE.ink, 0.82); // FLAW-8: inkSoft washed out on the navy tiers
-    const ds = wrapText(ctx, tr.desc, cw - 200, 32, 400);
+    const ds = wrapText(ctx, tr.desc, cw - 330, 32, 400); // U-KIT8b (review FL-08): the desc wrap narrows so the longest line ends before the annotation plate's left edge (1488px) — no more text-through-glass
     ds.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, cx + 152, y + 108 + li * 40));
     registerText(`stack:${i}`, cx + 66, y + 8, cw - 86, 158); // U-01: the text span (tag/name/desc), not the empty card half
     ctx.restore();
@@ -1527,7 +1588,7 @@ export function stackDiagramScene(g: SceneCtx): void {
     }
     // the connector flow to the next tier
     if (i < 2 && tier >= 1) {
-      const fa = clamp01((t - (i + 1) * 500) / 400);
+      const fa = clamp01((ct - (i + 1) * 500) / 400);
       if (fa > 0) {
         ctx.save();
         ctx.globalAlpha = fa;
@@ -1556,7 +1617,7 @@ export function stackDiagramScene(g: SceneCtx): void {
   // tier 1 the slot hands off to the "What is this money for?" quote — a
   // real content change between the two beats.
   if (tier === 0) {
-    const da = clamp01((t - 600) / 500);
+    const da = clamp01((ct - 600) / 500); // U-KIT3
     if (da > 0) {
       ctx.save();
       ctx.globalAlpha = da;
@@ -1605,7 +1666,7 @@ export function stackDiagramScene(g: SceneCtx): void {
 
   // the side annotation — the constitution's question
   if (tier >= 1) {
-    const a = clamp01((t - 1500) / 500);
+    const a = clamp01((ct - 1500) / 500); // U-KIT3
     if (a > 0) {
       ctx.save();
       ctx.globalAlpha = a;
@@ -1977,7 +2038,7 @@ export function balanceScaleScene(g: SceneCtx): void {
       // 200px band). The instrument keeps its label; the presenter keeps
       // his lane.
       const slabX2 = clamp(panEndX - slabW2 / 2 + (side === 'left' ? 120 : -120), 24, W - slabW2 - 24);
-      const slabY2 = Math.min(H - 250, plateTopY + 118 * cs + 26);
+      const slabY2 = Math.min(H - 250, plateTopY + 118 * cs + 26, 776 - slabH2); // U-KIT6 (review F-08): the slab's bottom never enters the caption band (top ≈ 800)
       ctx.save();
       ctx.globalAlpha = na;
       ctx.fillStyle = rgba(PALETTE.card, 0.78);
@@ -2357,7 +2418,15 @@ export function trioColumnsScene(g: SceneCtx): void {
       // law — something visibly changes every few seconds).
       const nbs = noveltyBeats(g.d, String(g.beat.scene.sceneKey));
       const verbSwaps = nbs.filter((nb) => nb.kind === 'verb-swap' && g.t >= nb.at).length;
-      const gestures = ['present', 'thumbUp', 'shrug'];
+      // U-KIT10 (review FL-02/U10): the swap key was 'thumbUp' — not a
+      // POSES key ('thumbsUp' is) — so poseAt's ?? POSES.idle fallback turned
+      // every verb-swapped toolkit group into the hanging-arms hunch.
+      // U-KIT10 iterate 2 (panel): the swap hand must present at CHEST
+      // height — palmOpen keys the arm 44° down-forward (hand at belt);
+      // pointR extends the index at shoulder/chest height (the report's
+      // U10 'verb point' prescription), so the swap chain is
+      // present -> pointR -> shrug.
+      const gestures = ['present', 'pointR', 'shrug'];
       steward(g, mark, {
         scale: 1.7,
         groundY: H * 0.72, // U-01: feet band clears the caption pill band
@@ -2518,10 +2587,18 @@ export function trioColumnsScene(g: SceneCtx): void {
     // on column beats that do not carry the price pill (the price/summary
     // cards are full: the pill owns that zone). Draws only when the band
     // fits (≥ 96px); three rounded nodes + arrows + a caption line.
-    if (!isPrice && !isSummary) {
+    // U-KIT18 (review FL-18): the flow retired on price beats and the
+    // card's lower ~35% went back to dead plate. It now persists DIMMED
+    // under the price pill (the ≥96px band gate still prevents any overlap
+    // — the pill eats the band first).
+    if (!isSummary) {
       const flow = TRIO_FLOWS[tr.code];
       const cardBottom = topY + lift + chh;
-      const avail = cardBottom - 20 - (chipBottom + 16);
+      // U-KIT18 iterate (panel): on price beats the band ends at the
+      // reserved PRICE ZONE's top edge — the dimmed flow fills the gap
+      // between the chips and the price block, never under the verdict pill.
+      const bandBottom = isPrice ? priceZoneTop - 12 : cardBottom - 20;
+      const avail = bandBottom - (chipBottom + 16);
       const band = avail;
       // S13a (creative audit): the flow band centers vertically in the space
       // between the chip stack and the card's foot — the shipped top-anchored
@@ -2532,7 +2609,7 @@ export function trioColumnsScene(g: SceneCtx): void {
         const fa = clamp01((t - delay - 700) / 420);
         if (fa > 0) {
           ctx.save();
-          ctx.globalAlpha = fa * (active ? 1 : 0.55);
+          ctx.globalAlpha = fa * (active ? 1 : 0.55) * (isPrice ? 0.45 : 1); // U-KIT18: dimmed under the price pill
           const order = splitMirror ? [2, 1, 0] : [0, 1, 2];
           // F27 (visual review — THE SUB-FLOOR FLOW): the mechanic nodes
           // were 19px text in 60px boxes — under the film's own 22px floor

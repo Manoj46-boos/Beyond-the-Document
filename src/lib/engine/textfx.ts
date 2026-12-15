@@ -371,7 +371,7 @@ export function drawChapterCard(
   // director's chapterEntry iris/wipe (0-380ms) draws THROUGH a still-
   // translucent card — chapters 1-7 get their designed entry back
   // (the card used to hit ~full opacity at ~360ms and cover it).
-  const p = clamp01((t - 240) / Math.max(1, Math.min(dur - 240, 500)));
+  const p = clamp01((t - 240) / Math.max(1, Math.min(dur - 240, 300))); // U-KIT14 (review FL-14): the backdrop reaches full opacity ~450ms in — the outgoing scene no longer ghosts through the card for ~700ms (premium cuts are clean)
   const out = clamp01((t - (dur - 300)) / 300);
   const a = Math.min(1, p * 1.4) * (1 - easeInOutSine(out));
   ctx.save();

@@ -75,19 +75,46 @@ sh(f'ffprobe -v error -show_entries format=duration,size -of default=nw=1 "{out}
 if sh(f'ffmpeg -v error -i "{out}" -f null -') != 0:
     sys.exit('decode probe failed — the mp4 is corrupt')
 
-stage('7/7 publish to Hugging Face')
-if not (HF_TOKEN and HF_REPO):
-    print(f'  HF_TOKEN/HF_REPO not set — the finished MP4 is at: {out}')
+stage('7/7 publish to Hugging Face (token via env only — never on disk)')
+# U-KIT11 (review P-01): the shipped tool wrote the write token into a
+# generated publish_hf.py under /kaggle/working. The token now flows through
+# the process environment (HUGGING_FACE_HUB_TOKEN) and is read from Kaggle
+# Secrets when available — never a command line, never a file.
+def hf_token() -> str:
+    try:
+        from kaggle_secrets import UserSecretsClient
+        tok = UserSecretsClient().get_secret('HF_TOKEN')
+        if tok and tok.strip():
+            print('  token: read from Kaggle Secrets')
+            return tok.strip()
+    except Exception as e:
+        print(f'  Kaggle Secrets unavailable ({e.__class__.__name__}) — falling back to HF_TOKEN env')
+    return (os.environ.get('HF_TOKEN') or '').strip()
+
+
+tok = hf_token()
+if not (tok and HF_REPO):
+    print(f'  HF_TOKEN secret / HF_REPO not set — the finished MP4 is at: {out}')
 else:
-    pub = WORK / 'publish_hf.py'
-    pub.write_text(
+    import tempfile
+    env2 = {**os.environ, 'HUGGING_FACE_HUB_TOKEN': tok}
+    script = (
+        'import os\n'
         'from huggingface_hub import HfApi\n'
-        f'api = HfApi(token="{HF_TOKEN}")\n'
+        'api = HfApi(token=os.environ["HUGGING_FACE_HUB_TOKEN"])\n'
+        f'api.create_repo("{HF_REPO}", repo_type="dataset", exist_ok=True)\n'
         f'api.upload_file(path_or_fileobj="{out}", path_in_repo="BeyondTheDocument.mp4",\n'
         f'                repo_id="{HF_REPO}", repo_type="dataset")\n'
         f'print("published: https://huggingface.co/datasets/{HF_REPO}")\n'
     )
-    if sh(f'{sys.executable} {pub}', cwd=WORK) == 0:
-        print(f'  published → https://huggingface.co/datasets/{HF_REPO}')
+    with tempfile.NamedTemporaryFile('w', suffix='.py', delete=False) as fh:
+        fh.write(script)
+        tmp = fh.name
+    try:
+        r = subprocess.run([sys.executable, tmp], cwd=str(WORK), env=env2)
+        if r.returncode == 0:
+            print(f'  published → https://huggingface.co/datasets/{HF_REPO}')
+    finally:
+        os.unlink(tmp)
 
 print('\nDONE — full-length film rendered and published.')

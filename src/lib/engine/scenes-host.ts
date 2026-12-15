@@ -7,7 +7,7 @@
 
 import { clamp01, easeOutCubic, easeOutQuad, easeInOutSine, lerp, stagger, hashStr } from './easing';
 import {
-  PALETTE, rgba, roundRect, setFont, card,
+  PALETTE, rgba, roundRect, setFont, card, readableNote,
   FONT_DISPLAY, FONT_UI, LABEL_FLOOR,
 } from './theme';
 import { subjectHalo, impactRing, sparkles, microShake, slideUp, popIn, camState, drawEmblem3D, logEvent } from './effects';
@@ -93,6 +93,15 @@ function drawSteward(
   // The rig now clamps so the apex keeps ≥130px of headroom at the neutral
   // camera — 1.12× push lands it at ~81px, below the watermark's 76px band.
   const scale = Math.min(opts.scale ?? HOST_SCALE, (groundY - 130) / 241);
+  // U-KIT2d (review FL-05d): the presenting-arm law on the HOST path — the
+  // mirrored editorial beats staged point targets above the shoulder and the
+  // IK folded the forearm back at the face. Same law as the data rooms:
+  // no contact/point target above chest height (groundY − 205·scale).
+  {
+    const yCapH = groundY - 205 * scale;
+    if (opts.contact && opts.contact.y < yCapH) opts.contact = { ...opts.contact, y: yCapH };
+    if (opts.pointAt && opts.pointAt.y < yCapH) opts.pointAt = { ...opts.pointAt, y: yCapH };
+  }
   // R4 (S11): the calm register drops 1.2 -> 1.1 and the reaction lift 1.35 -> 1.28 —
   // the stacked boost read bobblehead-adjacent at the 2.55 hero rig; the mouth still READS.
   const faceBoost = opts.faceScale ?? (reactionAt(g.beat.scene.sceneKey, t, g.d) > 0.2 ? 1.28 : 1.1);
@@ -111,6 +120,7 @@ function drawSteward(
   let walkPhase: number | undefined;
   const enterMs = opts.entrance === 'walk' ? (opts.walkMs ?? 1100) : 0;
   let arrivedPose = Stickman.poseAt(beatT, {
+    verbOwned: !!(opts.contact || opts.pointAt), // U-KIT2f (FL-06): the host path obeys the same verb-ownership law
     gesture: opts.gesture ?? 'present',
     speaking,
     seed,
@@ -651,9 +661,10 @@ export function twinNumbersScene(g: SceneCtx): void {
         ns -= 1;
         setFont(ctx, ns, 600, FONT_UI);
       }
-      ctx.fillStyle = PALETTE.inkSoft;
-      ctx.textAlign = 'left';
-      noteLines.forEach((ln, li) => ctx.fillText(ln, noteX, H * 0.245 + li * (ns + 12)));
+      // U-KIT9 (review F-17): the citation rides readableNote's whisper
+      // plate + the AA-safe inkSoft register — naked inkSoft-on-navy died at
+      // the 320 twin (the block measured ~11px there).
+      noteLines.forEach((ln, li) => readableNote(ctx, ln, noteX + 22, H * 0.245 + li * (ns + 12), ns, 'left'));
       registerText('twin:note', noteX, H * 0.245 - ns, noteW, noteLines.length * (ns + 12));
       // the hairline frame — under the block, the same champagne register
       ctx.strokeStyle = rgba(PALETTE.gold, 0.35);
@@ -849,7 +860,7 @@ export function twinNumbersScene(g: SceneCtx): void {
     // open loop (B still slams with the collide). Benchmark: report §3.4
     // pacing checklist item 4.
     if (phase === 'revealA' && (g.absT ?? 0) >= 12000 && bAt === -1) {
-      const tA = clamp01(((g.absT ?? 0) - 12000) / 700) * 0.16;
+      const tA = clamp01(((g.absT ?? 0) - 12000) / 700) * 0.30; // U-KIT13 (review FL-13): the 16% ghost measured invisible at the 375 twin — 30% registers the tease while B still slams cold
       ctx.save();
       ctx.globalAlpha = tA;
       setFont(ctx, 218, 800, FONT_DISPLAY);
@@ -1013,9 +1024,9 @@ export function twinNumbersScene(g: SceneCtx): void {
     // grows ~35px → ~57px (+63%), and line two lands at 785px, 11px above
     // the two-row caption band (796). Phase-locked pair measured after the
     // E1 hero-damping revert (the reviewer's confound).
-    ctx.fillText('Confident.', W * 0.575, H * 0.675);
+    ctx.fillText('Confident.', W * 0.575, H * 0.645); // U-KIT1: 0.675 → 0.645 — the pair clears the one-row caption band with ~150px (review F-01)
     ctx.fillStyle = PALETTE.goldDisplay;
-    ctx.fillText('And unfinished.', W * 0.575, H * 0.675 + 56);
+    ctx.fillText('And unfinished.', W * 0.575, H * 0.645 + 56);
     ctx.restore();
   }
   // the verdict statement
@@ -1026,16 +1037,16 @@ export function twinNumbersScene(g: SceneCtx): void {
     ctx.textAlign = 'center';
     setFont(ctx, 54, 700, FONT_DISPLAY);
     ctx.fillStyle = PALETTE.inkDeep;
-    ctx.fillText('Not a documentation problem.', W * 0.575, H * 0.70);
+    ctx.fillText('Not a documentation problem.', W * 0.575, H * 0.655); // U-KIT1: verdict pair lifts clear of the caption band (review F-01)
     ctx.fillStyle = PALETTE.goldDisplay;
-    ctx.fillText('A perception problem.', W * 0.575, H * 0.70 + 64);
+    ctx.fillText('A perception problem.', W * 0.575, H * 0.655 + 64);
     // the rule
     const rw = 360 * easeOutCubic(clamp01((t - 600) / 600));
     ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
     ctx.lineWidth = 3.5;
     ctx.beginPath();
-    ctx.moveTo(W * 0.575 - rw / 2, H * 0.70 + 106);
-    ctx.lineTo(W * 0.575 + rw / 2, H * 0.70 + 106);
+    ctx.moveTo(W * 0.575 - rw / 2, H * 0.655 + 106); // U-KIT1
+    ctx.lineTo(W * 0.575 + rw / 2, H * 0.655 + 106);
     ctx.stroke();
     ctx.restore();
     declareOnScreenHeadline('not a documentation problem — a perception problem');
@@ -1374,7 +1385,7 @@ export function commentPromptScene(g: SceneCtx): void {
     const bt2 = t - 350 - i * 300; // S17 (creative audit): the reply wall arrives with the voice — the shipped 700ms start left the right half of the comment-bait frame empty on entry
     if (bt2 <= 0) return;
     const sup2 = slideUp(bt2, 560, 30);
-    const by = H * 0.296 + i * 122;
+    const by = H * 0.296 + i * 116; // U-KIT7 (review F-07): pitch 122 → 116 — bubble 4's bottom edge (766) clears the caption band with 30px
     ctx.save();
     ctx.globalAlpha = sup2.a;
     ctx.translate(0, sup2.dy);
@@ -1536,7 +1547,7 @@ export function endScreenScene(g: SceneCtx): void {
         const la = clamp01((t - 550 - ci * 120) / 380); // F-11: stagger 400ms earlier, 120ms pitch
         if (la <= 0) return;
         ctx.save();
-        ctx.globalAlpha = la;
+        ctx.globalAlpha = la * (0.84 + 0.16 * Math.sin(t / 1100 - ci * 0.55)); // U-KIT16 (review FL-16): the stillest stretch of the film gains one visible event — a slow gold wave across the eight chapter numerals (MrBeast-memo law: no hold without a visible change)
         const ry = stY + 64 + ci * 52;
         setFont(ctx, 34, 800, FONT_DISPLAY);
         ctx.fillStyle = rgba(PALETTE.gold, 0.85);

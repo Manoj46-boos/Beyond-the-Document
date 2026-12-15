@@ -228,9 +228,10 @@ function registerText(id, x, y, w, h, screen = false) {
   if (!screen) g.content.push({ id, x, y, w, h });
   g.texts.push(entry);
 }
-function registerPill(x, y, w, h) {
+function registerPill(x, y, w, h, ghost = false) {
   const g = collisionGuard;
   if (!g.enabled || w <= 0 || h <= 0) return;
+  if (ghost) return;
   g.pill = { x, y, w, h };
 }
 function registerFixed(id, x, y, w, h) {
@@ -530,9 +531,12 @@ var STAGE_TABLE = {
   // window-light parallelogram on the floor) — the office must EXIST at the
   // 320px twin, not hover as a void with a lamp dot. Still sub-contention:
   // the room is structure at 0.30-0.44 alpha, never a competing mass.
-  host: { horizonY: 0.7, panels: 4, panelAlpha: 0.44, floorAlpha: 0.3, floorLines: 4 },
-  data: { horizonY: 0.72, panels: 3, panelAlpha: 0.32, floorAlpha: 0.24, floorLines: 3 },
-  statement: { horizonY: 0.74, panels: 2, panelAlpha: 0.3, floorAlpha: 0.25, floorLines: 2 }
+  host: { horizonY: 0.7, panels: 5, panelAlpha: 0.62, floorAlpha: 0.46, floorLines: 4 },
+  // U5: the office reads at feed scale
+  data: { horizonY: 0.72, panels: 4, panelAlpha: 0.48, floorAlpha: 0.38, floorLines: 3 },
+  // U5
+  statement: { horizonY: 0.74, panels: 3, panelAlpha: 0.42, floorAlpha: 0.36, floorLines: 2 }
+  // U5
 };
 var STAGE_SCENE_OVERRIDES = {
   balanceScale: { floorLines: 2, floorAlpha: 0.11 },
@@ -934,7 +938,9 @@ function scenePlate(ctx, W, H, tone = "neutral", strength = 0.8, family = null, 
   const toneMain = tone === "up" ? PALETTE.up : tone === "down" ? PALETTE.down : tone === "gold" ? PALETTE.gold : "#5A6C8C";
   const veilA = (tone === "neutral" ? 0.16 : 0.17) * (strength / 0.8);
   const toneMain2 = tone === "neutral" ? neutralTintNow() : toneMain;
-  glowBlob(ctx, W * 0.84, H * 0.14, W * 0.42, toneMain2, veilA);
+  if (opts.keyBeam !== false) {
+    glowBlob(ctx, W * 0.84, H * 0.14, W * 0.42, toneMain2, veilA);
+  }
   glowBlob(ctx, W * 0.1, H * 0.88, W * 0.34, toneMain2, veilA * 0.55);
   ctx.globalCompositeOperation = "source-over";
   {
@@ -1110,7 +1116,7 @@ function chapterFamily(chapterIdx) {
     // c7 — the close: clean stage
   ][chapterIdx] ?? null;
 }
-function paintBg(ctx, W, H, t = 0, chapterTone = "neutral") {
+function paintBg(ctx, W, H, t = 0, chapterTone = "neutral", opts = {}) {
   const base2 = ctx.createLinearGradient(0, -96, 0, H + 96);
   base2.addColorStop(0, PALETTE.bgTop);
   base2.addColorStop(0.62, mixHex(PALETTE.bgTop, PALETTE.bgBottom, 0.7));
@@ -1125,13 +1131,17 @@ function paintBg(ctx, W, H, t = 0, chapterTone = "neutral") {
   );
   ctx.save();
   ctx.globalCompositeOperation = "screen";
-  glowBlob(ctx, W * 0.82, H * 0.16 + driftY(t), W * 0.52, wash, strength + 0.012 * pulse);
+  if (opts.keyBeam !== false) {
+    glowBlob(ctx, W * 0.82, H * 0.16 + driftY(t), W * 0.52, wash, strength + 0.012 * pulse);
+  }
   glowBlob(ctx, W * 0.09, H * 0.88, W * 0.44, "#3E4E6E", 0.1 + 8e-3 * (1 - pulse));
-  const key = ctx.createLinearGradient(0, 0, W * 0.55, H * 0.85);
-  key.addColorStop(0, rgba(PALETTE.gold, 0.06));
-  key.addColorStop(1, rgba(PALETTE.gold, 0));
-  ctx.fillStyle = key;
-  ctx.fillRect(-96, -96, W + 192, H + 192);
+  if (opts.keyBeam !== false) {
+    const key = ctx.createLinearGradient(0, 0, W * 0.55, H * 0.85);
+    key.addColorStop(0, rgba(PALETTE.gold, 0.06));
+    key.addColorStop(1, rgba(PALETTE.gold, 0));
+    ctx.fillStyle = key;
+    ctx.fillRect(-96, -96, W + 192, H + 192);
+  }
   ctx.restore();
   drawMarbleVeins(ctx, W, H, t);
   drawStageWorld(ctx, W, H, t);
@@ -1400,7 +1410,8 @@ var HERO = {
    *  follows (the follow-through lag already ships), and arrival snaps
    *  feed the event smear. Measured by the novelty-audit extension:
    *  every 6s window must rise above the static-perception floor. */
-  strikeMul: 2.4,
+  strikeMul: 1.5,
+  // U-02: hero multiplier 2.4 -> 1.5 (the 2.4x strike drove the forearm into the face plane)
   headLeadDeg: 8
 };
 var INK = {
@@ -1409,13 +1420,17 @@ var INK = {
    *  arms read as wire tubes under the capsule torso; the limb taper now
    *  holds ~55% of the torso half-width instead of ~40% (the Becker-grade
    *  mass law: limbs share the body's silhouette). */
-  armNear: [15, 12, 9],
+  armNear: [19, 15, 11],
+  // U1
   /** Far arm taper — keeps the film's ~0.66 occlusion ratio of the near limb. */
-  armFar: [10, 8, 6.2],
+  armFar: [13, 10, 8],
+  // U1
   /** Near leg taper (U-2.1: 16/12.5/9 → 19/15/11 — legs hold the mass too). */
-  legNear: [19, 15, 11],
+  legNear: [24, 19, 14],
+  // U1
   /** Far leg taper (U-2.1: 10.6/8.5/6.5 → 12.5/10/7.6). */
-  legFar: [12.5, 10, 7.6],
+  legFar: [16, 13, 10],
+  // U1
   /** Torso taper: hips → shoulders (B1: 19/30 → 21/32 — the torso, not the
    *  limbs, carries the figure's dark mass once the limbs are drawn ink). */
   torso: [21, 32],
@@ -1429,10 +1444,19 @@ var INK_WORKING = {
   // arms stopped reading as wire against the vest mass at side rigs
   // (1.4–1.7). Benchmark: Becker-grade limb mass as a constant share of
   // head mass at every camera distance (the report's B5/U2 law).
-  armNear: [23.5, 18, 13],
-  armFar: [15.5, 12, 9],
-  legNear: [29, 22.5, 17],
-  legFar: [19, 14.5, 11]
+  armNear: [28, 21.5, 15.5],
+  // U1
+  armFar: [18.5, 14.5, 11],
+  // U1
+  legNear: [34, 26.5, 20],
+  // U1
+  legFar: [23, 18, 13.5]
+  // U1
+};
+var INK_RIM = {
+  near: "rgba(32,38,47,0.85)",
+  rim: 1.5,
+  far: "rgba(32,38,47,0.45)"
 };
 var K3D = {
   /** Extrusion depth as a fraction of letter size (was 0.14 — "a sliver,
@@ -1865,6 +1889,10 @@ function popIn(t, dur = 560) {
   const p = clamp01(t / dur);
   return { s: 0.86 + 0.14 * springTo(0, 1, Math.min(Math.max(p, 0) * dur, dur), 170, 21), a: Math.min(1, p * 2) };
 }
+function dropSettle(t, dur = 560, dist = 18) {
+  const e = easeOutBack(clamp01(t / dur));
+  return { dy: (1 - e) * dist, a: Math.min(1, t / dur * 2.2) };
+}
 function scalePunch(age, dur = 200, amp = 0.035) {
   if (age < 0 || age > dur) return 1;
   const p = age / dur;
@@ -2035,13 +2063,13 @@ function drawParticles(ctx, W, H, t, kind, seed) {
   if (kind === "none") return;
   const camX = camState.dx * (1 - 0.45);
   const camY = camState.dy * (1 - 0.45);
-  const counts = { dust: 16, gold: 18, mist: 12, ember: 8 };
+  const counts = { dust: 8, gold: 9, mist: 6, ember: 4 };
   const N = counts[kind] ?? 0;
   ctx.save();
   for (let i = 0; i < N; i++) {
-    const band = i % 3;
-    const depth = band === 0 ? 0.95 : band === 1 ? 0.6 : 0.3;
-    const r = (band === 0 ? 4.6 : band === 1 ? 3.2 : 2.2) * camState.scale;
+    const band = i % 2;
+    const depth = band === 0 ? 0.95 : 0.6;
+    const r = (band === 0 ? 4.6 : 3.2) * camState.scale;
     let x, y, a, col;
     if (kind === "gold") {
       const ph = (t / 5200 * (0.7 + hash01(i * 3.3) * 0.6) + hash01(i)) % 1;
@@ -2095,19 +2123,21 @@ function declareOnScreenHeadline(text) {
   if (words.length) headlineWords = words;
 }
 function captionDuplicatesHeadline(windowWords) {
-  if (!headlineWords.length || !windowWords.length) return false;
+  if (!headlineWords.length || !windowWords.length) return 0;
   const ws = windowWords.map(normWord).filter(Boolean);
-  if (!ws.length) return false;
+  if (!ws.length) return 0;
   const head = new Set(headlineWords);
   let hits = 0;
   for (const w of ws) if (head.has(w)) hits++;
-  if (hits / ws.length >= DEDUP_THRESHOLD) return true;
+  const ov = hits / ws.length;
+  if (ov >= 0.9) return 1;
+  if (ov >= DEDUP_THRESHOLD) return 0.75;
   if (ws.length >= 2) {
     const tail = `${ws[ws.length - 2]} ${ws[ws.length - 1]}`;
     const headStr = headlineWords.join(" ");
-    if (headStr.includes(tail) && !/^(that|this|it|is|a|an|the|of|and|to|in|on|for|with)$/.test(ws[ws.length - 2])) return true;
+    if (headStr.includes(tail) && !/^(that|this|it|is|a|an|the|of|and|to|in|on|for|with)$/.test(ws[ws.length - 2])) return 0.75;
   }
-  return false;
+  return 0;
 }
 var REACTIONS = {
   // The AURUM reaction beats — three held-camera pushes per film, keyed by
@@ -2200,6 +2230,7 @@ function drawCaptions(ctx, W, H, tMs, lines, style) {
         }
       }
       if (best > 0) {
+        while (best > 1 && (best < 2 || winWords.length - best < 2)) best--;
         rows = [winWords.slice(0, best), winWords.slice(best)];
       } else {
         const r0 = [];
@@ -2224,9 +2255,12 @@ function drawCaptions(ctx, W, H, tMs, lines, style) {
   }
   if (!rows.length) return;
   trlW = trails ? MARK_W : 0;
-  if (style.dedup && captionDuplicatesHeadline(rows.flat().map((wd) => wd.w))) return;
+  const dupStrength = style.dedup ? captionDuplicatesHeadline(rows.flat().map((wd) => wd.w)) : 0;
+  if (dupStrength === 1) return;
+  const ghostCaption = dupStrength === 0.75;
   const rowH = fontSize + 22;
-  const totalH = rows.length * rowH + 24;
+  const pillRows = maxRows === 2 ? 2 : rows.length;
+  const totalH = pillRows * rowH + 24;
   const baseY = style.baseY ?? H - 128;
   const widest = Math.max(
     ...rows.map((r, i) => measure(r) + (i === 0 ? ellW : 0) + (i === rows.length - 1 ? trlW : 0))
@@ -2237,12 +2271,19 @@ function drawCaptions(ctx, W, H, tMs, lines, style) {
   const enterMs = tMs - active.start;
   const enterE = springTo(0, 1, Math.min(Math.max(enterMs, 0), 420), 200, 24);
   const enterDy = (1 - enterE) * 14;
-  registerPill(W / 2 - widest / 2 - 34, baseY - totalH + 4, widest + 68, totalH);
+  registerPill(W / 2 - widest / 2 - 34, baseY - totalH + 4, widest + 68, totalH, ghostCaption);
   ctx.save();
   const px = W / 2 - widest / 2 - 34;
   const py = baseY - totalH + 4;
   ctx.globalAlpha = fade;
   ctx.translate(0, enterDy);
+  if (ghostCaption) {
+    ctx.globalAlpha = fade * 0.62;
+    const pcY = baseY - totalH / 2;
+    ctx.translate(W / 2, pcY);
+    ctx.scale(0.8, 0.8);
+    ctx.translate(-W / 2, -pcY);
+  }
   ctx.fillStyle = rgba(PALETTE.shadow, 0.38);
   roundRect(ctx, px - 4, py, widest + 68, totalH, 18);
   ctx.fill();
@@ -2268,8 +2309,8 @@ function drawCaptions(ctx, W, H, tMs, lines, style) {
   rows.forEach((row, ri) => {
     const last2 = ri === rows.length - 1;
     const rowW = measure(row) + (ri === 0 ? ellW : 0) + (last2 ? trlW : 0);
-    let x = W / 2 - rowW / 2;
-    const y = py + 22 + ri * rowH + fontSize / 2;
+    let x = W / 2 - widest / 2;
+    const y = py + 22 + (pillRows - rows.length) * rowH + ri * rowH + fontSize / 2;
     for (const w of row) {
       const spoken = tMs >= w.t;
       const activeW = spoken && tMs <= w.t + w.d + 90;
@@ -2309,7 +2350,7 @@ function drawCaptions(ctx, W, H, tMs, lines, style) {
   ctx.restore();
 }
 function drawChapterCard(ctx, W, H, t, dur, index, title2, progress, totalChapters = 10, tone = "up") {
-  const p = clamp01((t - 240) / Math.max(1, Math.min(dur - 240, 500)));
+  const p = clamp01((t - 240) / Math.max(1, Math.min(dur - 240, 300)));
   const out = clamp01((t - (dur - 300)) / 300);
   const a = Math.min(1, p * 1.4) * (1 - easeInOutSine(out));
   ctx.save();
@@ -2342,13 +2383,13 @@ function drawChapterCard(ctx, W, H, t, dur, index, title2, progress, totalChapte
   }
   ctx.save();
   ctx.globalAlpha = a * 0.5;
-  drawEmblem3D(ctx, W * 0.76, H * 0.44, 250, 0.4 + 0.6 * easeOutCubic(clamp01(t / 700)), t, false);
+  drawEmblem3D(ctx, W * 0.76, H * 0.44, 250, 0.45 + 0.45 * easeOutCubic(clamp01(t / 700)), t, false);
   ctx.restore();
   chapterAccent(ctx, W, H, t, tone);
   {
     const total2 = 8;
-    const mapY = H * 0.8;
-    setFont(ctx, 40, 700, FONT_DISPLAY);
+    const mapY = H * 0.72;
+    setFont(ctx, 64, 700, FONT_DISPLAY);
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
     for (let i = 1; i <= total2; i++) {
@@ -2362,10 +2403,72 @@ function drawChapterCard(ctx, W, H, t, dur, index, title2, progress, totalChapte
         ctx.strokeStyle = rgba(PALETTE.ink, 0.16);
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(mx + 46, mapY - 13);
-        ctx.lineTo(mx + W * 0.088 - 46, mapY - 13);
+        ctx.moveTo(mx + 70, mapY - 24);
+        ctx.lineTo(mx + W * 0.088 - 70, mapY - 24);
         ctx.stroke();
       }
+    }
+  }
+  {
+    const ga = a * 0.12 * easeOutCubic(clamp01((t - 500) / 600));
+    if (ga > 4e-3) {
+      ctx.save();
+      ctx.globalAlpha = ga;
+      ctx.strokeStyle = PALETTE.gold;
+      ctx.fillStyle = PALETTE.gold;
+      ctx.lineWidth = 10;
+      const gx = W * 0.235, gy = H * 0.58;
+      if (index === 1) {
+        ctx.beginPath();
+        ctx.arc(gx, gy, 118, -Math.PI / 2, Math.PI * 0.7);
+        ctx.stroke();
+        ctx.globalAlpha = ga * 0.7;
+        ctx.beginPath();
+        ctx.arc(gx, gy, 118, Math.PI * 0.7, Math.PI * 1.5);
+        ctx.stroke();
+      } else if (index === 2) {
+        for (const [pxo, pr] of [[-52, 60], [58, 48]]) {
+          ctx.beginPath();
+          ctx.arc(gx + pxo, gy - pr - 20, pr, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.ellipse(gx + pxo, gy + 96, pr * 1.7, pr * 1.1, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (index === 3) {
+        for (let si = 0; si < 3; si++) {
+          const sw = 250 - si * 52;
+          ctx.fillRect(gx - sw / 2, gy + 110 - si * 58, sw, 42);
+        }
+      } else if (index === 4) {
+        ctx.beginPath();
+        ctx.moveTo(gx - 148, gy - 78);
+        ctx.lineTo(gx + 148, gy - 98);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(gx, gy - 88);
+        ctx.lineTo(gx, gy + 128);
+        ctx.stroke();
+        for (const [pxo, pyo] of [[-148, -78], [148, -98]]) {
+          ctx.beginPath();
+          ctx.moveTo(gx + pxo, gy + pyo);
+          ctx.lineTo(gx + pxo - 42, gy + pyo + 58);
+          ctx.lineTo(gx + pxo + 42, gy + pyo + 58);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else if (index === 5) {
+        for (const pxo of [-118, 0, 118]) {
+          ctx.fillRect(gx + pxo - 25, gy - 86, 50, 200);
+          ctx.fillRect(gx + pxo - 38, gy - 112, 76, 20);
+        }
+      } else {
+        for (let ri = 0; ri < 5; ri++) {
+          ctx.globalAlpha = ga * (0.7 + ri * 0.07);
+          ctx.fillRect(gx - 148, gy - 98 + ri * 50, 296 - ri % 2 * 38, 24);
+        }
+      }
+      ctx.restore();
     }
   }
   const cw = 120 + 480 * easeOutCubic(p);
@@ -3949,8 +4052,8 @@ function lineChart(ctx, opts) {
     ctx.lineTo(pts0[pts0.length - 1].x, y + h);
     ctx.closePath();
     const g = ctx.createLinearGradient(0, y, 0, y + h);
-    g.addColorStop(0, rgba(tone0, 0.1));
-    g.addColorStop(1, rgba(tone0, 0.04));
+    g.addColorStop(0, rgba(tone0, 0.16));
+    g.addColorStop(1, rgba(tone0, 0.06));
     ctx.fillStyle = g;
     ctx.fill();
     ctx.restore();
@@ -4421,13 +4524,13 @@ function pieChart(ctx, opts) {
     const drawA1 = Math.min(a1, a0 + frac * sweep);
     const appeared = clamp01((p - 0.08 * i) / 0.4);
     if (appeared > 0 && drawA1 > a0 + 1e-3) {
-      const toneObj = s.tone === "neutral" || s.tone === "muted" ? { main: "#55627B", soft: "#2A3549", vivid: "#8B95A8" } : TONE(s.tone);
+      const toneObj = s.tone === "neutral" || s.tone === "muted" ? { main: "#55627B", soft: "#2A3549", vivid: "#8B95A8" } : s.tone === "sage" ? { main: "#5E7266", soft: "#2A3549", vivid: "#7A8F7C" } : TONE(s.tone);
       const tone = toneObj.main;
-      const isHi = !!s.tone && s.tone !== "muted";
+      const isHi = !!s.tone && s.tone !== "muted" && s.tone !== "sage";
       const pop = 1 + (isHi ? easeOutBack(appeared) * 0.09 : 0);
       const rr = r * pop * (0.94 + 0.06 * easeOutQuad(appeared));
       ctx.save();
-      ctx.fillStyle = s.tone === "neutral" || s.tone === "muted" ? "#55627B" : isHi ? toneObj.vivid ?? tone : rgba(PALETTE.sage, 0.92);
+      ctx.fillStyle = s.tone === "neutral" || s.tone === "muted" ? "#55627B" : s.tone === "sage" ? "#5E7266" : isHi ? toneObj.vivid ?? tone : rgba(PALETTE.sage, 0.92);
       ctx.beginPath();
       ctx.moveTo(cx, cy);
       ctx.arc(cx, cy, rr, a0 + gap, drawA1 - gap);
@@ -4491,27 +4594,30 @@ function barRow(ctx, opts) {
   ctx.fillStyle = rgba(PALETTE.track, 0.3);
   roundRect(ctx, x, by, w, 30, 15);
   ctx.fill();
-  ctx.fillStyle = cFill;
-  roundRect(ctx, x, by, Math.max(30, bw), 30, 15);
-  ctx.fill();
-  ctx.strokeStyle = rgba(PALETTE.ink, 0.5);
-  ctx.lineWidth = 1.5;
-  roundRect(ctx, x, by, Math.max(30, bw), 30, 15);
-  ctx.stroke();
-  if (landAge >= 0 && landAge < 380) {
+  const stub = value <= 0 ? 0 : Math.max(30, bw);
+  if (stub > 0) {
+    ctx.fillStyle = cFill;
+    roundRect(ctx, x, by, stub, 30, 15);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.ink, 0.5);
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, x, by, stub, 30, 15);
+    ctx.stroke();
+  }
+  if (landAge >= 0 && landAge < 380 && stub > 0) {
     impactRing(ctx, x + value / maxV * w, by + 15, opts.t, opts.landT, 60, 1, c);
   }
   const isGold = tone === "gold";
   setFont(ctx, 34, 700);
   ctx.fillStyle = isGold ? PALETTE.goldDeep : muted ? PALETTE.ink : c;
   ctx.textAlign = "left";
-  ctx.fillText(`+${value}${suffix}`, x + Math.max(30, bw) + 18, by + 25);
+  ctx.fillText(`+${value}${suffix}`, x + stub + 18, by + 25);
   if (opts.tag) {
     const ap = clamp01((p - 0.5) / 0.4);
     if (ap > 0) {
       setFont(ctx, TYPE_FLOOR, 600);
       const tw = ctx.measureText(opts.tag).width;
-      const capX = x + Math.max(30, bw);
+      const capX = x + (value <= 0 ? 0 : Math.max(30, bw));
       const chipW = tw + 30;
       const fitsRight = capX + 126 + chipW <= x + w;
       let chipX;
@@ -4541,7 +4647,7 @@ function gauge(ctx, opts) {
   const a0 = Math.PI;
   const a1 = 2 * Math.PI;
   const wob = springTo(0, 1, clamp01(p / 0.8) * 900, 60, 7.5);
-  const displayed = Math.max(0, Math.min(118, value * wob));
+  const displayed = Math.max(0, Math.min(100, value * wob));
   const frac = clamp01(displayed / 100) * easeOutCubic(clamp01(p / 0.8));
   const needleA = lerp(a0, a1, frac);
   ctx.save();
@@ -4663,7 +4769,7 @@ function sourceTag(ctx, W, source, y, alpha = 1) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = alpha;
   setFont(ctx, TYPE_FLOOR, 400);
-  ctx.fillStyle = PALETTE.inkFaint;
+  ctx.fillStyle = PALETTE.inkSoft;
   ctx.textAlign = "right";
   const txt = `Source: ${source}`;
   const tw = ctx.measureText(txt).width;
@@ -4744,8 +4850,10 @@ var POSES = {
   // PHASE-1 (100-judge report §11 Phase 1): pointR/pointL raise the dedicated
   // POINT glyph — the mitten with one extended index finger; present presents
   // with the plain mitten (the splay-fan palm is retired).
-  pointR: { ...base(), rAU: 78, rAL: 96, lAU: -8, lAL: -6, headTilt: -3, lean: 3, lLU: -8, rLU: 9, rLL: 5, rHand: "point" },
-  pointL: { ...base(), lAU: -78, lAL: -96, rAU: 8, rAL: 6, headTilt: 3, lean: -2, lLU: -7, rLU: 9, rLL: 5, lHand: "point" },
+  pointR: { ...base(), rAU: 52, rAL: 58, lAU: -8, lAL: -6, headTilt: -3, lean: 3, lLU: -8, rLU: 9, rLL: 5, rHand: "point" },
+  // U4: chest-height point — the hand never approaches the head
+  pointL: { ...base(), lAU: -52, lAL: -58, rAU: 8, rAL: 6, headTilt: 3, lean: -2, lLU: -7, rLU: 9, rLL: 5, lHand: "point" },
+  // U4: chest-height point
   // U9 — THE WIND-UP KEYS: the coil before the strike (arm pulled back and
   // low, torso coiled opposite, root dipped, brow lifting). blendPose toward
   // these before every sentence-point; the release is the existing strike.
@@ -4880,8 +4988,8 @@ var POSES = {
   // from the pelvis, knees below); rootY drops the pelvis to the seat
   // height (the card edge lives ~92px above the ground line at host
   // scale — rootY +58 sinks the hip onto it).
-  sitBack: { ...base(), rootY: 58, lean: 8, headTilt: 4, lLU: 74, lLL: 4, rLU: 94, rLL: 14, lAU: -24, lAL: -40, rAU: 30, rAL: 26, smile: 0.3, browRaise: 0.2, pelvisTilt: 2, shoulderTilt: -1.5 },
-  // PHASE-1 re-key: thighs separate (74/94) so the two legs read as two, not one tangle
+  sitBack: { ...base(), rootY: 50, lean: 4, headTilt: 4, lLU: 74, lLL: 4, rLU: 94, rLL: 14, lAU: -24, lAL: -40, rAU: 30, rAL: 26, smile: 0.3, browRaise: 0.2, pelvisTilt: 2, shoulderTilt: -1.5 },
+  // U10: the torso stops leaning past the hips // PHASE-1 re-key: thighs separate (74/94) so the two legs read as two, not one tangle
   // sitRise: the push-up off the edge — weight driving through the
   // planted feet, hands pressing the card, the body at 60% between
   // sitBack and standing. The rise reads as EFFORT: arms straight,
@@ -4943,7 +5051,8 @@ var Stickman = class _Stickman {
     let pose;
     if (opts.speaking && (gesture === "present" || gesture === "idle" || gesture === "close")) {
       if (opts.sentenceId !== void 0) {
-        const list = opts.pointBias === "right" ? ["talkA", "pointR", "present", "count2", "pointR", "talkB", "count1"] : opts.pointBias === "left" ? ["talkB", "pointL", "present", "count2", "pointL", "talkA", "count1"] : ["talkA", "talkB", "present", "count2", "pointR", "count3", "talkC"];
+        const list0 = opts.pointBias === "right" ? ["talkA", "pointR", "present", "count2", "pointR", "talkB", "count1"] : opts.pointBias === "left" ? ["talkB", "pointL", "present", "count2", "pointL", "talkA", "count1"] : ["talkA", "talkB", "present", "count2", "pointR", "count3", "talkC"];
+        const list = opts.verbOwned ? list0.filter((g5) => !g5.startsWith("count")) : list0;
         const pick = (id) => POSES[list[Math.min(list.length - 1, Math.floor(hashStr(id) * list.length))]];
         const ROTATE_MS = 4500;
         const stRaw = opts.sentenceT ?? 1e9;
@@ -5053,8 +5162,10 @@ var Stickman = class _Stickman {
           // the tier-1 envelope drives the 2.4x increment, the whisper tier
           // stays at the ambient register (motion contrast, not louder noise).
           // U5: every accent increment scales by rigK (screen-constant travel).
-          rAL: pose.rAL + (accent * 44 + full * 44 * (HERO.strikeMul - 1) + arc * 20) * rigK,
-          lAU: pose.lAU - (accent * 26 + full * 26 * (HERO.strikeMul - 1) + arc * 14) * rigK,
+          rAL: pose.rAL + (accent * 24 + full * 24 * (HERO.strikeMul - 1) + arc * 10) * rigK,
+          // U-02: 44/20 -> 24/10
+          lAU: pose.lAU - (accent * 14 + full * 14 * (HERO.strikeMul - 1) + arc * 7) * rigK,
+          // U-02: 26/14 -> 14/7
           lean: pose.lean + (accent * 2 + arc * 1.2) * rigK,
           headTilt: pose.headTilt - accent * 1.6 * rigK,
           shoulderTilt: (pose.shoulderTilt ?? 0) + (accent * 6 + full * 4) * rigK,
@@ -5086,14 +5197,14 @@ var Stickman = class _Stickman {
     } else if (opts.speaking && gesture === "pointR") {
       pose = POSES.pointR;
       const stU9 = opts.sentenceT ?? 1e9;
-      if (stU9 < 260) {
-        pose = blendPose(POSES.pointR, POSES.windup, Math.sin(stU9 / 260 * Math.PI) * 0.6);
+      if (stU9 < 200) {
+        pose = blendPose(POSES.pointR, POSES.windup, Math.sin(stU9 / 200 * Math.PI) * 0.35);
       }
     } else if (opts.speaking && gesture === "pointL") {
       pose = POSES.pointL;
       const stU9 = opts.sentenceT ?? 1e9;
-      if (stU9 < 260) {
-        pose = blendPose(POSES.pointL, POSES.windupL, Math.sin(stU9 / 260 * Math.PI) * 0.6);
+      if (stU9 < 200) {
+        pose = blendPose(POSES.pointL, POSES.windupL, Math.sin(stU9 / 200 * Math.PI) * 0.35);
       }
     } else if (opts.speaking && gesture === "think") {
       pose = POSES.think;
@@ -5656,9 +5767,127 @@ function take(pose, t, t0) {
   };
 }
 
-// src/lib/engine/stickman-v2.ts
+// src/lib/engine/arm-clarity.ts
 var D2R2 = Math.PI / 180;
+var PAD = 14;
+var wrap180 = (d) => (d % 360 + 540) % 360 - 180;
+function segDist(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const l2 = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2));
+  return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
+}
+function inHead(px, py, o, pad) {
+  const rx = o.headRx + pad, ry = o.headRy + pad;
+  return ((px - o.headCx) / rx) ** 2 + ((py - o.headCy) / ry) ** 2 < 1;
+}
+function inFaceZone(px, py, o, pad) {
+  if (!inHead(px, py, o, pad)) return false;
+  return py > o.headCy - (o.headRy + pad) * 0.22;
+}
+function fk(o, aU, aL) {
+  const ex = o.shX + Math.sin(aU * D2R2) * o.uArm;
+  const ey = o.shY + Math.cos(aU * D2R2) * o.uArm;
+  return {
+    ex,
+    ey,
+    hx: ex + Math.sin(aL * D2R2) * o.lArm,
+    hy: ey + Math.cos(aL * D2R2) * o.lArm
+  };
+}
+function ik(o, tx, ty, bend) {
+  const dx = tx - o.shX, dy = ty - o.shY;
+  const d = Math.max(12, Math.min(o.uArm + o.lArm - 2, Math.hypot(dx, dy)));
+  const base2 = Math.atan2(dx, dy);
+  const cosA = Math.max(-1, Math.min(1, (o.uArm * o.uArm + d * d - o.lArm * o.lArm) / (2 * o.uArm * d)));
+  const A = Math.acos(cosA);
+  const aU = base2 + bend * A;
+  const ex = o.shX + Math.sin(aU) * o.uArm;
+  const ey = o.shY + Math.cos(aU) * o.uArm;
+  const aL = Math.atan2(tx - ex, ty - ey);
+  return { aU: aU * 180 / Math.PI, aL: aL * 180 / Math.PI };
+}
+function applyArmClarity(pose, o) {
+  const aU0 = pose.rAU, aL0 = pose.rAL;
+  const f0 = fk(o, aU0, aL0);
+  const segIn = segDist(o.headCx, o.headCy, f0.ex, f0.ey, f0.hx, f0.hy) < Math.min(o.headRx, o.headRy) + PAD * 0.4;
+  const handIn = inFaceZone(f0.hx, f0.hy, o, PAD) || inFaceZone((f0.ex + f0.hx) / 2, (f0.ey + f0.hy) / 2, o, PAD * 0.6);
+  let aU = aU0, aL = aL0;
+  if ((handIn || segIn) && !o.preserveTarget) {
+    const dxh = f0.hx - o.shX, dyh = f0.hy - o.shY;
+    let tx = f0.hx, ty = f0.hy;
+    for (let s = 1; s <= 12; s++) {
+      const u = 1 + s * 0.12;
+      tx = o.shX + dxh * u;
+      ty = o.shY + dyh * u;
+      if (!inHead(tx, ty, o, PAD)) break;
+    }
+    const maxReach = (o.uArm + o.lArm) * 0.94;
+    const dTarget = Math.hypot(tx - o.shX, ty - o.shY);
+    if (dTarget > maxReach) {
+      tx = o.shX + (tx - o.shX) / dTarget * maxReach;
+      ty = o.shY + (ty - o.shY) / dTarget * maxReach;
+    }
+    const tryBend = (b) => {
+      const s = ik(o, tx, ty, b);
+      return { ...s, ey: o.shY + Math.cos(s.aU * D2R2) * o.uArm };
+    };
+    const down = tryBend(1).ey > tryBend(-1).ey ? tryBend(1) : tryBend(-1);
+    const crosses = (s) => {
+      const f = fk(o, s.aU, s.aL);
+      return f.ex > 6 && f.hx < -6 || f.ex < -6 && f.hx > 6;
+    };
+    let solved = down;
+    if (crosses(solved)) {
+      const other = tryBend(down === tryBend(1) ? -1 : 1);
+      if (!crosses(other)) solved = other;
+    }
+    const bad = (au, al) => {
+      const f = fk(o, au, al);
+      const inRawSkull = ((f.hx - o.headCx) / o.headRx) ** 2 + ((f.hy - o.headCy) / o.headRy) ** 2 < 1;
+      return inFaceZone(f.hx, f.hy, o, PAD) || inFaceZone((f.ex + f.hx) / 2, (f.ey + f.hy) / 2, o, PAD * 0.6) || inRawSkull || segDist(o.headCx, o.headCy, f.ex, f.ey, f.hx, f.hy) < Math.min(o.headRx, o.headRy) - 2;
+    };
+    const dU = wrap180(solved.aU - aU0);
+    const dL = wrap180(solved.aL - aL0);
+    if (!bad(aU0 + dU * 0.55, aL0 + dL * 0.55)) {
+      aU = aU0 + dU * 0.55;
+      aL = aL0 + dL * 0.55;
+    } else {
+      aU = solved.aU;
+      aL = solved.aL;
+    }
+  } else if (handIn && o.preserveTarget) {
+    const f = fk(o, aU0, aL0);
+    const fMidIn = inFaceZone((f.ex + f.hx) / 2, (f.ey + f.hy) / 2, o, PAD * 0.5);
+    if (fMidIn) aL = aL0 + (wrap180(aL0 - aU0) > 0 ? -18 : 18);
+  } else {
+    const rel0 = wrap180(aL0 - aU0);
+    const clamped0 = Math.max(-150, Math.min(150, rel0));
+    const crosses = (rel) => {
+      const f = fk(o, aU0, aU0 + rel);
+      return f.ex > 6 && f.hx < -6 || f.ex < -6 && f.hx > 6;
+    };
+    let mag = clamped0;
+    while (crosses(mag) && Math.abs(mag) > 30) mag -= Math.sign(mag) * 10;
+    aL = aU0 + mag;
+  }
+  return { ...pose, rAU: aU, rAL: aL };
+}
+function nearArmInFrontOfHead(pose, o) {
+  const f = fk(o, pose.rAU, pose.rAL);
+  const raised = f.hy < o.shY - 10;
+  const pad = PAD + 6;
+  const hx0 = Math.min(o.shX, f.ex, f.hx) - pad, hx1 = Math.max(o.shX, f.ex, f.hx) + pad;
+  const hy0 = Math.min(o.shY, f.ey, f.hy) - pad, hy1 = Math.max(o.shY, f.ey, f.hy) + pad;
+  const headBoxHit = hx1 > o.headCx - o.headRx - pad && hx0 < o.headCx + o.headRx + pad && hy1 > o.headCy - o.headRy - pad && hy0 < o.headCy + o.headRy + pad;
+  return raised && headBoxHit;
+}
+
+// src/lib/engine/stickman-v2.ts
+var D2R3 = Math.PI / 180;
 var INK_CONTOUR = "#20262F";
+var HAND_INK = "#DFD6BC";
+var HAND_INK_FAR = "#D9D0B6";
 var SCARF_MAIN = "#C0524A";
 var SCARF_DEEP = "#8C3530";
 var SHOW_FOB = true;
@@ -5977,11 +6206,11 @@ function drawnBone(ctx, x, y, ex, ey, w0, w1, col, bow) {
   ctx.closePath();
   ctx.fill();
 }
-function limb2(ctx, x, y, aUpper, aLower, lenU, lenL, w0, wJ, w1, col, lift = 0, jointK = 1) {
-  const mx = x + Math.sin(aUpper * D2R2) * lenU;
-  const my = y + Math.cos(aUpper * D2R2) * lenU;
-  let ex = mx + Math.sin(aLower * D2R2) * lenL;
-  let ey = my + Math.cos(aLower * D2R2) * lenL - lift;
+function limb2(ctx, x, y, aUpper, aLower, lenU, lenL, w0, wJ, w1, col, lift = 0, jointK = 1, rim = 0, rimCol = "#20262F") {
+  const mx = x + Math.sin(aUpper * D2R3) * lenU;
+  const my = y + Math.cos(aUpper * D2R3) * lenU;
+  let ex = mx + Math.sin(aLower * D2R3) * lenL;
+  let ey = my + Math.cos(aLower * D2R3) * lenL - lift;
   const minW = Math.min(wJ, w1);
   const thinStroke = minW < 5.5 || minW * boilRigScale < 4;
   const b1 = boilOff(thinStroke ? 2 : void 0);
@@ -6000,6 +6229,20 @@ function limb2(ctx, x, y, aUpper, aLower, lenU, lenL, w0, wJ, w1, col, lift = 0,
   const side1 = n1x * v2x + n1y * v2y < 0 ? 1 : -1;
   const n2x = -v2y / L2, n2y = v2x / L2;
   const side2 = n2x * v1x + n2y * v1y < 0 ? 1 : -1;
+  if (rim > 0) {
+    drawnBone(ctx, x, y, jx, jy, w0 * t0 + rim * 2, wJ * t0 + rim * 2, rimCol, side1 * BOW);
+    drawnBone(ctx, jx, jy, ex, ey, wJ * t1 + rim * 2, w1 * t1 + rim * 2, rimCol, side2 * BOW);
+    if (rawBend > 0.45) {
+      ctx.fillStyle = rimCol;
+      ctx.beginPath();
+      ctx.arc(jx, jy, wJ * 0.42 * jointK + rim, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = rimCol;
+    ctx.beginPath();
+    ctx.arc(ex, ey, w1 * 0.46 * t1 + rim, 0, Math.PI * 2);
+    ctx.fill();
+  }
   drawnBone(ctx, x, y, jx, jy, w0 * t0, wJ * t0, col, side1 * BOW);
   drawnBone(ctx, jx, jy, ex, ey, wJ * t1, w1 * t1, col, side2 * BOW);
   const inner = hexLerp(col, PALETTE.gold, 0.35);
@@ -6054,10 +6297,10 @@ function rrSub(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0, grip = 1, contour = true) {
-  const HAND_SCALE = 0.62;
+  const HAND_SCALE = 0.84;
   s *= HAND_SCALE;
   const tierFade = (rs, T) => clamp((rs - (T - 0.05)) / 0.1, 0, 1);
-  const a = forearmAngle * D2R2;
+  const a = forearmAngle * D2R3;
   s = rigScale < 0.85 ? Math.max(s, 12 / Math.max(0.5, rigScale)) : s;
   {
     ctx.save();
@@ -6123,7 +6366,7 @@ function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0,
     roundRect(ctx, -s * 0.42, -s * 0.34, s * 0.56, s * 0.7, s * 0.26);
     if (contour) {
       ctx.strokeStyle = INK_CONTOUR;
-      ctx.lineWidth = Math.max(1.6, 2.6 / rigScale);
+      ctx.lineWidth = Math.max(3.4, 5 / Math.max(0.9, rigScale));
       ctx.stroke();
     }
     ctx.restore();
@@ -6169,8 +6412,8 @@ function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0,
       const _fa = tierFade(rigScale, 1.25);
       const _ga0 = ctx.globalAlpha;
       ctx.globalAlpha = _ga0 * _fa;
-      for (const fy of [-0.33, -0.15, 0.03]) {
-        rrSub(ctx, s * 0.02, fy * s, s * 0.44, s * 0.13, s * 0.055);
+      for (const fy of [-0.36, -0.16, 0.04]) {
+        rrSub(ctx, s * 0, fy * s, s * 0.54, s * 0.17, s * 0.07);
       }
       ctx.globalAlpha = _ga0;
     }
@@ -6198,7 +6441,7 @@ function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0,
     roundRect(ctx, -s * 0.62, -s * 0.44, s * 0.84, s * 0.9, s * 0.4);
     if (contour) {
       ctx.strokeStyle = INK_CONTOUR;
-      ctx.lineWidth = Math.max(1.6, 2.6 / rigScale);
+      ctx.lineWidth = Math.max(3.4, 5 / Math.max(0.9, rigScale));
       ctx.stroke();
     }
     ctx.restore();
@@ -6217,7 +6460,7 @@ function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0,
     ctx.fill();
     if (contour) {
       ctx.strokeStyle = INK_CONTOUR;
-      ctx.lineWidth = Math.max(1.6, 2.6 / rigScale);
+      ctx.lineWidth = Math.max(3.4, 5 / Math.max(0.9, rigScale));
       ctx.stroke();
     }
     ctx.restore();
@@ -6271,7 +6514,7 @@ function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0,
     ctx.fill();
     if (contour) {
       ctx.strokeStyle = INK_CONTOUR;
-      ctx.lineWidth = Math.max(1.6, 2.6 / rigScale);
+      ctx.lineWidth = Math.max(3.4, 5 / Math.max(0.9, rigScale));
       ctx.stroke();
     }
     ctx.restore();
@@ -6300,7 +6543,7 @@ function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0,
   ctx.beginPath();
   roundRect(ctx, -s * 0.65, -s * 0.46, s * 1.3, s * 0.98, s * 0.44);
   ctx.restore();
-  if (rigScale >= 1.25) {
+  if (rigScale >= 1) {
     const fxc = x + Math.sin(a) * s * 0.58, fyc = y + Math.cos(a) * s * 0.58;
     const pxs = Math.sin(a + Math.PI / 2), pys = Math.cos(a + Math.PI / 2);
     for (const f of [-1, 0, 1]) {
@@ -6332,7 +6575,7 @@ function handGlyph(ctx, x, y, forearmAngle, s, col, rigScale = 1, mode = void 0,
   ctx.beginPath();
   roundRect(ctx, -s * 0.65, -s * 0.46, s * 1.3, s * 0.98, s * 0.44);
   ctx.strokeStyle = INK_CONTOUR;
-  ctx.lineWidth = Math.max(1.6, 2.6 / rigScale);
+  ctx.lineWidth = Math.max(3.4, 5 / Math.max(0.9, rigScale));
   ctx.stroke();
   ctx.restore();
   return;
@@ -6492,14 +6735,14 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     // seconds running. Pure function of the rig's own smear term.
     lean: (pose0.lean ?? 0) - (r.smear ?? 0) * 1.5
   };
-  const hipT = (pose.pelvisTilt ?? 0) * D2R2;
-  const shT = (pose.shoulderTilt ?? 0) * D2R2;
+  const hipT = (pose.pelvisTilt ?? 0) * D2R3;
+  const shT = (pose.shoulderTilt ?? 0) * D2R3;
   const U_LEG = 50, L_LEG = 46, TORSO = 84, U_ARM = 58, L_ARM = 54;
   const pelvisY = -U_LEG - L_LEG + pose.rootY;
   const hipRise = Math.sin(hipT) * 6.5;
   const hipLX = -6 * Math.cos(hipT), hipRX = 6 * Math.cos(hipT);
   const hipLY = pelvisY + hipRise, hipRY = pelvisY - hipRise;
-  const leanR2 = pose.lean * D2R2 + hipT * 0.5;
+  const leanR2 = pose.lean * D2R3 + hipT * 0.5;
   const leanR = leanR2;
   const neckX = Math.sin(leanR2) * TORSO;
   const neckY = (hipLY + hipRY) / 2 - Math.cos(leanR2) * TORSO;
@@ -6522,8 +6765,8 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
   const shoeWedge = (f, col, rotDeg = 0) => {
     ctx.save();
     ctx.translate(f.ex, f.ey - 4);
-    ctx.rotate(rotDeg * D2R2);
-    ctx.scale(scale < 1.4 ? 0.74 : 0.85, scale < 1.4 ? 0.74 : 0.85);
+    ctx.rotate(rotDeg * D2R3);
+    ctx.scale(1, 1);
     ctx.fillStyle = OUTFIT.trouser;
     ctx.beginPath();
     ctx.moveTo(-8.5, -3.2);
@@ -6534,8 +6777,18 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     ctx.quadraticCurveTo(6, -1.8, -8.5, -3.2);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = rgba(PALETTE.white, 0.92);
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(32,38,47,0.85)";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-8.5, -3.2);
+    ctx.quadraticCurveTo(-11.5, 2, -8.2, 6.4);
+    ctx.lineTo(15.5, 7.6);
+    ctx.quadraticCurveTo(22.5, 7.4, 24.2, 4.6);
+    ctx.quadraticCurveTo(24.8, 1.6, 19.5, 0.6);
+    ctx.quadraticCurveTo(6, -1.8, -8.5, -3.2);
+    ctx.stroke();
+    ctx.strokeStyle = rgba(PALETTE.white, 0.5);
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.moveTo(-7.2, 4.4);
     ctx.quadraticCurveTo(7.4, 5.8, 21.2, 4.2);
@@ -6574,8 +6827,8 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     const cl = pt.touch ? -(4 + hash01(seed * 3.7 + 2.1) * 4) : 40 + hash01(seed * 7.31 + 1.7) * 20;
     const shSceneX = cx + flipP * shXp * scale;
     const shSceneY = groundY + shYp * scale;
-    const ownAL = pose.rAL * D2R2;
-    const ownAU = pose.rAU * D2R2;
+    const ownAL = pose.rAL * D2R3;
+    const ownAU = pose.rAU * D2R3;
     const ownRx = shXp + Math.sin(ownAU) * U_ARM + Math.sin(ownAL) * L_ARM;
     const ownRy = shYp + Math.cos(ownAU) * U_ARM + Math.cos(ownAL) * L_ARM;
     const ownSceneX = cx + flipP * ownRx * scale;
@@ -6647,8 +6900,8 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
       if (pt.hand) pose.rHand = pt.hand;
     }
     {
-      const aUf = pose.rAU * D2R2;
-      const aLf = pose.rAL * D2R2;
+      const aUf = pose.rAU * D2R3;
+      const aLf = pose.rAL * D2R3;
       const hfx = shXp + Math.sin(aUf) * U_ARM + Math.sin(aLf) * L_ARM;
       const hfy = shYp + Math.cos(aUf) * U_ARM + Math.cos(aLf) * L_ARM;
       const hsxP = cx + flipP * hfx * scale;
@@ -6680,17 +6933,16 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
       farHand.ey,
       farAL,
       15,
-      farInk,
+      HAND_INK_FAR,
       scale,
       pose.lHand,
       grip,
       // FL (audit fix — ONE FINISH): the far hand drew bare while the near
       // hand carried the ink contour — two finishes on one figure, most
-      // visible at hero close-ups. V4's wrist-pocket problem is
-      // scale-dependent (the glyph's own masses cover the contour at hero
-      // size), so the contour fires at hero rigs only and the far hand
-      // stays bare at the working rigs where the pocket read lived.
-      scale >= 1.4
+      // visible at hero close-ups. U-03: the contour now fires from rig 1.0
+      // (the contour width law drops to 1.8px at working rigs so the wrist
+      // pocket read cannot return) and the glyph takes the U-03 hand tint.
+      scale >= 1
     );
     shoeWedge(farFoot, farInk, pose.lToe ?? 0);
     ctx.restore();
@@ -6705,11 +6957,11 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
   shoeWedge(nearFoot, ink, pose.rToe ?? 0);
   if ((r.legSmear ?? 0) > 0.12) {
     const lsm = clamp01(r.legSmear ?? 0);
-    const aU4 = pose.rLU * D2R2;
-    const aL4 = pose.rLL * D2R2;
+    const aU4 = pose.rLU * D2R3;
+    const aL4 = pose.rLL * D2R3;
     const fex = hipRX + Math.sin(aU4) * U_LEG + Math.sin(aL4) * L_LEG;
     const fey = hipRY + Math.cos(aU4) * U_LEG + Math.cos(aL4) * L_LEG - (pose.rLift ?? 0);
-    const swingAgo = aL4 - 34 * D2R2 * lsm;
+    const swingAgo = aL4 - 34 * D2R3 * lsm;
     const fpx = hipRX + Math.sin(aU4) * U_LEG + Math.sin(swingAgo) * L_LEG;
     const fpy = hipRY + Math.cos(aU4) * U_LEG + Math.cos(swingAgo) * L_LEG;
     ctx.save();
@@ -6761,8 +7013,8 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     const tnx = -tdy / tL, tny = tdx / tL;
     const chestBreathe = 1 + Math.sin(t / 2400 + seed * 3.1) * 0.04;
     const stoutK = scale < 2 ? 1.1 : 1;
-    const wH = (prof ? 20.6 : worker ? 19.4 : 17.7) * stoutK, wW = (prof ? 15.3 : worker ? 14.5 : 13) * stoutK;
-    const wC = (prof ? 28.3 : worker ? 27 : 26) * chestBreathe, wS = (prof ? 23.6 : worker ? 23 : 22.4) * chestBreathe;
+    const wH = (prof ? 24 : worker ? 22 : 21) * stoutK, wW = (prof ? 18 : worker ? 17 : 16.5) * stoutK;
+    const wC = (prof ? 34 : worker ? 32 : 33) * chestBreathe, wS = (prof ? 29 : worker ? 27.5 : 29.5) * chestBreathe;
     const rX = (h, w) => tdx * h + tnx * w;
     const rY = (h, w) => ty0 + tdy * h + tny * w;
     const lX = (h, w) => tdx * h - tnx * w;
@@ -6783,18 +7035,31 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     ctx.strokeStyle = INK_CONTOUR;
     ctx.lineWidth = 3.2;
     ctx.stroke();
+    if (prof) {
+      const psX = lX(0.58, wW * 0.92), psY = lY(0.58, wW * 0.92);
+      ctx.fillStyle = PALETTE.goldDisplay;
+      ctx.beginPath();
+      ctx.moveTo(psX - 6, psY - 2);
+      ctx.lineTo(psX + 6, psY - 2);
+      ctx.lineTo(psX, psY + 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = INK_CONTOUR;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
     if (!prof && !worker) {
       ctx.fillStyle = OUTFIT.vest;
       ctx.beginPath();
-      ctx.moveTo(rX(0.16, wW * 0.9), rY(0.16, wW * 0.9));
-      ctx.quadraticCurveTo(rX(0.44, wW * 0.94), rY(0.44, wW * 0.94), rX(0.7, wC * 0.82), rY(0.7, wC * 0.82));
-      ctx.quadraticCurveTo(rX(0.78, wC * 0.8), rY(0.78, wC * 0.8), rX(0.86, wS * 0.76), rY(0.86, wS * 0.76));
+      ctx.moveTo(rX(0.06, wW * 0.94), rY(0.06, wW * 0.94));
+      ctx.quadraticCurveTo(rX(0.44, wW * 1), rY(0.44, wW * 1), rX(0.7, wC * 0.92), rY(0.7, wC * 0.92));
+      ctx.quadraticCurveTo(rX(0.78, wC * 0.88), rY(0.78, wC * 0.88), rX(0.86, wS * 0.76), rY(0.86, wS * 0.76));
       ctx.lineTo(rX(0.8, wS * 0.28), rY(0.8, wS * 0.28));
       ctx.lineTo(rX(0.55, 1.5), rY(0.55, 1.5));
       ctx.lineTo(lX(0.8, wS * 0.28), lY(0.8, wS * 0.28));
       ctx.lineTo(lX(0.86, wS * 0.76), lY(0.86, wS * 0.76));
-      ctx.quadraticCurveTo(lX(0.78, wC * 0.8), lY(0.78, wC * 0.8), lX(0.7, wC * 0.82), lY(0.7, wC * 0.82));
-      ctx.quadraticCurveTo(lX(0.52, wW * 0.94), lY(0.52, wW * 0.94), lX(0.28, wW * 0.88), lY(0.28, wW * 0.88));
+      ctx.quadraticCurveTo(lX(0.78, wC * 0.88), lY(0.78, wC * 0.88), lX(0.7, wC * 0.92), lY(0.7, wC * 0.92));
+      ctx.quadraticCurveTo(lX(0.52, wW * 1), lY(0.52, wW * 1), lX(0.06, wW * 0.94), lY(0.06, wW * 0.94));
       ctx.closePath();
       ctx.fill();
       ctx.strokeStyle = INK_CONTOUR;
@@ -6803,8 +7068,8 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
       ctx.strokeStyle = INK_CONTOUR;
       ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.moveTo(lX(0.16, wW * 0.9), lY(0.16, wW * 0.9));
-      ctx.lineTo(rX(0.16, wW * 0.9), rY(0.16, wW * 0.9));
+      ctx.moveTo(lX(0.06, wW * 0.94), lY(0.06, wW * 0.94));
+      ctx.lineTo(rX(0.06, wW * 0.94), rY(0.06, wW * 0.94));
       ctx.stroke();
       ctx.fillStyle = INK_CONTOUR;
       for (const bh of [0.46, 0.6]) {
@@ -6842,7 +7107,6 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
         ctx.beginPath();
-        ctx.beginPath();
         ctx.moveTo(kx, ky - u);
         ctx.lineTo(kx, ky + u);
         ctx.moveTo(kx - u * 0.8, ky - u);
@@ -6872,10 +7136,10 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
       ctx.ellipse(tx0 + tdx * 0.04, ty0 + tdy * 0.05, wH * 1.08, wH * 0.74, Math.atan2(tdx, -tdy), 0, Math.PI * 2);
       ctx.fill();
       const trouserLeg = (hipX, hipY, aU, aL, lift2, wRoot, wKnee, wAnkle) => {
-        const kX = hipX + Math.sin(aU * D2R2) * U_LEG;
-        const kY = hipY + Math.cos(aU * D2R2) * U_LEG - lift2;
-        const aX = kX + Math.sin(aL * D2R2) * L_LEG;
-        const aY = kY + Math.cos(aL * D2R2) * L_LEG;
+        const kX = hipX + Math.sin(aU * D2R3) * U_LEG;
+        const kY = hipY + Math.cos(aU * D2R3) * U_LEG - lift2;
+        const aX = kX + Math.sin(aL * D2R3) * (L_LEG + 8);
+        const aY = kY + Math.cos(aL * D2R3) * (L_LEG + 8);
         const seg = (x0, y0, x1, y1, w0, w1) => {
           const dx = x1 - x0, dy = y1 - y0;
           const L = Math.hypot(dx, dy) || 1;
@@ -6891,8 +7155,11 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
           ctx.lineWidth = 2;
           ctx.stroke();
         };
-        seg(hipX, hipY - lift2 * 0.4, kX, kY, wRoot, wKnee);
         seg(kX, kY, aX, aY, wKnee * 0.9, wAnkle);
+        seg(hipX, hipY - lift2 * 0.4, kX, kY, wRoot, wKnee);
+        ctx.beginPath();
+        ctx.arc(kX, kY, wKnee * 0.98, 0, Math.PI * 2);
+        ctx.fill();
         ctx.strokeStyle = rgba(PALETTE.shadow, 0.45);
         ctx.lineWidth = 2.2;
         ctx.beginPath();
@@ -6907,8 +7174,8 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
         pose.rLL,
         pose.rLift ?? 0,
         IKr.legNear[0] * 0.62 + 3,
-        IKr.legNear[1] * 0.62 + 2.5,
-        IKr.legNear[2] * 0.62 + 2
+        IKr.legNear[1] * 0.66 + 3,
+        IKr.legNear[2] * 0.74 + 3.5
       );
       trouserLeg(
         hipLX,
@@ -6917,10 +7184,10 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
         pose.lLL,
         pose.lLift ?? 0,
         IKr.legFar[0] * 0.62 + 3,
-        IKr.legFar[1] * 0.62 + 2.5,
-        IKr.legFar[2] * 0.62 + 2
+        IKr.legFar[1] * 0.66 + 3,
+        IKr.legFar[2] * 0.74 + 3.5
       );
-      ctx.strokeStyle = ink;
+      ctx.strokeStyle = INK_CONTOUR;
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(lX(0.02, wH * 0.94), lY(0.02, wH * 0.94));
@@ -6933,7 +7200,7 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
       ctx.fill();
     }
     if (true) {
-      ctx.strokeStyle = ink;
+      ctx.strokeStyle = INK_CONTOUR;
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(lX(0.045, wH * 0.86), lY(0.045, wH * 0.86));
@@ -6987,7 +7254,7 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     const ky = neckY + 22;
     const swyTip = Math.sin(t / 760 + seed * 1.3 - 0.9) * 0.14 + (r.walkPhase !== void 0 ? Math.sin(t / 150 - 1.1) * 0.2 : 0);
     const tx = kx + Math.sin(0.8 + swyTip) * 19;
-    const ty = ky + 19;
+    const ty = ky + 11;
     const tailSeg = (x0, y0, x1, y1, w0, w1, col) => {
       ctx.strokeStyle = col;
       ctx.lineCap = "round";
@@ -7003,28 +7270,28 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
       ctx.lineTo(x1, y1);
       ctx.stroke();
     };
-    tailSeg(neckX, neckY + 6, kx, ky, 13, 9, rgba(SCARF_DEEP, 0.95));
-    tailSeg(kx, ky, tx, ty, 9, 5, rgba(SCARF_DEEP, 0.95));
-    tailSeg(neckX, neckY + 4, kx, ky - 1.5, 11.5, 8, SCARF_MAIN);
-    tailSeg(kx, ky - 1.5, tx, ty - 1.5, 8, 4.6, SCARF_MAIN);
-    ctx.strokeStyle = rgba(SCARF_DEEP, 0.85);
+    tailSeg(neckX, neckY + 6, kx, ky, 9, 6, rgba(r.scarfDeep ?? SCARF_DEEP, 0.95));
+    tailSeg(kx, ky, tx, ty, 6, 3.4, rgba(r.scarfDeep ?? SCARF_DEEP, 0.95));
+    tailSeg(neckX, neckY + 4, kx, ky - 1.5, 9.5, 6, r.scarfMain ?? SCARF_MAIN);
+    tailSeg(kx, ky - 1.5, tx, ty - 1.5, 6, 3, r.scarfMain ?? SCARF_MAIN);
+    ctx.strokeStyle = rgba(r.scarfDeep ?? SCARF_DEEP, 0.85);
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.moveTo(kx - 3, ky - 2);
     ctx.lineTo(kx + 3, ky + 1);
     ctx.stroke();
-    ctx.fillStyle = SCARF_MAIN;
+    ctx.fillStyle = r.scarfMain ?? SCARF_MAIN;
     roundRect(ctx, neckX - 13, neckY + 1, 26, 12, 6);
     ctx.fill();
-    ctx.strokeStyle = SCARF_DEEP;
+    ctx.strokeStyle = r.scarfDeep ?? SCARF_DEEP;
     ctx.lineWidth = 2.2;
     roundRect(ctx, neckX - 13, neckY + 1, 26, 12, 6);
     ctx.stroke();
-    ctx.fillStyle = SCARF_MAIN;
+    ctx.fillStyle = r.scarfMain ?? SCARF_MAIN;
     ctx.beginPath();
     ctx.ellipse(neckX, neckY + 12, 15, 9.5, leanR * 0.6, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = SCARF_DEEP;
+    ctx.strokeStyle = r.scarfDeep ?? SCARF_DEEP;
     ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.ellipse(neckX, neckY + 12, 15, 9.5, leanR * 0.6, 0, Math.PI * 2);
@@ -7051,26 +7318,26 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
       tLx2 = shX2 + dxA / dA * pulled;
       tLy2 = shY2 + dyA / dA * pulled;
     }
-    const ik = armIk(shX2, shY2, tLx2, tLy2, U_ARM, L_ARM, r.contact.bend ?? 1);
+    const ik2 = armIk(shX2, shY2, tLx2, tLy2, U_ARM, L_ARM, r.contact.bend ?? 1);
     if (r.contact.easeAt !== void 0) {
       const ep = clamp01((t - r.contact.easeAt) / 480);
       if (ep < 1) {
         const eb = easeOutCubic(ep);
-        pose.rAU = lerp2(pose.rAU, ik.aU, eb);
-        pose.rAL = lerp2(pose.rAL, ik.aL, eb);
+        pose.rAU = lerp2(pose.rAU, ik2.aU, eb);
+        pose.rAL = lerp2(pose.rAL, ik2.aL, eb);
         if (r.contact.hand) pose.rHand = r.contact.hand;
       } else {
-        pose.rAU = ik.aU;
-        pose.rAL = ik.aL;
+        pose.rAU = ik2.aU;
+        pose.rAL = ik2.aL;
         if (r.contact.hand) pose.rHand = r.contact.hand;
       }
     } else {
-      pose.rAU = ik.aU;
-      pose.rAL = ik.aL;
+      pose.rAU = ik2.aU;
+      pose.rAL = ik2.aL;
       if (r.contact.hand) pose.rHand = r.contact.hand;
     }
-    const hLx = shX2 + Math.sin(pose.rAU * D2R2) * U_ARM + Math.sin(pose.rAL * D2R2) * L_ARM;
-    const hLy = shY2 + Math.cos(pose.rAU * D2R2) * U_ARM + Math.cos(pose.rAL * D2R2) * L_ARM;
+    const hLx = shX2 + Math.sin(pose.rAU * D2R3) * U_ARM + Math.sin(pose.rAL * D2R3) * L_ARM;
+    const hLy = shY2 + Math.cos(pose.rAU * D2R3) * U_ARM + Math.cos(pose.rAL * D2R3) * L_ARM;
     const hsx = cx + flipS * hLx * scale;
     const hsy = groundY + hLy * scale;
     registerRect(
@@ -7136,14 +7403,17 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     ctx.restore();
   }
   const nearArmCol = limbInk;
+  const walkArm = r.walkPhase !== void 0;
+  const rAUd = walkArm ? Math.min(pose.rAU, 96) : pose.rAU;
+  const rALd = walkArm ? Math.min(pose.rAL, 112) : pose.rAL;
   if ((r.armSmear ?? 0) > 0.12) {
     const asm = clamp01(r.armSmear ?? 0);
-    const aU5 = (pose.rAU - 24 * asm) * D2R2;
-    const aL5 = (pose.rAL - 26 * asm) * D2R2;
+    const aU5 = (pose.rAU - 24 * asm) * D2R3;
+    const aL5 = (pose.rAL - 26 * asm) * D2R3;
     const shX3 = neckX + 4 + Math.sin(shT) * 4;
     const shY3 = neckY + 3 - Math.sin(shT) * 9 + shDrop;
-    const hex = shX3 + Math.sin(pose.rAU * D2R2) * U_ARM + Math.sin((pose.rAU + pose.rAL) * D2R2) * L_ARM;
-    const hey = shY3 + Math.cos(pose.rAU * D2R2) * U_ARM + Math.cos((pose.rAU + pose.rAL) * D2R2) * L_ARM;
+    const hex = shX3 + Math.sin(pose.rAU * D2R3) * U_ARM + Math.sin((pose.rAU + pose.rAL) * D2R3) * L_ARM;
+    const hey = shY3 + Math.cos(pose.rAU * D2R3) * U_ARM + Math.cos((pose.rAU + pose.rAL) * D2R3) * L_ARM;
     const hpX = shX3 + Math.sin(aU5) * U_ARM + Math.sin(aU5 + aL5) * L_ARM;
     const hpY = shY3 + Math.cos(aU5) * U_ARM + Math.cos(aU5 + aL5) * L_ARM;
     ctx.save();
@@ -7165,42 +7435,36 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     }
     ctx.restore();
   }
-  if (!r.contact && !r.prop && pose.rAL <= 155) {
-    const fsE = r.faceScale ?? 1.1;
-    const tR2 = (pose.lean + pose.headTilt) * D2R2;
-    const hcx = neckX + Math.sin(tR2) * 34;
-    const hcy = neckY - Math.cos(tR2) * 34;
-    const erx = 30 * fsE + 26, ery = 34 * fsE + 26;
-    const shAx = neckX + 4 + Math.sin(shT) * 4;
-    const shAy = neckY + 3 - Math.sin(shT) * 9 + shDrop;
-    const handAt = (au, al) => ({
-      x: shAx + Math.sin(au * D2R2) * U_ARM + Math.sin((au + al) * D2R2) * L_ARM,
-      y: shAy + Math.cos(au * D2R2) * U_ARM + Math.cos((au + al) * D2R2) * L_ARM
-    });
-    const inFace = (p2) => ((p2.x - hcx) / erx) ** 2 + ((p2.y - hcy) / ery) ** 2 < 1;
-    if (inFace(handAt(pose.rAU, pose.rAL))) {
-      for (let k = 1; k <= 24; k++) {
-        if (!inFace(handAt(pose.rAU - 1.2 * k, pose.rAL + 4 * k))) {
-          pose.rAU -= 1.2 * k;
-          pose.rAL += 4 * k;
-          break;
-        }
-      }
-    }
-  }
-  const hand = limb2(ctx, neckX + 4 + Math.sin(shT) * 4, neckY + 3 - Math.sin(shT) * 9 + shDrop, pose.rAU, pose.rAL, U_ARM, L_ARM, IKr.armNear[0], IKr.armNear[1], IKr.armNear[2], nearArmCol, 0, 0.92);
+  const fsE = r.faceScale ?? 1.1;
+  const HEAD_SHRINK_E = scale < 2 ? 0.8 : 0.88;
+  const armGeom = {
+    headCx: neckX + Math.sin((pose.lean + pose.headTilt) * D2R3) * 34,
+    headCy: neckY - Math.cos((pose.lean + pose.headTilt) * D2R3) * 34,
+    headRx: 35 * fsE * HEAD_SHRINK_E,
+    headRy: 42 * fsE * HEAD_SHRINK_E,
+    shX: neckX + 4 + Math.sin(shT) * 4,
+    shY: neckY + 3 - Math.sin(shT) * 9 + shDrop,
+    uArm: U_ARM,
+    lArm: L_ARM,
+    preserveTarget: r.contact !== void 0 || r.prop !== void 0
+  };
+  const clearedPose = applyArmClarity(pose, armGeom);
+  pose.rAU = clearedPose.rAU;
+  pose.rAL = clearedPose.rAL;
+  const zArmFront = nearArmInFrontOfHead(pose, armGeom);
+  const hand = limb2(ctx, neckX + 4 + Math.sin(shT) * 4, neckY + 3 - Math.sin(shT) * 9 + shDrop, rAUd, rALd, U_ARM, L_ARM, IKr.armNear[0], IKr.armNear[1], IKr.armNear[2], nearArmCol, 0, 0.92, INK_RIM.rim, INK_RIM.near);
   bbTouch(hand.ex, hand.ey, 18);
   if (r.kContact || r.contact) {
     if (scale >= 1.2) {
       ctx.fillStyle = rgba(PALETTE.shadow, 0.2);
       ctx.beginPath();
-      ctx.ellipse(hand.ex, hand.ey, 22, 9, Math.PI / 2 - pose.rAL * D2R2, 0, Math.PI * 2);
+      ctx.ellipse(hand.ex, hand.ey, 22, 9, Math.PI / 2 - pose.rAL * D2R3, 0, Math.PI * 2);
       ctx.fill();
     }
   }
-  handGlyph(ctx, hand.ex, hand.ey, pose.rAL, r.contact ? 19 : 16, ink, r.rigBase ?? scale, pose.rHand, grip);
+  handGlyph(ctx, hand.ex, hand.ey, pose.rAL, r.contact ? 19 : 16, HAND_INK, r.rigBase ?? scale, pose.rHand, grip);
   if (pose.rHand && pose.rHand.startsWith("count") && !prof) {
-    const aL = pose.rAL * D2R2;
+    const aL = pose.rAL * D2R3;
     const sx3 = neckX + 4 + Math.sin(shT) * 4;
     const sy3 = neckY + 3 - Math.sin(shT) * 9 + shDrop;
     const aU3 = pose.rAU * Math.PI / 180;
@@ -7220,8 +7484,8 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     notePropDraw("holdCard");
     const cardW = 64;
     ctx.save();
-    ctx.translate(hand.ex - cardW + 14, hand.ey - 26);
-    ctx.rotate(-0.12 + Math.sin(t / 900 + seed) * 0.02);
+    ctx.translate(hand.ex - cardW + 18, hand.ey - 76);
+    ctx.rotate(-0.14 + Math.sin(t / 900 + seed) * 0.06);
     ctx.fillStyle = PALETTE.card;
     roundRect(ctx, -4, -34, 64, 82, 8);
     ctx.fill();
@@ -7245,7 +7509,7 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     }
     ctx.restore();
     ctx.fillStyle = ink;
-    roundRect(ctx, hand.ex + 2, hand.ey - 38, 12, 34, 5);
+    roundRect(ctx, hand.ex + 2, hand.ey - 88, 12, 34, 5);
     ctx.fill();
   }
   if (r.prop === "coinStack") {
@@ -7347,8 +7611,8 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     }
     ctx.restore();
   }
-  const tiltR = (pose.lean + pose.headTilt) * D2R2;
-  const yawR = (pose.headYaw ?? 0) * D2R2;
+  const tiltR = (pose.lean + pose.headTilt) * D2R3;
+  const yawR = (pose.headYaw ?? 0) * D2R3;
   const headCX = neckX + Math.sin(tiltR) * (10 + 24);
   const headCY = neckY - Math.cos(tiltR) * (10 + 24);
   bbTouch(headCX, headCY, 31 * (r.faceScale ?? 1) + 6);
@@ -7396,7 +7660,7 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     const openShape = vmPre === "C" || vmPre === "E" || vmPre === "F" || vmPre === "H";
     jawOpen = openShape ? clamp01(r.talk ?? 0) : (r.talk ?? 0) > 0.55 ? ((r.talk ?? 0) - 0.55) / 0.45 : 0;
   }
-  const HEAD_SHRINK = scale < 2 ? 0.8 : 0.88;
+  const HEAD_SHRINK = scale < 2 ? 0.62 : 0.7;
   ctx.scale(faceS * HEAD_SHRINK * (1 - 0.12 * yawMag) * (1 + jawOpen * 0.04), faceS * HEAD_SHRINK * (1 - jawOpen * 0.04));
   ctx.rotate(tiltR * 0.6 + yawR * 0.45);
   ctx.fillStyle = rgba(PALETTE.shadow, 0.1);
@@ -7418,11 +7682,11 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
   if (prof) {
     ctx.fillStyle = becker ? scale < 1 ? "#F7EFD8" : "#FFFFFF" : inkDark;
     ctx.beginPath();
-    ctx.ellipse(hb.dx, 33, 15.5, 10.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(hb.dx, 37, 10.5, 6, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(-13 + hb.dx, 30 + hb.dy);
-    ctx.quadraticCurveTo(hb.dx, 50 + hb.dy, 13 + hb.dx, 30 + hb.dy);
+    ctx.moveTo(-9 + hb.dx, 34 + hb.dy);
+    ctx.quadraticCurveTo(hb.dx, 45 + hb.dy, 9 + hb.dx, 34 + hb.dy);
     ctx.fill();
   }
   if (headStroke > 0) {
@@ -7597,13 +7861,13 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
   const browEmo = surprise - concerned;
   const drawBrow = (dir) => {
     const bRaise = pose.browRaise * AMP.browTravelPx + browPump * 1;
-    const bAng = pose.browAngle * D2R2;
+    const bAng = pose.browAngle * D2R3;
     const x0 = dir * (8 + eyeDX), x1 = dir * (24 + eyeDX);
     const lift2 = (ivory ? 3.2 : 0) - 0.6;
     const y0 = -15.5 - lift2 - bRaise - dir * Math.tan(bAng) * 4.5;
     const y1 = -13.5 - lift2 - bRaise + dir * Math.tan(bAng) * 4.5;
     ctx.strokeStyle = becker ? faceInk : inkDark;
-    ctx.lineWidth = Math.max(smallHead ? 4.2 : 4.6, featureFloor(4.6), scale >= 1.5 ? 5 : 0);
+    ctx.lineWidth = Math.max(smallHead ? 4.2 : 4.6, featureFloor(4.6), scale >= 1.5 ? 5 : 0) * (prof ? 1.45 : 1);
     ctx.lineCap = "round";
     ctx.beginPath();
     ctx.moveTo(x0, y0);
@@ -7644,7 +7908,7 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     ctx.stroke();
   }
   if (prof) {
-    ctx.fillStyle = "rgba(255,255,255,0.5)";
+    ctx.fillStyle = "rgba(255,255,255,0.18)";
     ctx.beginPath();
     ctx.arc(-14 + eyeDX, -5.5, 15.5, 0, Math.PI * 2);
     ctx.fill();
@@ -7683,6 +7947,26 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     ctx.fill();
   }
   ctx.restore();
+  if (zArmFront) {
+    limb2(
+      ctx,
+      neckX + 4 + Math.sin(shT) * 4,
+      neckY + 3 - Math.sin(shT) * 9 + shDrop,
+      rAUd,
+      rALd,
+      U_ARM,
+      L_ARM,
+      IKr.armNear[0],
+      IKr.armNear[1],
+      IKr.armNear[2],
+      nearArmCol,
+      0,
+      0.92,
+      INK_RIM.rim,
+      INK_RIM.near
+    );
+    handGlyph(ctx, hand.ex, hand.ey, pose.rAL, r.contact ? 19 : 16, HAND_INK, r.rigBase ?? scale, pose.rHand, grip);
+  }
   ctx.restore();
   if (isSubject && FIG_BB.maxX > FIG_BB.minX) {
     const fc = frameContext();
@@ -7700,6 +7984,66 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
       r.subjectGroup
     );
   }
+}
+
+// src/lib/engine/upgrades.ts
+var D2R4 = Math.PI / 180;
+function semanticTone(tone) {
+  switch (tone) {
+    case "gold":
+      return { main: PALETTE.gold, vivid: PALETTE.goldDisplay, soft: PALETTE.goldWash };
+    case "down":
+      return { main: PALETTE.down, vivid: PALETTE.downVivid, soft: PALETTE.downSoft };
+    case "up":
+      return { main: PALETTE.up, vivid: PALETTE.upVivid, soft: PALETTE.upSoft };
+    case "muted":
+    case "neutral":
+    default:
+      return { main: "#55627B", vivid: "#8B95A8", soft: "#2A3549" };
+  }
+}
+function aimAt(pose, shoulderScene, target, flip = false) {
+  const dx = (target.x - shoulderScene.x) * (flip ? -1 : 1);
+  const dy = target.y - shoulderScene.y;
+  const bearing = Math.atan2(dx, Math.max(40, Math.abs(dy) + 120)) / D2R4;
+  const yaw = Math.max(-14, Math.min(14, bearing * 0.5));
+  return {
+    ...pose,
+    headYaw: (pose.headYaw ?? 0) + yaw,
+    lean: (pose.lean ?? 0) + yaw * 0.35
+  };
+}
+function noveltyBeats(groupDur, seed) {
+  const h = hashStr(seed);
+  const out = [];
+  if (groupDur < 4200) return out;
+  if (groupDur >= 4200) out.push({ at: groupDur * 0.3, kind: "verb-swap" });
+  if (groupDur >= 7e3) out.push({ at: groupDur * 0.52, kind: h < 0.5 ? "prop" : "accent-swap" });
+  if (groupDur >= 10500) out.push({ at: groupDur * 0.66, kind: "take" });
+  if (groupDur >= 12e3) out.push({ at: groupDur * 0.82, kind: "reframe" });
+  return out;
+}
+function retentionEvents(groupDur, sceneKey) {
+  const out = [];
+  if (groupDur < 4200) return out;
+  const kinds = groupDur >= 12e3 ? ["verb-swap", "accent-swap", "take", "accent-swap", "reframe"] : groupDur >= 8e3 ? ["verb-swap", "accent-swap", "take"] : ["verb-swap", "accent-swap"];
+  kinds.forEach((kind, i) => {
+    const base2 = (i + 1) / (kinds.length + 1) * groupDur;
+    const jitter = (hashStr(sceneKey + ":" + kind) - 0.5) * 600;
+    out.push({ at: Math.max(1200, Math.min(groupDur - 800, base2 + jitter)), kind });
+  });
+  return out;
+}
+function consumeRetentionEvents(g, handlers) {
+  const evs = retentionEvents(g.d, String(g.beat.scene.sceneKey));
+  for (const ev of evs) {
+    const dt = g.t - ev.at;
+    if (dt > 0 && dt < 420) handlers[ev.kind]?.();
+  }
+}
+function pacingGateLog(groupDur, sceneKey, fired) {
+  const need = Math.max(1, Math.floor(groupDur / 3500));
+  return fired >= need ? [] : [`PACING: ${sceneKey} fired ${fired}/${need} events in ${(groupDur / 1e3).toFixed(1)}s hold`];
 }
 
 // src/lib/engine/pivots.ts
@@ -7831,55 +8175,6 @@ var PIVOT_LINES = new Set(
   )
 );
 
-// src/lib/engine/upgrades.ts
-var D2R3 = Math.PI / 180;
-function semanticTone(tone) {
-  switch (tone) {
-    case "gold":
-      return { main: PALETTE.gold, vivid: PALETTE.goldDisplay, soft: PALETTE.goldWash };
-    case "down":
-      return { main: PALETTE.down, vivid: PALETTE.downVivid, soft: PALETTE.downSoft };
-    case "up":
-      return { main: PALETTE.up, vivid: PALETTE.upVivid, soft: PALETTE.upSoft };
-    case "muted":
-    case "neutral":
-    default:
-      return { main: "#55627B", vivid: "#8B95A8", soft: "#2A3549" };
-  }
-}
-function noveltyBeats(groupDur, seed) {
-  const h = hashStr(seed);
-  const out = [];
-  if (groupDur < 4200) return out;
-  if (groupDur >= 4200) out.push({ at: groupDur * 0.3, kind: "verb-swap" });
-  if (groupDur >= 7e3) out.push({ at: groupDur * 0.52, kind: h < 0.5 ? "prop" : "accent-swap" });
-  if (groupDur >= 10500) out.push({ at: groupDur * 0.66, kind: "take" });
-  if (groupDur >= 12e3) out.push({ at: groupDur * 0.82, kind: "reframe" });
-  return out;
-}
-function retentionEvents(groupDur, sceneKey) {
-  const out = [];
-  if (groupDur < 4200) return out;
-  const kinds = groupDur >= 12e3 ? ["verb-swap", "accent-swap", "take", "accent-swap", "reframe"] : groupDur >= 8e3 ? ["verb-swap", "accent-swap", "take"] : ["verb-swap", "accent-swap"];
-  kinds.forEach((kind, i) => {
-    const base2 = (i + 1) / (kinds.length + 1) * groupDur;
-    const jitter = (hashStr(sceneKey + ":" + kind) - 0.5) * 600;
-    out.push({ at: Math.max(1200, Math.min(groupDur - 800, base2 + jitter)), kind });
-  });
-  return out;
-}
-function consumeRetentionEvents(g, handlers) {
-  const evs = retentionEvents(g.d, String(g.beat.scene.sceneKey));
-  for (const ev of evs) {
-    const dt = g.t - ev.at;
-    if (dt > 0 && dt < 420) handlers[ev.kind]?.();
-  }
-}
-function pacingGateLog(groupDur, sceneKey, fired) {
-  const need = Math.max(1, Math.floor(groupDur / 3500));
-  return fired >= need ? [] : [`PACING: ${sceneKey} fired ${fired}/${need} events in ${(groupDur / 1e3).toFixed(1)}s hold`];
-}
-
 // src/lib/engine/scenes-text.ts
 function stewardText(g, x, opts = {}) {
   const { ctx, H, t, beatT, speaking, wordTimes, wordTexts } = g;
@@ -7920,6 +8215,13 @@ function stewardText(g, x, opts = {}) {
       p2 = { ...p2, rootY: (p2.rootY ?? 0) - Math.sin(sp * Math.PI) * 5 };
       settleSquash2 = Math.sin(sp * Math.PI);
     }
+  }
+  const tgtT = opts.pointAt ?? opts.contact;
+  if (tgtT && walkPhase === void 0) {
+    p2 = aimAt(p2, { x: ex + 4 * scale, y: groundY - 180 * scale }, {
+      x: tgtT.x + (tgtT.w ?? 160) / 2,
+      y: tgtT.y + (tgtT.h ?? 90) / 2
+    }, false);
   }
   logEvent(g.t - 20, g.t + 1350, speaking ? "steward-talk" : "steward-hold");
   if (opts.seat) {
@@ -7984,8 +8286,12 @@ function fitTitleBlock(ctx, text, maxW, maxH, size, weight, family, floor = 34) 
 function bg(g) {
   const { ctx, W, H, t, chapterTone } = g;
   const tone = chapterTone ?? "neutral";
-  paintBg(ctx, W, H, t, tone);
-  scenePlate(ctx, W, H, tone, 0.88, null, { furniture: false });
+  const noBeam = String(g.beat.scene.type ?? "") === "quoteCard";
+  paintBg(ctx, W, H, t, tone, { keyBeam: !noBeam });
+  scenePlate(ctx, W, H, tone, 0.88, null, { furniture: false, keyBeam: !noBeam });
+}
+function bigTextCentered(sceneKey) {
+  return hashStr(String(sceneKey ?? "")) < 0.34;
 }
 function bigTextScene(g) {
   const { ctx, W, H, t, s } = g;
@@ -7994,11 +8300,12 @@ function bigTextScene(g) {
   const n = lines.length;
   const size = n >= 3 ? 84 : n === 2 ? 92 : 100;
   const lh = size * 1.24;
-  const centerX = W * 0.6;
+  const centered = bigTextCentered(String(g.beat.scene.sceneKey ?? "")) && n <= 2;
+  const centerX = centered ? W * 0.5 : W * 0.6;
   const fitSize = (ln, base2) => {
     let fs = base2;
     setFont(ctx, fs, 800, FONT_DISPLAY);
-    const maxW = W * 0.72;
+    const maxW = centered ? W * 0.78 : W * 0.72;
     while (ctx.measureText(ln).width > maxW && fs > 52) {
       fs -= 2;
       setFont(ctx, fs, 800, FONT_DISPLAY);
@@ -8008,7 +8315,7 @@ function bigTextScene(g) {
   const lineSizes = lines.map((ln) => fitSize(ln, size));
   const lineHeights = lineSizes.map((fs) => fs * 1.24);
   const totalH = lineHeights.reduce((a, b) => a + b, 0);
-  const startY = H / 2 - totalH / 2 + lineHeights[0] * 0.5 + 10;
+  const startY = (centered ? H * 0.28 : H / 2) - totalH / 2 + lineHeights[0] * 0.5 + 10;
   const yOf = (i) => startY + lineHeights.slice(0, i).reduce((a, b) => a + b, 0);
   const landT = (n - 1) * 240 + 160;
   const slamShake = heroImpact(ctx, centerX, yOf(n - 1), t, landT, { r: 340, debris: 10, ring: n <= 2 });
@@ -8034,7 +8341,7 @@ function bigTextScene(g) {
   });
   declareOnScreenHeadline(lines.join(" "));
   const ua = clamp01((t - landT - 120) / 500);
-  if (ua > 0) {
+  if (ua > 0 && !centered) {
     const uw = Math.min(560, W * 0.36) * easeOutCubic(ua);
     ctx.strokeStyle = rgba(PALETTE.gold, 0.85);
     ctx.lineWidth = 5;
@@ -8069,14 +8376,24 @@ function bigTextScene(g) {
       ctx.restore();
     }
   }
-  stewardText(g, W * 0.152, {
-    // U-01: cleared the line-2 graze
-    scale: 1.7,
-    groundY: H * 0.72,
-    look: 0.72,
+  stewardText(g, centered ? W * 0.36 : W * 0.152, {
+    // F-07 (VFX review): the centered figure rises 1.12 -> 1.5 and anchors
+    // in the lower third at 0.36W — a presenter beside the statement, not a
+    // stamp under it. Head top clears the text band by ~20px; feet clear the
+    // 1-row caption pill (864) with the ground at 0.745H. Benchmark: the
+    // report's bigText flaw — premium statements humanize, not decorate.
+    scale: centered ? 1.5 : 1.7,
+    groundY: centered ? H * 0.745 : H * 0.72,
+    look: centered ? 0.5 : 0.72,
     gesture: s.gesture ?? void 0,
     entrance: s.entrance ?? void 0,
-    pointAt: {
+    pointAt: centered ? {
+      x: centerX - Math.min(560, W * 0.3),
+      y: yOf(n - 1) - size * 0.9,
+      w: Math.min(1120, W * 0.6),
+      h: size * 1.3,
+      hand: "point"
+    } : {
       // U-01: the fingertip aims beside the LONGEST line's left edge — a
       // fixed 560px offset landed the hand ON the wide statement lines.
       x: Math.min(centerX - 560, centerX - Math.max(...lineSizes.map((fs, i) => {
@@ -8172,7 +8489,8 @@ function stampCardScene(g) {
   })() : 0);
   const stewardMark = Math.min(cx - pw / 2 - 130, SUB_LEFT - 190);
   stewardText(g, stewardMark, {
-    scale: 1.45,
+    scale: 1.7,
+    // A10: the working register (was 1.45)
     groundY: H * 0.72,
     look: 0.72,
     // U3: the beat's gesture rides through (pe-myth2 = facepalm — the
@@ -8351,7 +8669,8 @@ function quoteCardScene(g) {
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
   stewardText(g, W * 0.152, {
     // U-01: cleared the line-2 graze
-    scale: 1.45,
+    scale: 1.7,
+    // A10: the working register (was 1.45)
     groundY: H * 0.72,
     look: 0.72,
     gesture: s.gesture ?? void 0,
@@ -8446,6 +8765,7 @@ function drawLayerIcon(ctx, kind, cx, cy, s) {
 function scorecardScene(g) {
   const { ctx, W, H, t, s } = g;
   bg(g);
+  const ct = g.sceneT;
   const focus = typeof s.focus === "number" ? s.focus : -1;
   ctx.save();
   ctx.globalAlpha = clamp01(t / 360);
@@ -8454,7 +8774,7 @@ function scorecardScene(g) {
   ctx.textAlign = "left";
   ctx.fillText("THE FIVE-LAYER TEST", W * 0.285, H * 0.135);
   if (focus >= 0) {
-    const chipA = clamp01((t - 500) / 380);
+    const chipA = clamp01((ct - 500) / 380);
     if (chipA > 0) {
       ctx.save();
       ctx.globalAlpha *= chipA;
@@ -8468,13 +8788,19 @@ function scorecardScene(g) {
   const topY = H * 0.165;
   const lw = W * 0.62;
   const lx = W * 0.285;
+  let truckX = 0;
+  if (focus === 2 || focus === 4) {
+    truckX = (focus === 2 ? 18 : -18) * Math.sin(Math.PI * clamp01(t / 2400));
+  }
+  ctx.save();
+  ctx.translate(truckX, 0);
   LAYERS.forEach((layer, i) => {
-    const ra = clamp01((t - 200 - i * 200) / 380);
+    const ra = clamp01((ct - 200 - i * 200) / 380);
     if (ra <= 0) return;
     const y = topY + i * (rowH + rowGap);
     const active = i === focus;
-    const passed = focus < 0 ? false : i <= focus;
-    const sup = slideUp(t - 200 - i * 200, 520, 28);
+    const passed = focus < 0 ? false : i < focus;
+    const sup = slideUp(ct - 200 - i * 200, 520, 28);
     ctx.save();
     ctx.globalAlpha = ra * sup.a;
     ctx.translate(0, sup.dy);
@@ -8500,7 +8826,7 @@ function scorecardScene(g) {
     ctx.fillStyle = active ? PALETTE.inkDeep : PALETTE.ink;
     ctx.textAlign = "left";
     ctx.fillText(layer.name, lx + 128, y + (active ? 42 : 44));
-    registerText(`layer:${i}`, lx + 8, y, lw - 16, rowH - 14);
+    registerText(`layer:${i}`, lx + 8 + truckX, y, lw - 16, rowH - 14);
     {
       const meter = active ? clamp01((t - 300) / 900) : passed ? 1 : 0;
       if (meter > 0) {
@@ -8526,7 +8852,7 @@ function scorecardScene(g) {
     }
     if (passed) {
       ctx.save();
-      ctx.globalAlpha = clamp01((t - 200 - i * 200 - 400) / 380);
+      ctx.globalAlpha = clamp01((ct - 200 - i * 200 - 400) / 380);
       ctx.strokeStyle = PALETTE.upVivid;
       ctx.lineWidth = 5;
       ctx.lineCap = "round";
@@ -8540,8 +8866,9 @@ function scorecardScene(g) {
     }
     ctx.restore();
   });
+  ctx.restore();
   if (focus === 4) {
-    const fa = clamp01((t - 1600) / 500);
+    const fa = clamp01((ct - 1600) / 500);
     if (fa > 0) {
       const footerY = H * 0.062 + 12;
       ctx.save();
@@ -8555,7 +8882,7 @@ function scorecardScene(g) {
       declareOnScreenHeadline("a plan is finished when all five are true");
     }
   } else if (focus < 0) {
-    const fa = clamp01((t - 1300) / 500);
+    const fa = clamp01((ct - 1300) / 500);
     if (fa > 0) {
       const footerY = H * 0.062 + 12;
       ctx.save();
@@ -8601,6 +8928,9 @@ function bg2(g, opts = {}) {
   scenePlate(ctx, W, H, tone, 0.8, chapterFamily(g.chapterIdx), { furniture: opts.furniture !== false });
 }
 var HOST_SCALE = 2.55;
+function hostGroupMirrored(sceneKey, chapterIdx) {
+  return hashStr(String(sceneKey ?? "") + chapterIdx) < 0.34;
+}
 var HOST_GROUND = (H) => H * 0.66;
 var HOST_X = (W, side) => side === "left" ? W * 0.215 : W * 0.775;
 function drawSteward(g, side, opts = {}) {
@@ -8608,6 +8938,11 @@ function drawSteward(g, side, opts = {}) {
   const seed = opts.seed ?? 3;
   const groundY = opts.groundY ?? HOST_GROUND(H);
   const scale = Math.min(opts.scale ?? HOST_SCALE, (groundY - 130) / 241);
+  {
+    const yCapH = groundY - 205 * scale;
+    if (opts.contact && opts.contact.y < yCapH) opts.contact = { ...opts.contact, y: yCapH };
+    if (opts.pointAt && opts.pointAt.y < yCapH) opts.pointAt = { ...opts.pointAt, y: yCapH };
+  }
   const faceBoost = opts.faceScale ?? (reactionAt(g.beat.scene.sceneKey, t, g.d) > 0.2 ? 1.28 : 1.1);
   let x = HOST_X(W, side) + (opts.xShift ?? 0);
   const blkIdx = opts.blockWalk ? stageStartIdx(g.sentenceId) : -1;
@@ -8618,6 +8953,8 @@ function drawSteward(g, side, opts = {}) {
   let walkPhase;
   const enterMs = opts.entrance === "walk" ? opts.walkMs ?? 1100 : 0;
   let arrivedPose = Stickman.poseAt(beatT, {
+    verbOwned: !!(opts.contact || opts.pointAt),
+    // U-KIT2f (FL-06): the host path obeys the same verb-ownership law
     gesture: opts.gesture ?? "present",
     speaking,
     seed,
@@ -8694,7 +9031,7 @@ function drawSteward(g, side, opts = {}) {
       const k5 = (st5 - 160) / 340;
       const over5 = k5 < 0.55 ? easeOutCubic(k5 / 0.55) * 1.22 : 1.22 - 0.22 * easeInOutSine(clamp01((k5 - 0.55) / 0.45));
       const rAUBase = pose.rAU ?? 0;
-      const rAUBoost = Math.min(16 * over5, Math.max(0, 76 - rAUBase));
+      const rAUBoost = Math.min(14 * over5, Math.max(0, 48 - rAUBase));
       pose = { ...pose, lean: (pose.lean ?? 0) + 5 * over5, rAU: rAUBase + rAUBoost, rAL: (pose.rAL ?? 0) + 12 * over5, rootY: (pose.rootY ?? 0) - 2.5 * over5, headTilt: (pose.headTilt ?? 0) - 3.5 * over5 };
     } else if (st5 < 920) {
       const dt5 = st5 - 500;
@@ -8704,6 +9041,15 @@ function drawSteward(g, side, opts = {}) {
   }
   logEvent(g.t - 20, g.t + 1350, speaking ? "host-talk" : "host-hold");
   subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.38);
+  {
+    const tgtA = opts.pointAt ?? opts.contact;
+    if (tgtA && walkPhase === void 0) {
+      pose = aimAt(pose, { x: x + 4 * scale, y: groundY - 180 * scale }, {
+        x: tgtA.x + (tgtA.w ?? 160) / 2,
+        y: tgtA.y + (tgtA.h ?? 90) / 2
+      }, side === "right");
+    }
+  }
   ctx.save();
   if (exitFade < 1) ctx.globalAlpha = exitFade;
   if (settleSquash2 > 0) {
@@ -8794,18 +9140,20 @@ function serifHeadline(ctx, text, x, y, maxW, size, p) {
 function hostScene(g) {
   const { ctx, W, H, t, s } = g;
   bg2(g);
-  const side = "left";
+  let side = "left";
   const HOST_STAGINGS = ["standard", "desk", "twoShot", "standard", "desk", "twoShot", "standard", "standard"];
   const mode = HOST_STAGINGS[g.chapterIdx % HOST_STAGINGS.length];
-  const colX = W * (mode === "twoShot" ? 0.44 : 0.42);
-  const colW = W * (mode === "twoShot" ? 0.5 : 0.52);
+  const mirror = mode === "standard" && hostGroupMirrored(String(g.beat.scene.sceneKey ?? ""), g.chapterIdx);
+  if (mirror) side = "right";
+  const colX = mirror ? W * 0.055 : W * (mode === "twoShot" ? 0.44 : 0.42);
+  const colW = mirror ? W * 0.6 : W * (mode === "twoShot" ? 0.5 : 0.52);
   const headY = H * 0.3;
   const deskMode = mode === "desk" || s.stage === "desk";
   const twoShot = mode === "twoShot" && s.stage !== "desk";
   if (twoShot) {
-    const p2x = W * 0.125;
+    const p2x = W * 0.14;
     const ground2 = H * 0.665;
-    const profRig = 1.9;
+    const profRig = 2.15;
     const react = reactionAt(g.beat.scene.sceneKey, t, g.d);
     const nodClock = Math.sin(t / 2400 + 1.3) * 0.5 + 0.5;
     const sT = g.sentenceT ?? 0;
@@ -8823,6 +9171,11 @@ function hostScene(g) {
       look: 0.55,
       // F01: he looks RIGHT, toward the host he is listening to
       scarf: true,
+      // VFX REVIEW P3 (SIGNATURE CAST): the prof wears the deep-teal scarf —
+      // a second accent color the film never uses on the Steward — so the
+      // two-shot reads as two different people at feed scale, not clones.
+      scarfMain: "#3E7C6F",
+      scarfDeep: "#2C5A50",
       faceScale: 1.1,
       variant: "prof",
       // U-8d round-3 (panel): the coffee mug plated the sub line's first
@@ -8846,7 +9199,8 @@ function hostScene(g) {
     // F01: in twoShot mode the host steps to 0.30W at a 2.4 rig — the
     // separated pair the staging law requires.
     scale: twoShot ? 2.4 : void 0,
-    xShift: twoShot ? W * 0.085 : deskMode ? W * 0.045 : 0,
+    xShift: twoShot ? W * 0.085 : deskMode ? W * 0.03 : 0,
+    // U1 iterate: the desk-edge shift keeps the hip envelope clear of the column
     satchel: false,
     // U-2.4 final (panel): the white board reads as a sticker on every staging — the bag retires; the desk beat keeps the desk silhouette itself
     // A16 (audit — THE FINGERTIP ON THE KICKER) + reviewer pass 2/3: the
@@ -8855,7 +9209,8 @@ function hostScene(g) {
     // The host beats use the CLEARANCE-BAND solve (enforce:false): the
     // fingertip holds 40-60px off the gutter rect — glyphs stay clear at
     // every camera.
-    pointAt: { x: colX - 150, y: headY + 40, w: 40, h: 120, hand: "point" },
+    // U7: the clearance gutter follows the column edge on the mirrored groups
+    pointAt: { x: mirror ? colX + colW + 110 : colX - 150, y: headY + 40, w: 40, h: 120, hand: "point" },
     blockWalk: true
   });
   if (s.kicker) {
@@ -8977,9 +9332,7 @@ function twinNumbersScene(g) {
         ns -= 1;
         setFont(ctx, ns, 600, FONT_UI);
       }
-      ctx.fillStyle = PALETTE.inkSoft;
-      ctx.textAlign = "left";
-      noteLines.forEach((ln, li) => ctx.fillText(ln, noteX, H * 0.245 + li * (ns + 12)));
+      noteLines.forEach((ln, li) => readableNote(ctx, ln, noteX + 22, H * 0.245 + li * (ns + 12), ns, "left"));
       registerText("twin:note", noteX, H * 0.245 - ns, noteW, noteLines.length * (ns + 12));
       ctx.strokeStyle = rgba(PALETTE.gold, 0.35);
       ctx.lineWidth = 2;
@@ -9059,8 +9412,8 @@ function twinNumbersScene(g) {
     aAt = -800;
     bAt = 400;
     const contactAt = 1600;
-    if (bt > contactAt && bt < contactAt + 360) {
-      const cp2 = easeInOutSine(clamp01((bt - contactAt) / 360));
+    if (bt > contactAt && bt < contactAt + 600) {
+      const cp2 = easeInOutSine(clamp01((bt - contactAt) / 600));
       const push = Math.sin(cp2 * Math.PI) * 40;
       const shAge = bt - contactAt;
       const shK = shAge >= 0 && shAge < 640 ? Math.exp(-shAge / 220) : 0;
@@ -9069,7 +9422,7 @@ function twinNumbersScene(g) {
       const shDx = shK > 0 ? (shH - 0.5) * 32 * shK : 0;
       ax += push + shDx;
       bx -= push + shDx;
-      const driftT = bt - contactAt - 360;
+      const driftT = bt - contactAt - 600;
       if (driftT > 0) {
         ax += Math.sin(driftT / 1700) * 5;
         bx -= Math.sin(driftT / 2100 + 1.1) * 5;
@@ -9077,6 +9430,17 @@ function twinNumbersScene(g) {
       if (t - contactAt < 640) {
         impactRing(ctx, (ax + bx) / 2, cy, t, contactAt, 320, 1.6, PALETTE.gold);
         sparkles(ctx, (ax + bx) / 2, cy - 40, t, contactAt, { count: 14, radius: 190 });
+      }
+      const flashAge = bt - contactAt;
+      if (flashAge >= 0 && flashAge < 140) {
+        const fa = 1 - clamp01(flashAge / 140);
+        ctx.save();
+        ctx.globalAlpha = fa * 0.9;
+        ctx.fillStyle = PALETTE.white;
+        ctx.beginPath();
+        ctx.arc((ax + bx) / 2, cy - 30, 6 + 10 * (1 - fa), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
     }
   }
@@ -9097,19 +9461,29 @@ function twinNumbersScene(g) {
     numeral(noteA, ax, aAt, 218, labelBound);
     if (bAt !== -1) numeral(noteB, bx, bAt, 218, labelBound);
     if (pulseA && (bAt === -1 || phase === "intro" || phase === "beside")) {
-      impactRing(ctx, ax, cy - 40, t, t - 60, 420, 1, PALETTE.gold);
-      sparkles(ctx, ax, cy - 60, t, t - 60, { count: 8, radius: 130 });
+      impactRing(ctx, ax, cy - 14, t, t - 60, 78, 1, PALETTE.gold);
+      sparkles(ctx, ax, cy - 40, t, t - 60, { count: 8, radius: 80 });
+    }
+    if (phase === "revealA" && (g.absT ?? 0) >= 12e3 && bAt === -1) {
+      const tA = clamp01(((g.absT ?? 0) - 12e3) / 700) * 0.3;
+      ctx.save();
+      ctx.globalAlpha = tA;
+      setFont(ctx, 218, 800, FONT_DISPLAY);
+      ctx.textAlign = "center";
+      ctx.fillStyle = noteB.tone === "down" ? PALETTE.downVivid : PALETTE.goldDisplay;
+      ctx.fillText(noteB.big, W * 0.715, cy + 218 * 0.34);
+      ctx.restore();
     }
   }
   if (phase === "intro" && t > 400) {
     const walkT = t - 400;
     const wx = lerp(-140, W * 0.235, easeOutCubic(clamp01(walkT / 1400)));
-    const arrived = Stickman.poseAt(t, { gesture: "present", speaking: false, seed: 5, rigScale: 1.55 });
+    const arrived = Stickman.poseAt(t, { gesture: "present", speaking: false, seed: 5, rigScale: 1.7 });
     const holdPose = walkT > 1400 ? blendPose(arrived, POSES.pointR, 0.52 * easeOutCubic(clamp01((walkT - 1400) / 500))) : arrived;
-    const w = walkIn(walkT, -140, wx, 1400, holdPose, 1.55, 5);
-    subjectHalo(ctx, wx, H * 0.7 - 130 * 1.55 * 0.6, 300 * 1.55 * 0.62, 0.38);
+    const w = walkIn(walkT, -140, wx, 1400, holdPose, 1.7, 5);
+    subjectHalo(ctx, wx, H * 0.7 - 130 * 1.7 * 0.6, 300 * 1.7 * 0.62, 0.38);
     logEvent(g.t - 20, g.t + 1350, "steward-walk");
-    drawStickmanV2(ctx, wx, H * 0.7, 1.55, t, {
+    drawStickmanV2(ctx, wx, H * 0.7, 1.7, t, {
       pose: w.pose,
       walkPhase: w.phase,
       look: 0.72,
@@ -9123,14 +9497,14 @@ function twinNumbersScene(g) {
     }, 5);
   }
   if (phase !== "intro") {
-    subjectHalo(ctx, W * 0.26, H * 0.72 - 130 * 1.5 * 0.6, 300 * 1.5 * 0.62, 0.38);
+    subjectHalo(ctx, W * 0.26, H * 0.72 - 130 * 1.7 * 0.6, 300 * 1.7 * 0.62, 0.38);
     const collideBt = phase === "collide" ? g.beatT : 0;
     const twinPose = Stickman.poseAt(beatT, {
       gesture: phase === "collide" ? collideBt < 1600 ? "crossed" : "present" : "present",
       speaking,
       seed: 5,
-      rigScale: 1.5,
-      // U5: screen-constant accent travel at this rig
+      rigScale: 1.7,
+      // A10: the working register (was 1.5)
       sentenceId: g.sentenceId,
       prevSentenceId: g.prevSentenceId,
       sentenceT: g.sentenceT,
@@ -9139,7 +9513,11 @@ function twinNumbersScene(g) {
       pointBias: "right"
     });
     logEvent(g.t - 20, g.t + 1350, speaking ? "steward-talk" : "steward-hold");
-    drawStickmanV2(ctx, W * 0.26, H * 0.72, 1.5, t, {
+    if (phase !== "intro") {
+      const twinTgt = phase === "collide" ? { x: (ax + bx) / 2, y: cy - 6 } : { x: ax - 64, y: cy - 6 };
+      Object.assign(twinPose, aimAt(twinPose, { x: W * 0.26 + 4 * 1.7, y: H * 0.72 - 180 * 1.7 }, twinTgt, false));
+    }
+    drawStickmanV2(ctx, W * 0.26, H * 0.72, 1.7, t, {
       pose: twinPose,
       look: 0.72,
       talk: speaking ? talkAt(beatT, wordTimes) : 0,
@@ -9160,7 +9538,7 @@ function twinNumbersScene(g) {
     if (mapA > 0) {
       ctx.save();
       ctx.globalAlpha = mapA;
-      setFont(ctx, 30, 700, FONT_UI);
+      setFont(ctx, 38, 700, FONT_UI);
       ctx.fillStyle = PALETTE.goldInk;
       ctx.textAlign = "right";
       const mapItems = ["three gaps", "the structures", "the prices", "the scorecard"];
@@ -9172,7 +9550,7 @@ function twinNumbersScene(g) {
         if (mi > 0) {
           ctx.fillStyle = rgba(PALETTE.gold, 0.7);
           ctx.beginPath();
-          ctx.arc(mx + 6, mapY - 10, 3.5, 0, Math.PI * 2);
+          ctx.arc(mx + 6, mapY - 12, 4, 0, Math.PI * 2);
           ctx.fill();
           mx -= 20;
           ctx.fillStyle = PALETTE.goldInk;
@@ -9190,9 +9568,9 @@ function twinNumbersScene(g) {
     ctx.textAlign = "center";
     setFont(ctx, 66, 800, FONT_DISPLAY);
     ctx.fillStyle = PALETTE.inkDeep;
-    ctx.fillText("Confident.", W * 0.575, H * 0.675);
+    ctx.fillText("Confident.", W * 0.575, H * 0.645);
     ctx.fillStyle = PALETTE.goldDisplay;
-    ctx.fillText("And unfinished.", W * 0.575, H * 0.675 + 56);
+    ctx.fillText("And unfinished.", W * 0.575, H * 0.645 + 56);
     ctx.restore();
   }
   if (phase === "verdict") {
@@ -9202,15 +9580,15 @@ function twinNumbersScene(g) {
     ctx.textAlign = "center";
     setFont(ctx, 54, 700, FONT_DISPLAY);
     ctx.fillStyle = PALETTE.inkDeep;
-    ctx.fillText("Not a documentation problem.", W * 0.575, H * 0.7);
+    ctx.fillText("Not a documentation problem.", W * 0.575, H * 0.655);
     ctx.fillStyle = PALETTE.goldDisplay;
-    ctx.fillText("A perception problem.", W * 0.575, H * 0.7 + 64);
+    ctx.fillText("A perception problem.", W * 0.575, H * 0.655 + 64);
     const rw = 360 * easeOutCubic(clamp01((t - 600) / 600));
     ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
     ctx.lineWidth = 3.5;
     ctx.beginPath();
-    ctx.moveTo(W * 0.575 - rw / 2, H * 0.7 + 106);
-    ctx.lineTo(W * 0.575 + rw / 2, H * 0.7 + 106);
+    ctx.moveTo(W * 0.575 - rw / 2, H * 0.655 + 106);
+    ctx.lineTo(W * 0.575 + rw / 2, H * 0.655 + 106);
     ctx.stroke();
     ctx.restore();
     declareOnScreenHeadline("not a documentation problem \u2014 a perception problem");
@@ -9297,7 +9675,7 @@ function takeawaysScene(g) {
     const da = clamp01((t - 500 - j * 140) / 420);
     if (da <= 0) return;
     ctx.save();
-    ctx.globalAlpha = da * 0.85;
+    ctx.globalAlpha = da;
     card(ctx, dockX, dockY, W * 0.135, 84, { r: 14 });
     ctx.beginPath();
     ctx.arc(dockX + 36, dockY + 42, 20, 0, Math.PI * 2);
@@ -9311,7 +9689,7 @@ function takeawaysScene(g) {
     ctx.textAlign = "center";
     ctx.fillText(String(j + 1), dockX + 36, dockY + 54);
     setFont(ctx, 34, 600, FONT_UI);
-    ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+    ctx.fillStyle = PALETTE.ink;
     ctx.textAlign = "left";
     const dockBound = W * 0.135 - 78;
     let dLabel = ttl;
@@ -9465,7 +9843,7 @@ function commentPromptScene(g) {
     const bt2 = t - 350 - i * 300;
     if (bt2 <= 0) return;
     const sup2 = slideUp(bt2, 560, 30);
-    const by = H * 0.296 + i * 122;
+    const by = H * 0.296 + i * 116;
     ctx.save();
     ctx.globalAlpha = sup2.a;
     ctx.translate(0, sup2.dy);
@@ -9542,7 +9920,7 @@ function endScreenScene(g) {
       ctx.restore();
     }
   }
-  const wt = clamp01((t - 500) / 400);
+  const wt = clamp01((t - 380) / 400);
   if (wt > 0) {
     ctx.save();
     ctx.globalAlpha = wt;
@@ -9570,7 +9948,7 @@ function endScreenScene(g) {
   const sa = clamp01((t - 700) / 450);
   {
     const stX = W * 0.545, stY = H * 0.196;
-    const stampA = clamp01((t - 800) / 500);
+    const stampA = clamp01((t - 400) / 500);
     if (stampA > 0) {
       ctx.save();
       ctx.globalAlpha = stampA;
@@ -9585,10 +9963,10 @@ function endScreenScene(g) {
       ctx.lineTo(stX + W * 0.3, stY + 18);
       ctx.stroke();
       FILM_CHAPTERS.forEach((cptName, ci) => {
-        const la = clamp01((t - 950 - ci * 130) / 380);
+        const la = clamp01((t - 550 - ci * 120) / 380);
         if (la <= 0) return;
         ctx.save();
-        ctx.globalAlpha = la;
+        ctx.globalAlpha = la * (0.84 + 0.16 * Math.sin(t / 1100 - ci * 0.55));
         const ry = stY + 64 + ci * 52;
         setFont(ctx, 34, 800, FONT_DISPLAY);
         ctx.fillStyle = rgba(PALETTE.gold, 0.85);
@@ -9600,16 +9978,6 @@ function endScreenScene(g) {
       });
       ctx.restore();
     }
-  }
-  if (t > 400) {
-    drawSteward(g, "right", {
-      gesture: "wave",
-      scale: 1.15,
-      xShift: -W * 0.02,
-      groundY: H * 0.885,
-      look: 0.72,
-      walkMs: 900
-    });
   }
   if (sa > 0) {
     ctx.save();
@@ -9691,7 +10059,7 @@ function bg3(g, opts = {}) {
   paintBg(ctx, W, H, t, tone);
   scenePlate(ctx, W, H, tone, 0.8, chapterFamily(g.chapterIdx), { furniture: opts.furniture !== false });
 }
-function heroRing(g, hx, hy, radius = 150) {
+function heroRing(g, hx, hy, radius = 110) {
   for (const nb of noveltyBeats(g.d, String(g.beat.scene.sceneKey))) {
     if (nb.kind !== "accent-swap" && nb.kind !== "take" && nb.kind !== "prop") continue;
     const dt = g.t - nb.at;
@@ -9739,9 +10107,12 @@ function steward(g, x, opts = {}) {
   const groundY = Math.min(opts.groundY ?? H * 0.68, H * 0.705);
   const look = opts.look ?? 0.72;
   const explicitGesture = opts.gesture;
-  const wantsRotation = !explicitGesture || explicitGesture === "present";
+  const wantsRotation = (!explicitGesture || explicitGesture === "present") && !opts.contact && !opts.pointAt;
+  const safeGesture = explicitGesture && explicitGesture.startsWith("count") && (opts.contact || opts.pointAt) ? "present" : explicitGesture;
   let pose = Stickman.poseAt(beatT, {
-    gesture: explicitGesture ?? "present",
+    gesture: safeGesture ?? "present",
+    verbOwned: !!(opts.contact || opts.pointAt),
+    // U-KIT2f (FL-06)
     speaking,
     seed,
     rigScale: scale,
@@ -9784,7 +10155,8 @@ function steward(g, x, opts = {}) {
     }
   }
   {
-    const tgt5 = opts.contact ?? (opts.pointAt ? { x: opts.pointAt.x + (opts.pointAt.w ?? 0) / 2, y: opts.pointAt.y + (opts.pointAt.h ?? 0) / 2 } : void 0);
+    const tgt5raw = opts.contact ?? (opts.pointAt ? { x: opts.pointAt.x + (opts.pointAt.w ?? 0) / 2, y: opts.pointAt.y + (opts.pointAt.h ?? 0) / 2 } : void 0);
+    const tgt5 = tgt5raw ? { ...tgt5raw, y: Math.max(tgt5raw.y, groundY - 205 * scale) } : void 0;
     if (tgt5) {
       const shX5 = x + 4 * scale;
       const shY5 = groundY - 180 * scale;
@@ -9795,6 +10167,14 @@ function steward(g, x, opts = {}) {
       pose = { ...pose, headYaw: (pose.headYaw ?? 0) + yaw5, lean: (pose.lean ?? 0) + yaw5 * 0.2 };
       pose = { ...pose, lean: Math.max(-6, Math.min(6, pose.lean ?? 0)) };
     }
+  }
+  {
+    const yCap = groundY - 205 * scale;
+    if (opts.contact && opts.contact.y < yCap) opts.contact = { ...opts.contact, y: yCap };
+    if (opts.pointAt && opts.pointAt.y < yCap) opts.pointAt = { ...opts.pointAt, y: yCap };
+  }
+  if (opts.contact || opts.pointAt) {
+    pose = { ...pose, lAU: Math.max(pose.lAU ?? 0, -14), lAL: Math.max(pose.lAL ?? 0, -18) };
   }
   const exitP = camState.exitCharP;
   let ex = x;
@@ -9909,8 +10289,15 @@ function statCardsScene(g) {
       if (HOLD_KEYS.has(String(g.beat.scene.sceneKey ?? "")) && variant === "ledger") variant = "hero";
     }
   }
+  const entranceFam = Math.floor(hashStr(String(g.beat.scene.sceneKey ?? "")) * 3);
+  const heroLabelFitRows = (() => {
+    const c0 = cards[0];
+    if (!c0) return 2;
+    setFont(ctx, 40, 500, FONT_UI);
+    return Math.max(1, wrapText(ctx, c0.label, heroW - 88, 40, 500).length);
+  })();
   const heroCy = variant === "hero" ? H * 0.32 : cy;
-  const heroCh = variant === "hero" ? 420 : ch;
+  const heroCh = variant === "hero" ? Math.max(330, Math.min(420, 44 + (String(cards[0]?.big ?? "").length > 5 ? 170 : 218) + 72 + Math.max(0, heroLabelFitRows - 1) * 48 + 58)) : ch;
   const cardX = (i) => x0 + i * (heroW + gap) - (variant === "diag" ? i * 70 : 0);
   const cardY = (i) => heroCy + (variant === "diag" ? i * 64 : 0);
   const drawNum = (num, x, y, size, color, align) => {
@@ -9984,10 +10371,28 @@ function statCardsScene(g) {
   }
   const holdItEarly = HOLD_KEYS.has(String(g.beat.scene.sceneKey ?? "")) && variant === "hero" && cards.length > 1;
   cards.forEach((c, i) => {
-    if (holdItEarly && variant === "hero" && i === 1) return;
+    if (holdItEarly && variant === "hero" && i === 1) {
+      const sx2 = cardX(1), sy2 = cardY(1);
+      const slotA = clamp01((ct - 500) / 500) * 0.52;
+      if (slotA > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = slotA;
+        ctx.fillStyle = rgba(PALETTE.card, 0.5);
+        roundRect(ctx, sx2, sy2, heroW, heroCh, 30);
+        ctx.fill();
+        ctx.setLineDash([10, 12]);
+        ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
+        ctx.lineWidth = 2.5;
+        roundRect(ctx, sx2 + 10, sy2 + 10, heroW - 20, heroCh - 20, 24);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+      return;
+    }
     const st = stagger(ct, i, 220, 680);
     if (st <= 0) return;
-    const sup = slideUp(ct - i * 220, 680, 42);
+    const sup = entranceFam === 1 ? dropSettle(ct - i * 220, 620, 20) : slideUp(ct - i * 220, 680, 42);
     const x = cardX(i);
     const y = cardY(i);
     const isHeroPlate = variant === "hero" && i === 0;
@@ -9998,7 +10403,7 @@ function statCardsScene(g) {
     ctx.translate(x, y);
     if (variant === "diag" && i === 1) ctx.rotate(-0.046);
     if (!isAnno) card(ctx, 0, 0, heroW, heroCh, { r: 30, glow: c.tone === "gold" ? rgba(PALETTE.gold, 0.14) : void 0, reg: { x, y: y + sup.dy } });
-    const barW = 120 * easeOutCubic(clamp01((ct - 400 - i * 220) / 500));
+    const barW = (entranceFam === 2 ? heroW - 88 : 120) * easeOutCubic(clamp01((ct - 400 - i * 220) / 500));
     if (!isAnno) {
       ctx.fillStyle = c.tone === "down" ? PALETTE.down : c.tone === "gold" ? PALETTE.gold : PALETTE.up;
       roundRect(ctx, 44, 44, barW, 8, 4);
@@ -10142,8 +10547,8 @@ function barsCompareScene(g) {
   assertLayout({ x: x0, y: 0, w: chartW, h: 1 }, "barsCompare chart", W);
   const fewBars = bars.length <= 2;
   const barTrack = fewBars ? 46 : 34;
-  const topY = fewBars ? H * 0.4 : H * 0.215;
-  const rowH = fewBars ? 168 : Math.min(108, H * 0.525 / Math.max(1, bars.length));
+  const topY = fewBars ? H * 0.4 : H * 0.235;
+  const rowH = fewBars ? 168 : Math.min(108, H * 0.505 / Math.max(1, bars.length));
   if (bars.length) {
     registerRect("bars-chart", x0 - 8, topY - 56, chartW + 16, bars.length * rowH + 56);
     declareHostContact("bars-chart");
@@ -10187,16 +10592,33 @@ function barsCompareScene(g) {
       setFont(ctx, 42, 800, FONT_DISPLAY);
       const label = b.big ?? `${b.value}%`;
       const lw = ctx.measureText(label).width;
-      const inside = bw > chartW * 0.86;
+      const spaceOut = x0 + chartW - bw - 24;
+      const inside = spaceOut < lw + 90;
+      const pctPull = (txt, px, py, al) => {
+        if (!txt.endsWith("%")) {
+          ctx.fillText(txt, px, py);
+          return;
+        }
+        const digits = txt.slice(0, -1);
+        const dw2 = ctx.measureText(digits).width;
+        const pw2 = ctx.measureText("%").width;
+        if (al === "left") {
+          ctx.fillText(digits, px, py);
+          ctx.fillText("%", px + dw2 - 4, py);
+        } else {
+          ctx.fillText("%", px, py);
+          ctx.fillText(digits, px - pw2 + 4, py);
+        }
+      };
       if (inside) {
         ctx.fillStyle = PALETTE.inkDeep;
         ctx.textAlign = "right";
-        ctx.fillText(label, Math.min(x0 + bw - 18, x0 + chartW - 18), y + barTrack / 2 + 15);
+        pctPull(label, Math.min(x0 + bw - 18, x0 + chartW - 18), y + barTrack / 2 + 15, "right");
       } else {
         ctx.fillStyle = col;
         ctx.textAlign = "left";
         const vx = Math.max(x0 + bw + 20, x0 + 130);
-        ctx.fillText(label, Math.min(vx, x0 + chartW - 60 - lw), y + barTrack / 2 + 15);
+        pctPull(label, Math.min(vx, x0 + chartW - 60 - lw), y + barTrack / 2 + 15, "left");
       }
       ctx.restore();
     }
@@ -10248,11 +10670,12 @@ function barsCompareScene(g) {
     const lb = bars[li];
     const ly = topY + li * rowH;
     const capX = x0 + Math.min(chartW, lb.value / yMax * chartW);
-    heroRing(g, capX + 78, ly + 66, 62);
+    heroRing(g, capX, ly + barTrack / 2, 46);
   }
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
 }
 function splitNumbersScene(g) {
+  const splitFam = Math.floor(hashStr(String(g.beat.scene.sceneKey ?? "")) * 3);
   const { ctx, W, H, t, s } = g;
   bg3(g);
   const stats = s.stats ?? [];
@@ -10264,12 +10687,17 @@ function splitNumbersScene(g) {
   const midX = (px1 + panelW + px2) / 2;
   if (stats.length > 0) {
     stats.slice(0, 2).forEach((st, i) => {
-      const sup = slideUp(t - i * 180, 420, 30);
+      const sup = splitFam === 1 ? dropSettle(t - i * 180, 460, 20) : slideUp(t - i * 180, 420, 30);
       if (sup.a <= 0) return;
       const x = i === 0 ? px1 : px2;
       ctx.save();
-      ctx.globalAlpha = sup.a * (isPunch ? 0.5 : 1);
+      ctx.globalAlpha = sup.a * (isPunch ? 0.16 : 1);
       ctx.translate(0, sup.dy);
+      if (isPunch) {
+        ctx.translate(x + panelW / 2, py + panelH / 2);
+        ctx.scale(0.82, 0.82);
+        ctx.translate(-(x + panelW / 2), -(py + panelH / 2));
+      }
       card(ctx, x, py, panelW, panelH, { r: 30, glow: st.tone === "gold" ? rgba(PALETTE.gold, 0.12) : void 0 });
       if (!isPunch) {
         setFont(ctx, 128, 800, FONT_DISPLAY);
@@ -10283,7 +10711,7 @@ function splitNumbersScene(g) {
         ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, x + panelW / 2, py + 248 + li * 44));
       } else {
         ctx.save();
-        ctx.globalAlpha = sup.a * 0.55;
+        ctx.globalAlpha = sup.a * 0.85;
         setFont(ctx, 96, 800, FONT_DISPLAY);
         ctx.textAlign = "center";
         ctx.fillStyle = st.tone === "down" ? PALETTE.downVivid : PALETTE.goldDisplay;
@@ -10378,7 +10806,7 @@ function curveScene(g) {
     [4, 44],
     [5, 31]
   ];
-  const xL = W * 0.315, yT = H * 0.175, cw = W * 0.58, chh = H * 0.4;
+  const xL = W * 0.315, yT = H * 0.175, cw = W * 0.58, chh = H * 0.345;
   const p = clamp01(t / 1700);
   lineChart(ctx, {
     x: xL,
@@ -10390,10 +10818,17 @@ function curveScene(g) {
     t,
     yFormat: "pct",
     showYAxis: true,
-    gridLines: 5,
+    gridLines: 6,
+    // F15: committed grid
     axisScale: 1.15,
     axisWeight: 600,
     axisColor: "rgba(195,201,212,0.95)",
+    xLabels: [
+      // F15: the x-axis the chart never had (the completion arc the VO narrates)
+      { at: 0, label: "documents", anchor: "start" },
+      { at: 2, label: "titling" },
+      { at: 5, label: "succession", anchor: "end" }
+    ],
     emphasizeLast: true
   });
   if (s.title) title(g, String(s.title), W * 0.3, H * 0.155, 1100);
@@ -10451,7 +10886,7 @@ function pieChartScene(g) {
   slices.forEach((sl, i) => {
     const la = clamp01((t - 600 - i * 340) / 420);
     if (la <= 0) return;
-    const ly = H * 0.3 + i * 128;
+    const ly = H * 0.3 + i * 150;
     ctx.save();
     ctx.globalAlpha = la;
     const col = sl.tone === "gold" ? PALETTE.goldDisplay : sl.tone === "sage" ? PALETTE.sage : sl.tone === "down" ? PALETTE.down : "#55627B";
@@ -10468,7 +10903,7 @@ function pieChartScene(g) {
     setFont(ctx, 36, 500, FONT_UI);
     ctx.fillStyle = PALETTE.inkSoft;
     const ls = wrapText(ctx, sl.label, W - 40 - (lx + 262), 36, 500);
-    ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, lx + 252, ly - 8 + li * 42));
+    ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, lx + 262, ly - 6 + li * 42));
     ctx.restore();
   });
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
@@ -10503,8 +10938,8 @@ function dotGridScene(g) {
     const cols = 14;
     const rows = Math.ceil(total / cols);
     const cw = fw / cols, chh = fh / rows;
-    const dotR = Math.min(cw, chh) * 0.36;
-    const hiR = dotR * 1.18;
+    const dotR = Math.min(cw, chh) * 0.26;
+    const hiR = Math.min(cw, chh) * 0.36;
     const brick = (row) => (row % 2 === 1 ? cw / 2 : 0) - cw / 4;
     for (let i = 0; i < total; i++) {
       const col = i % cols, row = Math.floor(i / cols);
@@ -10586,6 +11021,7 @@ var STACK_TIERS = [
 function stackDiagramScene(g) {
   const { ctx, W, H, t, s } = g;
   bg3(g, { furniture: false });
+  const ct = g.sceneT;
   const tier = typeof s.tier === "number" ? s.tier : 1;
   const cw = W * 0.52;
   const cx = W * 0.3;
@@ -10595,8 +11031,8 @@ function stackDiagramScene(g) {
   STACK_TIERS.forEach((tr, i) => {
     const visible = i === 0 ? true : tier >= 1;
     if (!visible) return;
-    const st = stagger(t - i * 500, 0, 0, 640);
-    const sup = slideUp(Math.max(120, t - i * 500), 640, 36);
+    const st = stagger(ct - i * 500, 0, 0, 640);
+    const sup = slideUp(Math.max(120, ct - i * 500), 640, 36);
     const y = topY + i * (rowH + 34);
     ctx.save();
     ctx.globalAlpha = sup.a;
@@ -10628,12 +11064,26 @@ function stackDiagramScene(g) {
     ctx.fillText(tr.name, cx + 152, y + 62);
     setFont(ctx, 32, 400, FONT_UI);
     ctx.fillStyle = rgba(PALETTE.ink, 0.82);
-    const ds = wrapText(ctx, tr.desc, cw - 200, 32, 400);
+    const ds = wrapText(ctx, tr.desc, cw - 330, 32, 400);
     ds.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, cx + 152, y + 108 + li * 40));
     registerText(`stack:${i}`, cx + 66, y + 8, cw - 86, 158);
     ctx.restore();
+    if (tier < 1 && i === 0) {
+      for (const gi of [1, 2]) {
+        const gy = topY + gi * (rowH + 34);
+        ctx.save();
+        ctx.globalAlpha = 0.44;
+        roundRect(ctx, cx, gy, cw, rowH, 14);
+        ctx.fillStyle = "#2C3B58";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(32,38,47,0.85)";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     if (i < 2 && tier >= 1) {
-      const fa = clamp01((t - (i + 1) * 500) / 400);
+      const fa = clamp01((ct - (i + 1) * 500) / 400);
       if (fa > 0) {
         ctx.save();
         ctx.globalAlpha = fa;
@@ -10655,7 +11105,7 @@ function stackDiagramScene(g) {
     }
   });
   if (tier === 0) {
-    const da = clamp01((t - 600) / 500);
+    const da = clamp01((ct - 600) / 500);
     if (da > 0) {
       ctx.save();
       ctx.globalAlpha = da;
@@ -10697,18 +11147,18 @@ function stackDiagramScene(g) {
     }
   }
   if (tier >= 1) {
-    const a = clamp01((t - 1500) / 500);
+    const a = clamp01((ct - 1500) / 500);
     if (a > 0) {
       ctx.save();
       ctx.globalAlpha = a;
-      const apx = W * 0.805, apy = H * 0.315;
-      const apw = Math.min(320, Math.round(ZONES.dataZone.x1 * W) - apx - 8);
+      const apx = W * 0.775, apy = H * 0.315;
+      const apw = Math.min(360, Math.round(ZONES.dataZone.x1 * W) - apx - 8);
       assertLayout({ x: apx, y: apy, w: apw, h: H * 0.22 }, "stack annotation", W);
       ctx.fillStyle = rgba(PALETTE.card, 0.62);
       const noteParts = ["the question every heir eventually asks \u2014", "answered once, in writing, above the legal layer"];
-      setFont(ctx, 30, 600, FONT_UI);
-      const noteLines = noteParts.flatMap((pt) => wrapText(ctx, pt, apw - 24, 30, 600));
-      const aph = 96 + noteLines.length * 40;
+      setFont(ctx, 34, 600, FONT_UI);
+      const noteLines = noteParts.flatMap((pt) => wrapText(ctx, pt, apw - 24, 34, 600));
+      const aph = 100 + noteLines.length * 44;
       ctx.fillStyle = rgba(PALETTE.card, 0.62);
       roundRect(ctx, apx, apy, apw, aph, 14);
       ctx.fill();
@@ -10724,17 +11174,17 @@ function stackDiagramScene(g) {
       ctx.stroke();
       let qFs = 40;
       setFont(ctx, qFs, 700, FONT_DISPLAY);
-      while (qFs > 30 && ctx.measureText("\u201CWhat is this money for?\u201D").width > apw - 30) {
+      while (qFs > 34 && ctx.measureText("\u201CWhat is this money for?\u201D").width > apw - 30) {
         qFs -= 2;
         setFont(ctx, qFs, 700, FONT_DISPLAY);
       }
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.textAlign = "center";
       ctx.fillText("\u201CWhat is this money for?\u201D", apx + apw / 2, apy + 62);
-      setFont(ctx, 30, 600, FONT_UI);
+      setFont(ctx, 34, 600, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
       ctx.textAlign = "left";
-      noteLines.forEach((ln, li) => ctx.fillText(ln, apx + 14, apy + 104 + li * 40, apw - 24));
+      noteLines.forEach((ln, li) => ctx.fillText(ln, apx + 14, apy + 108 + li * 44, apw - 24));
       ctx.restore();
       declareOnScreenHeadline("what is this money for");
     }
@@ -10835,7 +11285,7 @@ function balanceScaleScene(g) {
   pans.forEach((p, i) => {
     const active = i === 0 && side === "left" || i === 1 && side === "right";
     ctx.strokeStyle = rgba(PALETTE.gold, 0.95);
-    ctx.lineWidth = 6.5;
+    ctx.lineWidth = 8;
     for (const dx of [-56, 0, 56]) {
       ctx.beginPath();
       ctx.moveTo(p.x + dx * 0.36, 9);
@@ -10846,7 +11296,7 @@ function balanceScaleScene(g) {
     ctx.moveTo(p.x - 74, 118);
     ctx.quadraticCurveTo(p.x, 164, p.x + 74, 118);
     ctx.closePath();
-    ctx.fillStyle = active ? "rgba(212,178,110,0.22)" : "#2A3549";
+    ctx.fillStyle = active ? "rgba(228,196,126,0.85)" : "#2A3549";
     ctx.fill();
     ctx.strokeStyle = active ? PALETTE.goldDisplay : rgba(PALETTE.gold, 0.85);
     ctx.lineWidth = active ? 8 : 5;
@@ -10903,7 +11353,7 @@ function balanceScaleScene(g) {
     if (na > 0) {
       const slabW2 = 340, slabH2 = 172;
       const slabX2 = clamp(panEndX - slabW2 / 2 + (side === "left" ? 120 : -120), 24, W - slabW2 - 24);
-      const slabY2 = Math.min(H - 250, plateTopY + 118 * cs + 26);
+      const slabY2 = Math.min(H - 250, plateTopY + 118 * cs + 26, 776 - slabH2);
       ctx.save();
       ctx.globalAlpha = na;
       ctx.fillStyle = rgba(PALETTE.card, 0.78);
@@ -10978,10 +11428,10 @@ function stateMapScene(g) {
     ctx.fillStyle = PALETTE.inkDeep;
     ctx.textAlign = "center";
     ctx.fillText(code, x + pw / 2, py + 124);
-    setFont(ctx, 32, 600, FONT_UI);
+    setFont(ctx, 36, 600, FONT_UI);
     ctx.fillStyle = PALETTE.ink;
-    const ls = wrapText(ctx, rest, pw - 56, 32, 600);
-    ls.slice(0, 4).forEach((ln, li) => ctx.fillText(ln, x + pw / 2, py + 224 + li * 42));
+    const ls = wrapText(ctx, rest, pw - 40, 36, 600);
+    ls.slice(0, 4).forEach((ln, li) => ctx.fillText(ln, x + pw / 2, py + 224 + li * 44));
     registerText(`regime:${i}`, x + 24, py + 196, pw - 48, 168);
     ctx.restore();
     if (t - delay < 600 && t - delay > 0) {
@@ -10994,7 +11444,7 @@ function stateMapScene(g) {
       ctx.save();
       ctx.globalAlpha = a;
       const fed = "FEDERAL EXEMPTION 2026: $15M PER PERSON";
-      let fedSize = 24;
+      let fedSize = 34;
       setFont(ctx, fedSize, 600, FONT_UI);
       while (ctx.measureText(fed).width > W * 0.34 && fedSize > 34) {
         fedSize -= 1;
@@ -11017,18 +11467,18 @@ function stateMapScene(g) {
       const mx = x0 + i * (mw + mgap);
       const my = py + ph + 20;
       ctx.save();
-      ctx.globalAlpha = a2 * 0.92;
+      ctx.globalAlpha = a2 * 0.98;
       ctx.fillStyle = "rgba(26,35,52,0.85)";
-      roundRect(ctx, mx, my, mw, 80, 10);
+      roundRect(ctx, mx, my, mw, 92, 10);
       ctx.fill();
       ctx.strokeStyle = rgba(PALETTE.down, 0.55);
       ctx.lineWidth = 1.8;
-      roundRect(ctx, mx, my, mw, 80, 12);
+      roundRect(ctx, mx, my, mw, 92, 12);
       ctx.stroke();
-      setFont(ctx, 34, 800, FONT_DISPLAY);
+      setFont(ctx, 40, 800, FONT_DISPLAY);
       ctx.fillStyle = PALETTE.inkSoft;
       ctx.textAlign = "center";
-      ctx.fillText(String(st.code ?? String(st.label).slice(0, 2)), mx + mw / 2, my + 45);
+      ctx.fillText(String(st.code ?? String(st.label).slice(0, 2)), mx + mw / 2, my + 52);
       ctx.restore();
     });
   }
@@ -11056,7 +11506,8 @@ var TRIO = [
     // U3 (§P0): the chips ride the 34px label floor — the strings tighten
     // to fit the pill at that register; the full sentences stay in the
     // voice and the caption band.
-    chips: ["spousal gift", "access preserved", "the UHNW workhorse"],
+    chips: ["spousal gift", "access kept", "workhorse"],
+    // F21: one line at the 3-col bound
     what: "One spouse gifts into an irrevocable trust; the beneficiary spouse keeps indirect access. The workhorse of married UHNW planning.",
     verdict: "no step-up on gifts",
     prices: ["no step-up on gifted assets", "divorce or death can sever access", "mirror SLATs \u2192 Estate of Grace risk"]
@@ -11064,7 +11515,8 @@ var TRIO = [
   {
     code: "GRAT",
     name: "Grantor Retained Annuity Trust",
-    chips: ["asset + annuity", "growth above hurdle", "bets on outgrowth"],
+    chips: ["asset in", "annuity out", "growth bet"],
+    // F21
     what: "Transfer an asset, take back annuity payments; growth above the \xA77520 hurdle passes gift-tax-free. A bet on outperformance.",
     verdict: "miss hurdle \u2192 a zero",
     prices: ["miss the hurdle \u2192 a zero", "death in term \u2192 snaps back into the estate", "the remainder carries no step-up"]
@@ -11072,7 +11524,8 @@ var TRIO = [
   {
     code: "DAPT",
     name: "Domestic Asset Protection Trust",
-    chips: ["AK \xB7 NV \xB7 SD \xB7 WY", "you stay beneficiary", "shields creditors"],
+    chips: ["AK NV SD WY", "you stay in", "creditor shield"],
+    // F21
     what: "An irrevocable trust (AK \xB7 NV \xB7 SD \xB7 WY) where you stay a discretionary beneficiary \u2014 shielded from future creditors, proactively.",
     verdict: "court-dependent",
     prices: ["only as strong as the court that respects it", "In re Huber: Washington law voided an Alaska trust", "post-claim transfers \u2192 fraudulent conveyance"]
@@ -11086,6 +11539,7 @@ function trioColumnsScene(g) {
   const isSummary = s.summary === true;
   const chipProp = s.chip;
   const TRIO_FLOWS = {
+    // U10: flows gain a fourth THE PRICE node
     SLAT: { nodes: ["SPOUSE A", "THE TRUST", "SPOUSE B"], caption: "gift in \xB7 access preserved", short: ["A", "TRUST", "B"] },
     GRAT: { nodes: ["ASSET IN", "ANNUITY OUT", "REST TO HEIRS"], caption: "growth above the \xA77520 hurdle passes", short: ["IN", "OUT", "HEIRS"] },
     DAPT: { nodes: ["YOU", "THE TRUST", "CREDITORS BLOCKED"], caption: "discretionary \xB7 future-proofed", short: ["YOU", "TRUST", "BLOCKED"] }
@@ -11109,7 +11563,7 @@ function trioColumnsScene(g) {
       const walkFrom = g.sceneT < 1400 ? Math.max(120, x0 - 380) : void 0;
       const nbs = noveltyBeats(g.d, String(g.beat.scene.sceneKey));
       const verbSwaps = nbs.filter((nb) => nb.kind === "verb-swap" && g.t >= nb.at).length;
-      const gestures = ["present", "thumbUp", "shrug"];
+      const gestures = ["present", "pointR", "shrug"];
       steward(g, mark, {
         scale: 1.7,
         groundY: H * 0.72,
@@ -11218,40 +11672,47 @@ function trioColumnsScene(g) {
       });
       ctx.restore();
     }
-    if (!isPrice && !isSummary) {
+    if (!isSummary) {
       const flow = TRIO_FLOWS[tr.code];
       const cardBottom = topY + lift + chh;
-      const avail = cardBottom - 20 - (chipBottom + 16);
+      const bandBottom = isPrice ? priceZoneTop - 12 : cardBottom - 20;
+      const avail = bandBottom - (chipBottom + 16);
       const band = avail;
-      const bhPre = Math.min(84, avail - 26);
+      const bhPre = Math.min(avail >= 150 ? 120 : 84, avail - 26);
       const bandY = chipBottom + 16 + Math.max(0, (avail - bhPre - 26) / 2);
       if (flow && band >= 96) {
         const fa = clamp01((t - delay - 700) / 420);
         if (fa > 0) {
           ctx.save();
-          ctx.globalAlpha = fa * (active ? 1 : 0.55);
+          ctx.globalAlpha = fa * (active ? 1 : 0.55) * (isPrice ? 0.45 : 1);
           const order = splitMirror ? [2, 1, 0] : [0, 1, 2];
           const inset = 24;
           const compactFlow = cw < 640;
-          const bw = Math.max(140, Math.min(190, (cw - inset * 2) / 3 - 24));
-          const bh = Math.min(84, band - 26);
+          const priceFits = band >= 112;
+          const bw = Math.max(140, Math.min(190, (cw - inset * 2) / (priceFits ? 4 : 3) - 24));
+          const bh = Math.min(priceFits ? 112 : 84, band - 26);
           const midLift = -10;
-          const nxs = order.map((oi) => x + inset + oi * ((cw - inset * 2 - bw) / 2));
+          const nodePitch = (cw - inset * 2 - bw) / (priceFits ? 3 : 2);
+          const nxs = order.map((oi) => x + inset + oi * nodePitch);
+          const priceNx = x + inset + 3 * nodePitch;
           const ny = bandY + bh / 2;
           ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
           ctx.lineWidth = 3;
           ctx.lineCap = "round";
-          for (let ai = 0; ai < 2; ai++) {
-            const ax0 = nxs[ai] + bw + 4, ax1 = nxs[ai + 1] - 4;
+          const arrowCount = priceFits ? 3 : 2;
+          for (let ai = 0; ai < arrowCount; ai++) {
+            const arrowTgt = ai === 2 ? priceNx : nxs[ai + 1];
+            const ax0 = nxs[ai] + bw + 8, ax1 = arrowTgt - 8;
             const ay = ny + (ai === 0 ? midLift : 0) * 0.5;
+            ctx.lineWidth = 4;
             ctx.beginPath();
             ctx.moveTo(ax0, ay);
-            ctx.lineTo(ax1 - 8, ay);
+            ctx.lineTo(ax1 - 10, ay);
             ctx.stroke();
             ctx.beginPath();
-            ctx.moveTo(ax1 - 8, ay - 5);
+            ctx.moveTo(ax1 - 10, ay - 7);
             ctx.lineTo(ax1, ay);
-            ctx.lineTo(ax1 - 8, ay + 5);
+            ctx.lineTo(ax1 - 10, ay + 7);
             ctx.stroke();
           }
           if (compactFlow) {
@@ -11283,6 +11744,7 @@ function trioColumnsScene(g) {
               const bx = nxs[ni];
               const by = ny - bh / 2 + (ni === 1 ? midLift : 0);
               ctx.fillStyle = ni === 1 ? "rgba(201,162,94,0.16)" : "rgba(34,44,63,0.88)";
+              void priceNx;
               roundRect(ctx, bx, by, bw, bh, 10);
               ctx.fill();
               ctx.strokeStyle = ni === 1 ? "rgba(228,196,126,0.75)" : "rgba(201,162,94,0.35)";
@@ -11301,6 +11763,22 @@ function trioColumnsScene(g) {
               ctx.fillText(l1, bx + bw / 2, by + bh / 2 - 8);
               if (l2) ctx.fillText(l2, bx + bw / 2, by + bh / 2 + 24);
             });
+            {
+              const pbx = priceNx;
+              const pby = ny - bh / 2;
+              ctx.fillStyle = "rgba(196,89,79,0.16)";
+              roundRect(ctx, pbx, pby, bw, bh, 10);
+              ctx.fill();
+              ctx.strokeStyle = "rgba(227,118,107,0.7)";
+              ctx.lineWidth = 1.8;
+              ctx.stroke();
+              setFont(ctx, 30, 700, FONT_UI);
+              ctx.fillStyle = PALETTE.downVivid;
+              ctx.textAlign = "center";
+              ctx.fillText("THE", pbx + bw / 2, pby + bh / 2 - 8);
+              ctx.fillText("PRICE", pbx + bw / 2, pby + bh / 2 + 24);
+              ctx.textAlign = "left";
+            }
             setFont(ctx, 34, 600, FONT_UI);
             ctx.fillStyle = PALETTE.goldInk;
             ctx.textAlign = "center";
@@ -11661,7 +12139,7 @@ function cameraV2(ctx, gt, groupDur, sceneType, chapterIdx, groupIdx, sceneKey, 
         camScale *= 1 - 0.012 * exitP;
       }
       if (exitStyle === 3) {
-        charExit = e;
+        charExit = sceneType === "host" && hostGroupMirrored(sceneKey, chapterIdx) ? 0 : e;
         camX -= 26 * easeInQuad(exitP);
         camScale *= 1 - 0.012 * exitP;
       }
@@ -12006,7 +12484,8 @@ function drawFrame(ctx, tl, tMs, opts) {
     }
   }
   const isHostScene = beat.beat.scene.type === "host";
-  const isOneRowScene = isHostScene || beat.beat.scene.type === "splitNumbers" || beat.beat.scene.type === "endScreen";
+  const isCenteredStatement = beat.beat.scene.type === "bigText" && Array.isArray(beat.beat.scene.lines) && beat.beat.scene.lines.length <= 2 && bigTextCentered(String(beat.beat.scene.sceneKey ?? ""));
+  const isOneRowScene = isHostScene || beat.beat.scene.type === "splitNumbers" || beat.beat.scene.type === "endScreen" || beat.beat.scene.type === "twinNumbers" || isCenteredStatement;
   const isStatementType = beat.beat.scene.type === "bigText" || beat.beat.scene.type === "stampCard" || beat.beat.scene.type === "scorecard";
   const isDataScene = !isHostScene && !isStatementType && [
     "statCards",
@@ -12108,7 +12587,6 @@ function drawIdleFrame(ctx, tMs, channelName) {
   ctx.save();
   ctx.scale(sx, sy);
   paintBg(ctx, 1920, 1080, tMs);
-  bokehField(ctx, 1920, 1080, tMs, { intensity: 1, seed: 5, gold: 0.55 });
   ctx.restore();
   ctx.save();
   ctx.scale(sx, sy);
@@ -13295,7 +13773,7 @@ function getSharedAudioContext() {
   return w.__mixAudioCtx;
 }
 
-// node_modules/mp4-muxer/build/mp4-muxer.mjs
+// ../btd-deps/node_modules/mp4-muxer/build/mp4-muxer.mjs
 var __accessCheck = (obj, member, msg) => {
   if (!member.has(obj))
     throw TypeError("Cannot " + msg);
