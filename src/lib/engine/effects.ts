@@ -16,6 +16,10 @@ import { AMP, HERO, K3D } from './perception';
 // groupDur) so scrub-determinism is preserved exactly.
 export const camState = {
   dx: 0, dy: 0, scale: 1,
+  /** F-19 (THE CARD OWNS THE FRAME): 0..1 veil while a chapter card is up —
+   *  the incoming scene's host draws at 1-veil alpha so the overlay never
+   *  traps a half-veiled figure. Published by director.drawFrame. */
+  cardVeil: 0,
   /** PHASE 3 (audit §8 — THE CHARACTER EXIT): the fourth exit grammar.
    *  director.cameraV2 publishes the exit progress (0..1) when the group's
    *  rotation lands on exitStyle 3; scenes-host walks the host OFF the

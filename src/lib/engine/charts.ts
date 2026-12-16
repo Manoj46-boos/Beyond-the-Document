@@ -29,6 +29,8 @@ export interface SeriesSpec {
   name: string;
   tone?: string;
   points: [number, number][];
+  /** F-13: draw the area ramp under the line (the metaphor gets mass). */
+  area?: boolean;
 }
 
 export interface Annotation {
@@ -434,6 +436,21 @@ export function lineChart(ctx: CanvasRenderingContext2D, opts: LineChartOpts): v
           y: lastVis.y + (pts[nVisible].y - lastVis.y) * f,
         }];
       }
+    }
+    // F-13: the AREA RAMP — a vertical gradient of the tone from the
+    // line down to the plot floor, filled WITH the arc-length reveal so
+    // the shape grows exactly with the stroke (scrub-safe, one path).
+    if (s.area && vis.length >= 2) {
+      const grad = ctx.createLinearGradient(0, y, 0, y + h);
+      grad.addColorStop(0, rgba(strokeCol, 0.20));
+      grad.addColorStop(1, rgba(strokeCol, 0.02));
+      ctx.beginPath();
+      ctx.moveTo(vis[0].x, y + h);
+      for (const vpt of vis) ctx.lineTo(vpt.x, vpt.y);
+      ctx.lineTo(vis[vis.length - 1].x, y + h);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
     }
     // glow underlay
     // PHASE-0 (report §6, Fix 3 — chartJourney RMS 26.9, flat-frame flag):

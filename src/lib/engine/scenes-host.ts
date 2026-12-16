@@ -13,6 +13,8 @@ import {
 import { subjectHalo, impactRing, sparkles, microShake, slideUp, popIn, camState, drawEmblem3D, logEvent } from './effects';
 import { sourceTag, wrapText } from './charts';
 import { Stickman, walkIn, POSES, blendPose, type Pose } from './stickman';
+import { clampFigureX, LAYOUT } from './upgrade/style'; // F-08: the clip law
+import { payoffLock } from './upgrade/character'; // F-04: the payoff gesture ban
 import { aimAt } from './upgrades'; // U-01 (VFX review): the eyeline grammar wired at the point choke point
 import { drawStickmanV2, talkAt } from './stickman-v2';
 import { stageStartIdx, stageMoves } from './pivots';
@@ -106,8 +108,10 @@ function drawSteward(
   // the stacked boost read bobblehead-adjacent at the 2.55 hero rig; the mouth still READS.
   const faceBoost = opts.faceScale ?? (reactionAt(g.beat.scene.sceneKey, t, g.d) > 0.2 ? 1.28 : 1.1);
 
-  // entrance — a real walk (eased distance, feet planted) or a rise
-  let x = HOST_X(W, side) + (opts.xShift ?? 0);
+  // F-08 (THE CLIP LAW, U-04): the staging x clamps so the figure's
+  // envelope keeps >=90px of air from both frame edges — no more
+  // half-cropped stewards on the scorecard / statCards stagings.
+  let x = clampFigureX(HOST_X(W, side) + (opts.xShift ?? 0), 80);
   // U6: the sentence's assigned stage block — blocks sit at base ±5%W
   // (0.165W / 0.215W / 0.265W for a left host), from pivots.ts's plan.
   const blkIdx = opts.blockWalk ? stageStartIdx(g.sentenceId) : -1;
@@ -173,12 +177,20 @@ function drawSteward(
   // same settle — the figure stops in two waves instead of one.
   let settleSquash = 0;
   {
-    const settleP = enterMs > 0 ? clamp01((beatT - enterMs) / 700) : 1;
+    const settleP = enterMs > 0 ? clamp01((beatT - enterMs) / 900) : 1;
     if (settleP < 1) {
       const e = easeInOutSine(settleP);
       const walkP = Stickman.walkPose(((walkPhase ?? 0) + 0.02) % 1, 1);
       pose = blendPose(walkP, arrivedPose, e);
       pose = { ...pose, rootY: (pose.rootY ?? 0) - Math.sin(settleP * Math.PI) * 6 };
+      // F-07 (ANTICIPATION INTO THE ARRIVAL): the last 30% of the stop
+      // coils the torso INTO the deceleration (a -4deg counter-lean that
+      // releases into the keyed pose) — the figure brakes with its body,
+      // not with a cut. Benchmark: the report's anticipation law.
+      if (settleP > 0.7) {
+        const coil = Math.sin((settleP - 0.7) / 0.3 * Math.PI) * 4;
+        pose = { ...pose, lean: (pose.lean ?? 0) - coil };
+      }
       // U12: arms ride a 120ms-delayed blend of the same cycle
       const armP = easeInOutSine(clamp01((settleP - 0.12) / 0.88));
       const armPose = blendPose(walkP, arrivedPose, armP);
@@ -232,8 +244,12 @@ function drawSteward(
       // +16° boost let already-raised gestures cross the face plane (the
       // forearm passed under the chin at <1 head-width, verified at 49.8s).
       // The boost is clamped so the raised arm tops out below the chin line.
+      // F-04 (BAN-2, payoff register): payoff sentences cap the strike at
+      // 30° — presentation register, never the chin line (the rig's
+      // head-guard handles the geometric case; this handles the grammar).
       const rAUBase = pose.rAU ?? 0;
-      const rAUBoost = Math.min(14 * over5, Math.max(0, 48 - rAUBase)); // U4: strike tops out at chest height
+      const strikeCap = payoffLock(String(g.beat?.beat?.vo ?? '')) ? 30 : 48;
+      const rAUBoost = Math.min(14 * over5, Math.max(0, strikeCap - rAUBase)); // U4 + F-04
       pose = { ...pose, lean: (pose.lean ?? 0) + 5 * over5, rAU: rAUBase + rAUBoost, rAL: (pose.rAL ?? 0) + 12 * over5, rootY: (pose.rootY ?? 0) - 2.5 * over5, headTilt: (pose.headTilt ?? 0) - 3.5 * over5 };
     } else if (st5 < 920) {
       const dt5 = st5 - 500;
@@ -264,6 +280,15 @@ function drawSteward(
         y: tgtA.y + (tgtA.h ?? 90) / 2,
       }, side === 'right');
     }
+  }
+  // F-19: while a chapter card veils the frame the host does NOT draw —
+  // the card owns the overlay window and the figure is simply not on stage
+  // yet (a half-veiled steward behind the plate read as accidental
+  // layering; an alpha multiply cannot survive the v2 draw's own
+  // per-element globalAlpha assignments). The card clearing IS the reveal.
+  if ((camState.cardVeil ?? 0) > 0.02) {
+    registerFigure(g.beat.scene.sceneKey, 'steward', 'subject', scale, H, false);
+    return;
   }
   // U11: the arrival squash wraps the whole figure (anchored at the ground
   // point so the shoes stay planted while the mass compresses).
@@ -749,7 +774,10 @@ export function twinNumbersScene(g: SceneCtx): void {
   // as reveals for 27s — the curiosity gap the first 30s depends on
   // (Galloway: 30-50% of viewers leave there) was spent before minute one.
   // Benchmark: MrBeast memo — minute one is the most expensive real estate.
-  if (phase === 'intro') { ax = W * 0.44; bx = W * 0.72; aAt = 400; bAt = -1; }
+  // F-02: the numeral lands at 150ms — frame 0.5s is no longer a bare
+  // brand card; the survey chip rides the plate in with it (the hook
+  // owns the first second, MrBeast memo law).
+  if (phase === 'intro') { ax = W * 0.44; bx = W * 0.72; aAt = -400; bAt = -1; }
   if (phase === 'beside') { aAt = 200; bAt = -1; }
   if (phase === 'revealA') { aAt = 120; bAt = -1; }
   if (phase === 'revealB') { aAt = -400; bAt = -1; } // B named by VO, visual withheld (open loop)
@@ -859,8 +887,11 @@ export function twinNumbersScene(g: SceneCtx): void {
     // its collide position — a visible second-number tease that keeps the
     // open loop (B still slams with the collide). Benchmark: report §3.4
     // pacing checklist item 4.
-    if (phase === 'revealA' && (g.absT ?? 0) >= 12000 && bAt === -1) {
-      const tA = clamp01(((g.absT ?? 0) - 12000) / 700) * 0.30; // U-KIT13 (review FL-13): the 16% ghost measured invisible at the 375 twin — 30% registers the tease while B still slams cold
+    if ((phase === 'revealA' || phase === 'revealB') && (g.absT ?? 0) >= 12000 && bAt === -1) {
+      // F-01: the tease HOLDS through revealB at 12% — a number the VO
+      // names may never vanish from the screen (the vanish read as a
+      // flicker at feed scale). B still slams cold with the collide.
+      const tA = clamp01(((g.absT ?? 0) - 12000) / 700) * (phase === 'revealB' ? 0.12 : 0.30); // U-KIT13 (review FL-13): the 16% ghost measured invisible at the 375 twin — 30% registers the tease while B still slams cold
       ctx.save();
       ctx.globalAlpha = tA;
       setFont(ctx, 218, 800, FONT_DISPLAY);
@@ -1032,16 +1063,21 @@ export function twinNumbersScene(g: SceneCtx): void {
   // the verdict statement
   if (phase === 'verdict') {
     const a = clamp01((t - 300) / 500);
+    // F-03: the 12s tail owns TWO events — line two lands at 2.2s, the
+    // rule draws at 2.6s (the pacing budget's still-span law).
+    const a2 = clamp01((t - 2200) / 500);
+    logEvent(2200, 2800, 'verdict-line-2');
     ctx.save();
     ctx.globalAlpha = a;
     ctx.textAlign = 'center';
     setFont(ctx, 54, 700, FONT_DISPLAY);
     ctx.fillStyle = PALETTE.inkDeep;
     ctx.fillText('Not a documentation problem.', W * 0.575, H * 0.655); // U-KIT1: verdict pair lifts clear of the caption band (review F-01)
+    ctx.globalAlpha = a2;
     ctx.fillStyle = PALETTE.goldDisplay;
     ctx.fillText('A perception problem.', W * 0.575, H * 0.655 + 64);
     // the rule
-    const rw = 360 * easeOutCubic(clamp01((t - 600) / 600));
+    const rw = 360 * easeOutCubic(clamp01((t - 2600) / 600));
     ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
     ctx.lineWidth = 3.5;
     ctx.beginPath();

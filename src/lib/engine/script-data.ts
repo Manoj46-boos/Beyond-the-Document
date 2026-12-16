@@ -144,7 +144,7 @@ export const SCRIPT: ChapterSpec[] = [
         vo: 'Seventy-one percent have a healthcare directive. Sixty-nine percent have a will. Sixty-three percent have a durable financial power of attorney. Fifty percent have a revocable trust.',
         pauseAfter: 550,
         scene: P('barsCompare', 'da-bars', {
-          title: 'The anatomy of an estate plan · % complete',
+          title: 'The anatomy of an estate plan · % of families', // F-12: the % is a share of families, not a progress bar
           bars: [
             { label: 'healthcare directive', value: 71, tone: 'gold' },
             { label: 'will', value: 69, tone: 'gold' },

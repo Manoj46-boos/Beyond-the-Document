@@ -2132,6 +2132,44 @@ export function drawStickmanV2(
   const leanR = leanR2;
   const neckX = Math.sin(leanR2) * TORSO;
   const neckY = (hipLY + hipRY) / 2 - Math.cos(leanR2) * TORSO;
+  // F-04 (HEAD-AVOIDANCE LAW, upgrade kit U-05): the near hand may kiss
+  // the crown rim but never enter the face guard ring. Deterministic
+  // outward rotate of the forearm angle — pure f(pose), scrub-safe.
+  // F-04 v3 (SEGMENT GUARD, re-runnable): the forearm LINE (shoulder->hand)
+  // must clear the head ring, not just the endpoint — the shipped point-test
+  // let a hand parked BESIDE the head keep a forearm across the face. The
+  // guard runs HERE and again after the pointAt/contact re-solve below
+  // (that solve overwrites the arm angles and must be guarded too).
+  const headGuard = (): void => {
+    const shXa = neckX, shYa = neckY + 6;
+    const headCx = neckX, headCy = neckY - 36, guardR = 34;
+    const elbowHand = (aLdeg: number) => {
+      const aU = pose.rAU * D2R, aL = aLdeg * D2R;
+      const ex = shXa + Math.sin(aU) * U_ARM, ey = shYa + Math.cos(aU) * U_ARM;
+      const hx = ex + Math.sin(aU + aL) * L_ARM, hy = ey + Math.cos(aU + aL) * L_ARM;
+      return { ex, ey, hx, hy };
+    };
+    const segDist = (px: number, py: number, ax: number, ay: number, bx: number, by: number) => {
+      const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
+      const tt = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2));
+      return Math.hypot(px - (ax + dx * tt), py - (ay + dy * tt));
+    };
+    const segClear = (aLdeg: number) => {
+      const e = elbowHand(aLdeg);
+      return segDist(headCx, headCy, e.ex, e.ey, e.hx, e.hy);
+    };
+    const h0 = elbowHand(pose.rAL);
+    const handIn = Math.hypot(h0.hx - headCx, h0.hy - headCy) < guardR + 6;
+    if (segClear(pose.rAL) < guardR || handIn) {
+      const dir = h0.hx >= headCx ? 1 : -1;
+      let fixed = pose.rAL;
+      for (let cand = 5; cand <= 75; cand += 5) {
+        if (segClear(pose.rAL + dir * cand) >= guardR + 3) { fixed = pose.rAL + dir * cand; break; }
+      }
+      pose.rAL = fixed;
+    }
+  };
+  headGuard();
 
   // ground (v2 layered shadow; P3-2 skew + P3-3 one-light offset inside)
   // AUDIT-ROUND-2 (fix 19): the shadow belongs to the FAR pass — it grounds
@@ -3096,7 +3134,9 @@ export function drawStickmanV2(
       `contact@${Math.round(hsx)},${Math.round(hsy)}`,
       hsx - 30 * scale, hsy - 30 * scale, 60 * scale, 60 * scale,
       'contact'
-    );
+    )
+  headGuard(); // F-04 v3: the pointAt/contact re-solve must re-clear the face ring
+;
   }
   // ── 100-JUDGE PANEL / PHASE 2 item 2 — POINTAT, the clearance solve ──
   // The near arm is solved so the fingertip TERMINATES on the target rect's

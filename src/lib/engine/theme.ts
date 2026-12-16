@@ -91,10 +91,10 @@ export const PALETTE: Palette = {
   goldDisplay: '#E4C47E',
   up: '#4E9C7F',
   upSoft: '#1F3A31',
-  down: '#C4594F',
+  down: '#B23C35', // F-25: two steps from the scarf crimson — the owned pair is owned
   downSoft: '#3B2527',
   upVivid: '#6FCBA4',
-  downVivid: '#E3766B',
+  downVivid: '#D06A5C', // F-25
   inkDeep: '#F8F4E9',
   muted: '#46536B',
   chipBg: '#222C3F',

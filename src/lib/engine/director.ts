@@ -1232,12 +1232,18 @@ export function drawFrame(
   if (collisionGuard.enabled) setGuardCamera(guardCamState.dx, guardCamState.dy, guardCamState.scale);
 
   // chapter card overlay (before captions so captions stay readable on top)
+  // F-19 (THE CARD OWNS THE FRAME): the incoming scene's host does not
+  // draw beneath the translucent plate — the figure fades in as the card
+  // clears, so the overlay never traps a half-veiled steward (that read
+  // as accidental layering). Scenes read camState.cardVeil.
+  camState.cardVeil = 0;
   for (const cc of tl.chapterCards) {
     if (t >= cc.startMs && t < cc.endMs) {
       logEvent(cc.startMs - t, cc.endMs - t, 'chapterCard'); // U15: the card is the event
       // chapter cards intentionally cover the frame — the guard must not
       // read the covered scene content as a collision (P0-1)
       setGuardOverlay(true);
+      camState.cardVeil = clamp01((cc.endMs - t) / 600);
       const cct = t - cc.startMs;
       const overall = clamp01(t / tl.durationMs);
       // v8: the K-WIPE — the brand's own transition. A giant soft K sweeps
@@ -1433,7 +1439,11 @@ export function drawFrame(
   const fadeOut = clamp01((t - (tl.durationMs - 1100)) / 1100);
   const veil = Math.max(fadeIn, fadeOut);
   if (veil > 0.001) {
-    ctx.fillStyle = rgba('#0E1420', veil);
+    // F-02 v2: the lockup keeps frame zero but the veil goes TRANSLUCENT
+    // (0.6 peak) — the survey numeral ghosts through the brand plate, so
+    // the first frame carries brand AND a content promise (the feed's
+    // 0.5-second test). The outro veil softens to the same register.
+    ctx.fillStyle = rgba('#0E1420', veil * 0.6);
     ctx.fillRect(0, 0, W, H);
     if (fadeIn > 0.02) {
       // V9 (market panel — FRAME ZERO IS NOT A NUMERAL): the lone column

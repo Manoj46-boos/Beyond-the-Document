@@ -15,6 +15,7 @@ import { impactRing, sparkles, microShake, slideUp, popIn, dropSettle, camState,
 import { sourceTag, sceneTitle, wrapText, barRow, pieChart, dotGrid as dotField, statCard, lineChart } from './charts';
 import { Stickman, walkIn, POSES, blendPose, type Pose } from './stickman';
 import { drawStickmanV2, talkAt } from './stickman-v2';
+import { tracePoint } from './upgrade/contact'; // U-03: the chart-follow verb
 import { registerRect as registerRectSafe, registerText, declareHostContact } from './collision';
 import { registerFigure } from './scale-law';
 import { declareOnScreenHeadline, type SceneCtx } from './scene-context';
@@ -786,20 +787,30 @@ export function barsCompareScene(g: SceneCtx): void {
   // the chart lives in the data zone; the Steward owns the lane. The old
   // x0 0.295W put the label column inside the figure's body envelope at the
   // side-host mark — his head/torso plated the first rows for the whole run.
-  const x0 = ZONES.dataZone.x0 * W + 8;
-  const chartW = Math.min(bars.length <= 3 ? W * 0.66 : W * 0.585, ZONES.dataZone.x1 * W - 40 - x0);
+  let x0 = ZONES.dataZone.x0 * W + 8;
+  let chartW = Math.min(bars.length <= 3 ? W * 0.66 : W * 0.585, ZONES.dataZone.x1 * W - 40 - x0);
   assertLayout({ x: x0, y: 0, w: chartW, h: 1 }, 'barsCompare chart', W);
   // F-BC3 (market review): 1-2-bar charts CENTER vertically and scale up —
   // the shipped topY 0.26H pinned two bars to the top quarter and left ~55%
   // of the frame empty navy between chart and caption (verified at 945s).
   const fewBars = bars.length <= 2;
-  const barTrack = fewBars ? 46 : 34;
+  // F-11 (MID-BARS LAW): 3-5 row charts own the frame's center-right —
+  // the drivers-class staging parked four small bars in the top-left
+  // quarter and left ~60% of the frame empty (the one-bright-mass law
+  // needs a bright mass WORTH owning the frame).
+  const midBars = !fewBars && bars.length <= 5;
+  const barTrack = fewBars ? 46 : midBars ? 38 : 34;
   // FLAW-5 (visual audit — THE 7-ROW CRAM): the 0.44H band gave a 7-row
   // chart a 67.9px pitch against ~76px of per-row content (38px label band +
   // 34px track) — every label sat inside the row above's fill. The band
   // widens (0.215H top / 0.525H span → 81px pitch at 7 rows) so label and
   // track clear each other with air; source tag and caption zone untouched.
-  const topY = fewBars ? H * 0.40 : H * 0.235; // F14: air under the title (was 0.215 — the first label crowded the kicker)
+  const topY = fewBars ? H * 0.40 : H * 0.235; // F14: air under the title
+  // F-11: mid-bars widen the chart block and shift it center-right
+  if (midBars) {
+    x0 = W * 0.30;
+    chartW = W * 0.585;
+  }
   const rowH = fewBars ? 168 : Math.min(108, (H * 0.505) / Math.max(1, bars.length));
 
   // F-BC3 (gate truth): the chart block REGISTERS as content — the occupancy
@@ -926,7 +937,11 @@ export function barsCompareScene(g: SceneCtx): void {
     const landT = 500 + i * 320 + 480;
     if (ct - landT > 0 && ct - landT < 500) {
       microShake(t, landT, 5);
-      impactRing(ctx, x0 + bw, y + barTrack / 2, t, landT, 66, 1, col);
+      // F-10: the cap ring centers ON the bar fill (40px left of the cap)
+      // at bar-hugging radius — the outline can never cross the value
+      // label zone right of the cap (the shipped cap-centered 66px ring
+      // drew its arc straight through '20%').
+      impactRing(ctx, x0 + bw - 40, y + barTrack / 2, t, landT, 34, 1, col);
     }
   });
   // the axis baseline
@@ -1061,22 +1076,18 @@ export function splitNumbersScene(g: SceneCtx): void {
         const ls = wrapText(ctx, st.label, panelW - 100, 34, 500);
         ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, x + panelW / 2, py + 248 + li * 44));
       } else {
-        // U-6c (this review — THE PUNCH KEEPS ITS FACTS): the numerals ride
-        // as 30% ghosts at the py+70 row — ABOVE the thesis plate (top 408)
-        // and the headline row (513), so the facts the thesis is about stay
-        // on screen with zero text-on-text (the B3 collision was the py+190
-        // row; this row is clear).
-        // FLAW-3 (visual audit): the shipped py+92 baseline put the 118px
-        // glyph bottoms ~20px from the 88px headline's cap — text-on-text
-        // on the film's thesis frame. The ghosts lift to py+58 and shrink
-        // to 96px: ≥50px of clear air above the plate, ≥60px above the
-        // headline cap, facts still readable at feed scale (0.55 alpha).
+        // F-18 (NO EXIT DEBRIS): the punch beat's numerals no longer ride
+        // as floating ghosts above the panels — the demoted plates carry
+        // the value in their own label band, so the thesis frame reads as
+        // ONE composition (the parked ghosts read as compression debris
+        // at feed scale and leave ghost junk in the top-right corner).
+        // The facts stay: the label line under the plate names them.
         ctx.save();
-        ctx.globalAlpha = sup.a * 0.85; // F16: the ghost numerals are the facts the thesis is about (readable on the demoted plates)
-        setFont(ctx, 96, 800, FONT_DISPLAY);
+        ctx.globalAlpha = sup.a * 0.9;
+        setFont(ctx, 64, 800, FONT_DISPLAY);
         ctx.textAlign = 'center';
         ctx.fillStyle = st.tone === 'down' ? PALETTE.downVivid : PALETTE.goldDisplay;
-        ctx.fillText(st.big, x + panelW / 2, py + 58);
+        ctx.fillText(st.big, x + panelW / 2, py + 170);
         ctx.restore();
       }
       ctx.restore();
@@ -1194,9 +1205,12 @@ export function curveScene(g: SceneCtx): void {
   ];
   const xL = W * 0.315, yT = H * 0.175, cw = W * 0.58, chh = H * 0.345; // S5/R11 + F15-followup: the plot keeps the committed axis but ends above the statement band (0.40H put the x-labels under the serif)
   const p = clamp01(t / 1700);
+  // F-13 (THE METAPHOR GETS MASS): an area ramp under the descending
+  // completion line — the collapse reads as a shape, not a thread. The
+  // ramp fills WITH the draw-on progress (p), scrub-safe.
   lineChart(ctx, {
     x: xL, y: yT, w: cw, h: chh,
-    series: [{ name: '% complete', points: pts, tone: 'down' }],
+    series: [{ name: '% complete', points: pts, tone: 'down', area: true }],
     p, t, yFormat: 'pct', showYAxis: true, gridLines: 6, // F15: committed grid
     axisScale: 1.15, axisWeight: 600, axisColor: 'rgba(195,201,212,0.95)',
     xLabels: [ // F15: the x-axis the chart never had (the completion arc the VO narrates)
@@ -1206,6 +1220,32 @@ export function curveScene(g: SceneCtx): void {
     ],
     emphasizeLast: true,
   });
+  // F-13: the two narrated zones carry their own small annotations —
+  // the plateau (cheap documents near-universal) and the collapse
+  // (the protective work). 34px floor, gold/inkSoft, off the line.
+  {
+    const aA = clamp01((t - 900) / 500);
+    if (aA > 0) {
+      ctx.save();
+      ctx.globalAlpha = aA;
+      ctx.textAlign = 'left';
+      setFont(ctx, 34, 600, FONT_UI);
+      ctx.fillStyle = 'rgba(195,201,212,0.9)';
+      ctx.fillText('cheap documents — near-universal', xL + 8, yT + 34);
+      ctx.fillStyle = PALETTE.goldInk;
+      ctx.fillText('the protective work — collapse', xL + cw * 0.52, yT + chh * 0.52 - 18); // reviewer note: lifted clear of the descending line
+      ctx.restore();
+    }
+  }
+  // U-03 (THE FINGER RIDES THE DATA): the steward's point target is the
+  // tracePoint() sample of the SAME plotted series at the sentence clock —
+  // the fingertip slides down the collapse as the VO narrates it and can
+  // never drift off the data (contact.ts law).
+  const seriesPx = pts.map(([xi, yi]) => ({
+    x: xL + (xi / 5) * cw,
+    y: yT + (1 - yi / 100) * chh,
+  }));
+  const rideT = clamp01((g.sentenceT ?? 0) / 4200) * clamp01(p * 1.2);
   if (s.title) title(g, String(s.title), W * 0.30, H * 0.155, 1100);
 
   // the statement — the beat's serif lines ride UNDER the curve as the caption
@@ -1233,13 +1273,14 @@ export function curveScene(g: SceneCtx): void {
   // lands on); one walk per run (F-S5). S5/R11: the point target is the
   // TRUE endpoint (value 31 on the plotted span), not a mid-air offset.
   const endX = xL + cw, endY = yT + chh * 0.62;
+  const ride = tracePoint(seriesPx, rideT);
   steward(g, W * 0.15, {
     scale: 1.7,
     groundY: H * 0.72,
     look: 0.72,
     walkFrom: g.sceneT < 1400 ? W * 0.04 : undefined,
     walkMs: 1100,
-    pointAt: { x: endX - 150, y: endY - 40, w: 160, h: 90, touch: true, hand: 'point' },
+    pointAt: { x: ride.x - 20, y: ride.y - 20, w: 40, h: 40, touch: true, hand: 'point' },
   });
 
   consumeRetentionEvents(g, {
@@ -2052,7 +2093,7 @@ export function balanceScaleScene(g: SceneCtx): void {
       setFont(ctx, 34, 700, FONT_UI);
       ctx.fillStyle = PALETTE.goldInk;
       ctx.fillText(ap.label, slabX2 + 20, slabY2 + 42);
-      setFont(ctx, 30, 500, FONT_UI);
+      setFont(ctx, 34, 500, FONT_UI); // F-16: plate notes ride the 34px floor (was 30)
       ctx.fillStyle = PALETTE.inkSoft;
       ap.notes.forEach((ln, li) => ctx.fillText((li === 0 ? '' : '· ') + ln, slabX2 + 20, slabY2 + 78 + li * 30));
       ctx.restore();
