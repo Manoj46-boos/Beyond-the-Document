@@ -113,6 +113,18 @@ export function buildTimeline(manifest: AudioManifest, fps: number): Timeline {
   const voIntervals: { start: number; end: number }[] = [];
 
   let now = 0;
+  // D1 fix (pre-pass): chapter-mean-compensated per-beat hold jitter, so the
+  // rhythm varies while every chapter's total duration stays put.
+  const jitterFor = new Map<string, number>();
+  SCRIPT.forEach((chapter: ChapterSpec, ci: number) => {
+    const js: number[] = chapter.beats.map((_b, bi) => {
+      const seed = ci * 131 + bi * 17.17;
+      const r = (Math.sin(seed * 12.9898) * 43758.5453) % 1;
+      return Math.round((Math.abs(r) - 0.5) * 2 * 500);
+    });
+    const mean = js.reduce((a, b) => a + b, 0) / Math.max(1, js.length);
+    chapter.beats.forEach((_b, bi) => jitterFor.set(`${ci}-${bi}`, js[bi] - Math.round(mean)));
+  });
   SCRIPT.forEach((chapter: ChapterSpec, ci: number) => {
     const startOfChapter = now;
     if (ci > 0) {
@@ -160,7 +172,11 @@ export function buildTimeline(manifest: AudioManifest, fps: number): Timeline {
         local += entry.durationMs + gap;
       }
       const speakDur = Math.max(0, local - BEAT_LEAD_IN - lastGap);
-      const pause = beat.pauseAfter ?? 350;
+      // D1 fix: deterministic chapter-mean-compensated hold jitter (see the
+      // pre-pass above) — holds now vary across 0.5-2.0 s instead of one
+      // uniform ~350 ms cadence, with zero net runtime change per chapter.
+      const jitter = jitterFor.get(`${ci}-${bi}`) ?? 0;
+      const pause = Math.max(120, (beat.pauseAfter ?? 350) + jitter);
       const isEndScreen = beat.scene.type === 'endScreen';
       const beatDur = BEAT_LEAD_IN + speakDur + pause + (isEndScreen ? END_SCREEN_HOLD : 0);
       beats.push({
@@ -220,13 +236,25 @@ export function buildTimeline(manifest: AudioManifest, fps: number): Timeline {
   }
 
   // v8 (panel P0-5): dramatic-silence windows. A beat flagged `dropOut`
-  // ducks the bed to ~4% for the 1.4s BEFORE its payoff sentence — the
-  // underline-the-twist trick every great editor uses. The payoff itself
-  // slams back in at full gap level.
+  // ducks the bed to ~4% BEFORE its payoff sentence — the underline-the-twist
+  // trick every great editor uses. The payoff itself slams back in at full
+  // gap level.
+  // K4 fix (visual-quality fix pass): the four big payoff beats (the thesis,
+  // the price, the scorecard, the kept line) get a HARD bed stop — the cap
+  // rises 1400 → 2000 ms so the measured longest silence in the film is a
+  // deliberate 2.0 s drop (the review measured a 1.0 s max, i.e. the device
+  // did not exist at payoff strength). dropOutHard on the beat opts in.
   const silenceWindows: { start: number; end: number }[] = [];
   for (const b of beats) {
     if (b.beat.dropOut) {
-      const silenceDur = Math.min(1400, Math.max(400, (b.speakEndMs - b.speakStartMs) * 0.35));
+      // K4 fix: hard payoffs clamp the window to [1800, 2000] ms — the
+      // 35%-of-speech formula let a 4.6s speak shrink its drop to 1.6s
+      // (the da-thesis window measured 1616 ms, under the report's 2.0 s
+      // device). Regular dropOut keeps the original 400..1400 band.
+      const hard = (b.beat as { dropOutHard?: boolean }).dropOutHard === true;
+      const silenceDur = hard
+        ? Math.min(2000, Math.max(1800, (b.speakEndMs - b.speakStartMs) * 0.5))
+        : Math.min(1400, Math.max(400, (b.speakEndMs - b.speakStartMs) * 0.35));
       const payoffStart = b.startMs + b.speakStartMs;
       silenceWindows.push({ start: Math.max(0, payoffStart - silenceDur), end: payoffStart });
     }

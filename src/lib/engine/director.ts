@@ -418,15 +418,22 @@ function cameraV2(
   // zones instead of dissolving between them; a tripod with a tremor is
   // now an operator. Exactly 0 at gt ≥ 300 — the handoff to the drift is
   // pop-free, and it stays a pure function of (gt, groupIdx).
-  if (gt < 300) {
+  // A3 fix (visual-quality fix pass): the settle signature now VARIES per
+  // chapter — even chapters settle fast-and-tight (240ms, 0.9× travel),
+  // odd chapters slower-and-wider (380ms, 1.12×). The shipped single 300ms
+  // signature made every chapter open feel like the same cut (review
+  // §Role 1, A-3).
+  const whipDur = chapterIdx % 2 === 0 ? 240 : 380;
+  const whipAmp = chapterIdx % 2 === 0 ? 0.9 : 1.12;
+  if (gt < whipDur) {
     const dir = groupIdx % 2 === 0 ? 1 : -1;
-    const whip = 1 - easeOutCubic(clamp01(gt / 300));
+    const whip = 1 - easeOutCubic(clamp01(gt / whipDur));
     // BLUEPRINT Phase 5 (report §11): the whip-truck doubles 40 -> 90px
     // (AMP.whipPx) — scene entries land as an operator's settle, paired
     // with the Phase-4 smear on the slam cuts.
     const wMul = resplit ? 0.3 : 1;
-    camX += dir * AMP.whipPx * whip * wMul;
-    camY += 4 * whip * wMul;
+    camX += dir * AMP.whipPx * whip * wMul * whipAmp;
+    camY += 4 * whip * wMul * whipAmp;
   }
   // P2 U10 (SIMPLIFY THE CAMERA — RETIRED): the micro-event scheduler
   // (a 700ms push + 14px truck every ~4s in chapters 1-3) fought the
@@ -798,6 +805,7 @@ export function drawFrame(
       sceneType,
       family: familyOf(sceneType),
       t,
+      chapter: beat.chapter,
     });
   }
   // v8: this chapter's ambient tone rides the background wash
@@ -1439,33 +1447,40 @@ export function drawFrame(
   const fadeOut = clamp01((t - (tl.durationMs - 1100)) / 1100);
   const veil = Math.max(fadeIn, fadeOut);
   if (veil > 0.001) {
-    // F-02 v2: the lockup keeps frame zero but the veil goes TRANSLUCENT
-    // (0.6 peak) — the survey numeral ghosts through the brand plate, so
-    // the first frame carries brand AND a content promise (the feed's
-    // 0.5-second test). The outro veil softens to the same register.
-    ctx.fillStyle = rgba('#0E1420', veil * 0.6);
+    // U5 fix (visual-quality fix pass — OWN FRAME ONE): the opening veil was
+    // a translucent 0.6 plate with the center lockup ON it, while the survey
+    // numerals ghosted through from beneath — frame zero was a doubled
+    // composition (the review's J-1). The collide IS the opening now: the
+    // veil thins to a 0.30 breath so the seated numerals own frame one, the
+    // center lockup retires, and the brand drops as a compact corner lockup
+    // at 1.2 s (below — after the numerals have landed).
+    ctx.fillStyle = rgba('#0E1420', veil * 0.30);
     ctx.fillRect(0, 0, W, H);
-    if (fadeIn > 0.02) {
-      // V9 (market panel — FRAME ZERO IS NOT A NUMERAL): the lone column
-      // emblem at 150px reads as a giant serif "1" — the feed's first
-      // frame misinforms. The emblem now sits LEFT of the wordmark with a
-      // gold rule tying them: frame zero reads as a channel lockup, not a
-      // countdown (the 0.5-second brand test the packaging depends on).
+  }
+  // U5: the brand title DROPS at 1.2 s — a compact corner lockup (emblem +
+  // wordmark + gold rule) that lands after the numerals, holds to 4.2 s,
+  // then yields to the running watermark. Never overlaps the numerals' zone.
+  {
+    const lockA = clamp01((t - 1200) / 420) * (1 - clamp01((t - 3800) / 600));
+    if (lockA > 0.01) {
+      const drop = (1 - easeOutCubic(clamp01((t - 1200) / 420))) * -26;
       ctx.save();
-      ctx.globalAlpha = fadeIn * 0.92;
-      drawK3D(ctx, W / 2 - 240, H / 2 - 30, 150, 1, 0, false);
+      ctx.globalAlpha = lockA * 0.92;
+      ctx.translate(0, drop);
+      const bx0 = W * 0.075, by0 = H * 0.155;
+      drawK3D(ctx, bx0, by0, 64, 1, 0, false);
       ctx.strokeStyle = rgba('#C9A25E', 0.8);
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.moveTo(W / 2 - 120, H / 2 - 58);
-      ctx.lineTo(W / 2 - 120, H / 2 + 68);
+      ctx.moveTo(bx0 + 52, by0 - 26);
+      ctx.lineTo(bx0 + 52, by0 + 30);
       ctx.stroke();
       ctx.fillStyle = '#EFE8D8';
-      ctx.font = '700 46px Inter, sans-serif';
+      ctx.font = '700 26px Inter, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText('BEYOND', W / 2 - 84, H / 2 - 34);
+      ctx.fillText('BEYOND', bx0 + 68, by0 - 12);
       ctx.fillStyle = '#C9A25E';
-      ctx.fillText('THE DOCUMENT', W / 2 - 84, H / 2 + 22);
+      ctx.fillText('THE DOCUMENT', bx0 + 68, by0 + 18);
       ctx.restore();
     }
   }

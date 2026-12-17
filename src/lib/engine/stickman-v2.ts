@@ -800,7 +800,13 @@ export function limb2(
   // a decal — a true pressure spine TAPERS"): the spine now enters at
   // 55% of the bone's width at the root and feathers to 25% at the
   // extremity — thick where the muscle is, hairline at the wrist/ankle.
-  const inner = hexLerp(col, PALETTE.gold, 0.35);
+  // F1 fix (visual-quality fix pass): the spine tone must ALWAYS be lighter
+  // than the fill — the lit side of a drawn cylinder. The old mix toward
+  // PALETTE.gold DARKENED the ivory limbs (gold #C9A25E < ivory #E8DFC8 in
+  // luminance), so the spine read as a dark center seam / stitched sausage
+  // on every close-up arm (review Fig. 6). Mixing toward paper-white gives
+  // a real highlight on ivory and a subtle sheen on the dark far limbs.
+  const inner = hexLerp(col, '#FFFDF4', 0.42);
   const ls1 = (n1x * 0.7 + n1y * -0.7 >= 0) ? 1 : -1;
   const ls2 = (n2x * 0.7 + n2y * -0.7 >= 0) ? 1 : -1;
   drawnBone(ctx, x + n1x * ls1 * w0 * t0 * 0.15, y + n1y * ls1 * w0 * t0 * 0.15,
@@ -1487,9 +1493,16 @@ function scarfTail(
   // PHASE 2 (Fix 5): fold/tip come from the chain (rest direction
   // back-down, 21/21-unit bones, cloth gravity, damping 0.86) — the tail
   // flicks, overshoots and settles instead of tracking the sine rigidly.
+  // G1 fix (visual-quality fix pass): the chain existed but its anchor moved
+  // ±7px/±3px — under the ±4px boil floor the tail's lag was invisible in
+  // 250 ms strips (the review measured "painted at final offset instantly").
+  // The anchor's motion register rises (±11px sway, ±5px bounce), the swing
+  // damping drops a step (0.86 → 0.83) and gravity rises a step, so the fold
+  // and tip now visibly trail and settle after every body clock. Same verlet
+  // mechanism, readable motion.
   const anchor = (ti: number): { x: number; y: number } => ({
-    x: x0 + Math.sin(ti / 700 + seed) * 7 * walkMul,
-    y: y0 + Math.sin(ti / 240 + seed * 2) * 3 * talkMul + (walkMul > 1 ? Math.sin(ti / 140) * 2.5 : 0),
+    x: x0 + Math.sin(ti / 700 + seed) * 11 * walkMul,
+    y: y0 + Math.sin(ti / 240 + seed * 2) * 5 * talkMul + (walkMul > 1 ? Math.sin(ti / 140) * 3.5 : 0),
   });
   // FP0 (Verdict P0 — SIGNATURE SILHOUETTE): the tail lengthens 1.5x
   // (bones 21 -> 31.5) so the gold flick escapes visibly BEYOND the
@@ -1512,7 +1525,7 @@ function scarfTail(
   // also draws AFTER the torso now (see the call site), so the body
   // occludes the root instead of the ribbon layering over the arm.
   const rl = Math.hypot(14, -5);
-  const [fp, tp] = followChain(t, seed, anchor, { x: -14 / rl, y: -5 / rl }, 14, 10, -0.0002, 0.0009, 0.86);
+  const [fp, tp] = followChain(t, seed, anchor, { x: -14 / rl, y: -5 / rl }, 14, 10, -0.0002, 0.0011, 0.83);
   const fxp = fp.x, fyp = fp.y;       // the fold — chain node 1
   const ex = tp.x, ey = tp.y;         // the tip — chain node 2
   // ONE continuous tapered ribbon — root segment then fold segment,
@@ -3801,25 +3814,31 @@ export function drawStickmanV2(
     // every close-up). One deterministic two-stroke curl rooted ON the
     // crown line — it cannot smear, it reads at 320px, and it rides the
     // head's own transform (yaw/nod) like before.
+    // E1 fix (visual-quality fix pass): the curl now carries the head's own
+    // boil offset (hb.dx/hb.dy) — the contour rides it and the curl did
+    // not, so at ±4px boil the strokes visibly DETACHED from the crown and
+    // read as floating scribbles at feed scale (thumbnail close-up,
+    // review Fig. 6). One offset, one body, no float.
     const cr = scale < 1.5 ? 1.32 : 1;
     ctx.strokeStyle = inkDark;
     ctx.lineWidth = 3.4 * cr;
     ctx.lineCap = 'round';
+    const hx = hb.dx, hy = hb.dy;
     if (scale >= 2) {
       // U-04: at hero rigs the two-stroke curl compounded the aged face read
       // (curl + low mouth = 'old man'); one confident 12-unit arc instead.
       ctx.beginPath();
-      ctx.moveTo(-8 * cr, -27 * cr);
-      ctx.quadraticCurveTo(0 * cr, -40 * cr, 10 * cr, -34 * cr);
+      ctx.moveTo(-8 * cr + hx, -27 * cr + hy);
+      ctx.quadraticCurveTo(0 * cr + hx, -40 * cr + hy, 10 * cr + hx, -34 * cr + hy);
       ctx.stroke();
     } else {
       ctx.beginPath();
-      ctx.moveTo(-10 * cr, -27 * cr);
-      ctx.quadraticCurveTo(-2 * cr, -42 * cr, 9 * cr, -36 * cr);
+      ctx.moveTo(-10 * cr + hx, -27 * cr + hy);
+      ctx.quadraticCurveTo(-2 * cr + hx, -42 * cr + hy, 9 * cr + hx, -36 * cr + hy);
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(9 * cr, -36 * cr);
-      ctx.quadraticCurveTo(12 * cr, -30 * cr, 7 * cr, -27.5 * cr);
+      ctx.moveTo(9 * cr + hx, -36 * cr + hy);
+      ctx.quadraticCurveTo(12 * cr + hx, -30 * cr + hy, 7 * cr + hx, -27.5 * cr + hy);
       ctx.stroke();
     }
   }

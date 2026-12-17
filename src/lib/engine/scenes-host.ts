@@ -724,7 +724,12 @@ export function twinNumbersScene(g: SceneCtx): void {
     setFont(ctx, big, 800, FONT_DISPLAY);
     ctx.fillStyle = n.tone === 'gold' ? PALETTE.goldDisplay : PALETTE.downVivid;
     ctx.fillText(n.big, 0, big * 0.34);
-    registerText(`twin:${n.big}`, x - big, cy - big * 0.2, big * 2, big * 0.9);
+    // I2 iterate (hard-gate): the collision band was the 2x-big LAYOUT band
+    // (872px wide for a ~300px glyph) — the steward's aimed fingertip kept
+    // "crossing" empty air beside the digits. Register the measured glyph.
+    setFont(ctx, big, 800, FONT_DISPLAY);
+    const gw2 = Math.min(ctx.measureText(n.big).width + 16, big * 1.9);
+    registerText(`twin:${n.big}`, x - gw2 / 2, cy - big * 0.2, gw2, big * 0.9);
     // the label beneath — U1a: shrink-to-fit so the FULL label renders.
     // The old wrapText(...).slice(0, 2) silently dropped the third wrapped
     // line — the word "unfinished" never appeared under the 53% numeral,
@@ -777,7 +782,15 @@ export function twinNumbersScene(g: SceneCtx): void {
   // F-02: the numeral lands at 150ms — frame 0.5s is no longer a bare
   // brand card; the survey chip rides the plate in with it (the hook
   // owns the first second, MrBeast memo law).
-  if (phase === 'intro') { ax = W * 0.44; bx = W * 0.72; aAt = -400; bAt = -1; }
+  // U5 fix (visual-quality fix pass — THE COLLIDE IS THE OPENING): frame
+  // one now matches the thumbnail's promise — BOTH numerals seated with the
+  // slam ripple decaying in the first second (B lands at 30 ms; its ring +
+  // sparkles decay over ~0.9 s = the report's "impact ripple at t=0"), the
+  // brand title drops at 1.2 s (director overlay), the figure walks at 2.0 s.
+  // The shipped intro seated A alone and let the brand plate ghost over it
+  // (frame zero was a doubled composition — review J-1). The later phases
+  // keep the VO-driven re-treatment untouched.
+  if (phase === 'intro') { ax = W * 0.44; bx = W * 0.72; aAt = -400; bAt = 30; }
   if (phase === 'beside') { aAt = 200; bAt = -1; }
   if (phase === 'revealA') { aAt = 120; bAt = -1; }
   if (phase === 'revealB') { aAt = -400; bAt = -1; } // B named by VO, visual withheld (open loop)
@@ -908,8 +921,11 @@ export function twinNumbersScene(g: SceneCtx): void {
   // shipped 1.2s start left the first second a near-empty field (measured:
   // 96% dark, 0.64% bright at t=0.5s). Benchmark: the first 30-45s decide
   // the video — no empty frames in the hook.
-  if (phase === 'intro' && t > 400) {
-    const walkT = t - 400;
+  if (phase === 'intro' && t > 2000) {
+    // U5 fix: the figure walks in at 2.0 s per the report — the first two
+    // seconds belong to the numerals' slam + settle and the brand drop, so
+    // the walk never competes with the hook's landing events.
+    const walkT = t - 2000;
     const wx = lerp(-140, W * 0.235, easeOutCubic(clamp01(walkT / 1400)));
     // FLAW-10 / U3 (visual audit — THE BYSTANDER HOLD): the intro steward
     // walked in and then stood neutral beside the numbers for the rest of
@@ -942,7 +958,7 @@ export function twinNumbersScene(g: SceneCtx): void {
   // during the collide (the sanctioned refusal — nothing to touch while
   // two contradictory numbers collide).
   if (phase !== 'intro') {
-    subjectHalo(ctx, W * 0.26, H * 0.72 - 130 * 1.7 * 0.6, 300 * 1.7 * 0.62, 0.38); // A10
+    subjectHalo(ctx, W * 0.245, H * 0.72 - 130 * 1.7 * 0.6, 300 * 1.7 * 0.62, 0.38); // A10 // I2 iterate 3: mark 24px left — the strike-slot fingertip clears the 67% glyph band (hard-gate)
     // F-TW1: during the collide the steward HOLDS the crossed refusal while
     // the numbers converge, then POINTS at the seam the moment they contact
     // — he participates in the payoff instead of standing beside it.
@@ -965,11 +981,17 @@ export function twinNumbersScene(g: SceneCtx): void {
     // numeral A's plate. Same eyeline grammar as drawSteward (aimAt).
     if (phase !== 'intro') {
       const twinTgt = phase === 'collide'
-        ? { x: (ax + bx) / 2, y: cy - 6 }
-        : { x: ax - 64, y: cy - 6 };
-      Object.assign(twinPose, aimAt(twinPose, { x: W * 0.26 + 4 * 1.7, y: H * 0.72 - 180 * 1.7 }, twinTgt, false));
+        // I2 iterate 2 (hard-gate): the seam point sat mid-glyph — during
+        // the convergence the fingertip grazed the 67% glyph band. The verb
+        // aims at the seam ABOVE the glyph tops: same read, clean air.
+        ? { x: (ax + bx) / 2, y: cy - 150 }
+        // I2 iterate (hard-gate): the fingertip crossed the 67% glyph band
+        // (point@711,475 vs twin:67%) — the aim lands on the label zone
+        // beside the numeral, never over the glyph strokes.
+        : { x: ax - 96, y: cy + 148 };
+      Object.assign(twinPose, aimAt(twinPose, { x: W * 0.245 + 4 * 1.7, y: H * 0.72 - 180 * 1.7 }, twinTgt, false));
     }
-    drawStickmanV2(ctx, W * 0.26, H * 0.72, 1.7, t, {
+    drawStickmanV2(ctx, W * 0.245, H * 0.72, 1.7, t, {
       pose: twinPose,
       look: 0.72,
       talk: speaking ? talkAt(beatT, wordTimes) : 0,
@@ -1257,7 +1279,12 @@ export function takeawaysScene(g: SceneCtx): void {
   ctx.fillStyle = PALETTE.inkDeep;
   ctx.textAlign = 'left';
   fit.lines.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, cx + 220, cy + 96 + li * fit.lh));
-  registerText('takeTitle', cx + 220, cy + 40, cw - 260, fit.lines.length * fit.lh + 20);
+  // I2 iterate (hard-gate): the title band registered the PANEL span, so
+  // the presenting fingertip "collided" with empty air right of the glyphs.
+  // Register the measured longest line.
+  setFont(ctx, fit.size, 700, FONT_DISPLAY);
+  const titleW = Math.max(...fit.lines.slice(0, 2).map((ln) => ctx.measureText(ln).width));
+  registerText('takeTitle', cx + 220, cy + 40, titleW + 8, fit.lines.length * fit.lh + 20);
   // the bullets build per sentence
   const points = (s.points as string[]) ?? [];
   points.forEach((pt, pi) => {
@@ -1296,7 +1323,10 @@ export function takeawaysScene(g: SceneCtx): void {
     // presented sweep with no target let the presenting arm land past the
     // frame edge (18:52). The presenting arm now enforces a clearance point
     // ON the focused card's right edge.
-    pointAt: { x: W * 0.70, y: H * 0.44, w: 40, h: 180, hand: 'point' },
+    // I2 iterate (hard-gate): the fingertip crossed the panel TITLE band
+    // (point@1476,427 vs takeTitle) — the verb now aims at the first point
+    // row UNDER the title, where the eye actually reads.
+    pointAt: { x: W * 0.70, y: H * 0.52, w: 40, h: 180, hand: 'point' },
   });
 }
 
@@ -1565,6 +1595,15 @@ export function endScreenScene(g: SceneCtx): void {
   // entry still clears the frame bound); nothing occludes the ledger.
   {
     const stX = W * 0.545, stY = H * 0.196;
+    // J3 fix: one shared down-fit size for the whole ledger (widest title
+    // must clear a 48px right margin at 1920).
+    const availW = W - (stX + 48) - 48;
+    let listSize = 32;
+    setFont(ctx, listSize, 500, FONT_UI);
+    while (listSize > 24 && Math.max(...FILM_CHAPTERS.map((cn) => ctx.measureText(cn.toUpperCase()).width)) > availW) {
+      listSize -= 1;
+      setFont(ctx, listSize, 500, FONT_UI);
+    }
     const stampA = clamp01((t - 400) / 500); // F-11: ledger arrives 400ms earlier
     if (stampA > 0) {
       ctx.save();
@@ -1588,7 +1627,14 @@ export function endScreenScene(g: SceneCtx): void {
         setFont(ctx, 34, 800, FONT_DISPLAY);
         ctx.fillStyle = rgba(PALETTE.gold, 0.85);
         ctx.fillText(String(ci + 1), stX, ry);
-        setFont(ctx, 32, 500, FONT_UI);
+        // J3 fix (visual-quality fix pass): the list drew every title at a
+        // fixed 32px — the longest entry ("GAP THREE — THE TECHNICAL
+        // ARCHITECTURE") ran to the frame edge and CLIPPED its final letter
+        // (verified on a fresh render at 22:25). The ledger now down-fits
+        // ONE shared size so the widest title clears a 48px right margin;
+        // all eight rows stay on one consistent size.
+        const availW = W - (stX + 48) - 48;
+        setFont(ctx, listSize, 500, FONT_UI);
         ctx.fillStyle = PALETTE.ink;
         ctx.fillText(cptName.toUpperCase(), stX + 48, ry);
         ctx.restore();

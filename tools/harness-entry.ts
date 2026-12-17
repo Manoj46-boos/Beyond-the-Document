@@ -8,7 +8,7 @@ export { renderMix } from '../src/lib/engine/audio';
 export { SCRIPT } from '../src/lib/engine/script-data';
 export { drawShortFrame, pickShortMoments } from '../src/lib/engine/shorts'; // U-12: the shorts pipeline rides the same bundle
 export { noveltyBeats, retentionEvents, pacingGateLog } from '../src/lib/engine/upgrades'; // U-01/U-06 + U-7: the layout + pacing gates read the schedulers
-export { collisionGuard, collectViolations } from '../src/lib/engine/collision'; // U-01: the gate reads full violation rects
+export { collisionGuard, collectViolations, registerText } from '../src/lib/engine/collision'; // U-01: the gate reads full violation rects (U2: the seed self-test plants a rect)
 export { drainLawViolations, resetLawViolations, lawViolationCount } from '../src/lib/engine/layout-law'; // U1: the stage-law gate reads layout violations
 export { splitSentences } from '../src/lib/engine/easing';
 export { drawStickmanV2, handGlyph } from '../src/lib/engine/stickman-v2';

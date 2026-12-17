@@ -123,9 +123,31 @@ export function drawThumbnail(ctx: CanvasRenderingContext2D, W: number, H: numbe
   });
 
   // the badge — a plated source chip, bottom-left
+  // L1 fix (visual-quality fix pass): the chip width used the LABEL width
+  // only, so a wide `big` ("$200M" at 34px/900 ≈ 110px) ran past its 96px
+  // gold plate and the label painted OVER the trailing glyphs — the badge
+  // read "$200" on the highest-leverage image of the channel. The chip now
+  // sizes from BOTH texts, and the big text down-fits so the pair always
+  // fits the plate with margins.
   const bY = H * 0.775;
-  setFont(ctx, 40, 800, FONT_UI);
-  const bw = ctx.measureText(spec.badge.label).width + 150;
+  const bigSize = (() => {
+    let s = 34;
+    setFont(ctx, s, 900, FONT_UI);
+    while (s > 22 && ctx.measureText(spec.badge.big).width > W * 0.17) {
+      s -= 2;
+      setFont(ctx, s, 900, FONT_UI);
+    }
+    return s;
+  })();
+  setFont(ctx, bigSize, 900, FONT_UI);
+  const bigW = ctx.measureText(spec.badge.big).width;
+  setFont(ctx, 34, 700, FONT_UI);
+  const labelW = ctx.measureText(spec.badge.label).width;
+  const chipPadX = 20, chipGap = 18, chipRight = 24;
+  const badgePlateW = chipPadX + bigW + chipGap + labelW + chipRight;
+  const bw = Math.max(badgePlateW, 220);
+  const chipW = Math.max(bigW + 24, 96);
+  const labelX = W * 0.075 + chipPadX + chipW + chipGap;
   ctx.fillStyle = 'rgba(13,18,28,0.92)';
   roundRect(ctx, W * 0.075, bY, bw, 86, 16);
   ctx.fill();
@@ -134,14 +156,14 @@ export function drawThumbnail(ctx: CanvasRenderingContext2D, W: number, H: numbe
   roundRect(ctx, W * 0.075, bY, bw, 86, 16);
   ctx.stroke();
   ctx.fillStyle = PALETTE.goldDisplay;
-  roundRect(ctx, W * 0.075 + 20, bY + 20, 96, 46, 10);
+  roundRect(ctx, W * 0.075 + 20, bY + 20, chipW, 46, 10);
   ctx.fill();
-  setFont(ctx, 34, 900, FONT_UI);
+  setFont(ctx, bigSize, 900, FONT_UI);
   ctx.fillStyle = '#0B0F18';
   ctx.fillText(spec.badge.big, W * 0.075 + 30, bY + 54);
   setFont(ctx, 34, 700, FONT_UI);
   ctx.fillStyle = PALETTE.inkSoft;
-  ctx.fillText(spec.badge.label, W * 0.075 + 132, bY + 55);
+  ctx.fillText(spec.badge.label, labelX, bY + 55);
 
   // the steward — right third, reacting
   const pose = POSES[spec.pose ?? 'shock'] ?? POSES.shock;

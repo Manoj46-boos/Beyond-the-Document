@@ -238,9 +238,15 @@ if (argv.includes('--clip')) {
       voBuffers,
       bgmVolume: 0.55,
       voVolume: 1,
-      master: false,
+      // K2 fix (visual-quality fix pass): the harness IS the delivery path
+      // (Kaggle renders mix.wav here once; every worker slices it). It used
+      // to pass master:false and then apply its own ×3.2 makeup clamp, so the
+      // shipped video skipped the engine's glue + LUFS master entirely
+      // (measured: -8.7 LUFS integrated, voice peaks at 0 dBFS). The engine's
+      // own master stage runs now — glue → BS.1770 normalise to -14 LUFS →
+      // -1.0 dBFS peak guard — and the writer below is a straight s16 convert.
     });
-    // write a WAV (48k stereo f32 → s16)
+    // write a WAV (48k stereo f32 → s16) — NO makeup gain: the mix is mastered
     const L = mix.getChannelData(0);
     const R = mix.getChannelData(1);
     const n = Math.min(L.length, Math.round(((durMs / 1000) + 2) * 48000));
@@ -250,8 +256,8 @@ if (argv.includes('--clip')) {
     buf.writeUInt16LE(2, 22); buf.writeUInt32LE(48000, 24); buf.writeUInt32LE(48000 * 4, 28);
     buf.writeUInt16LE(4, 32); buf.writeUInt16LE(16, 34); buf.write('data', 36);
     for (let i = 0; i < n; i++) {
-      const l = Math.max(-1, Math.min(1, L[i] * 3.2));
-      const r = Math.max(-1, Math.min(1, R[i] * 3.2));
+      const l = Math.max(-1, Math.min(1, L[i]));
+      const r = Math.max(-1, Math.min(1, R[i]));
       buf.writeInt16LE(Math.round(l * 32767), 44 + i * 4);
       buf.writeInt16LE(Math.round(r * 32767), 44 + i * 4 + 2);
     }

@@ -100,10 +100,14 @@ export interface FrameContext {
   sceneType: string;
   family: FrameFamily;
   t: number;
+  /** U6 fix (visual-quality fix pass): the chapter index — the stage world
+   *  rotates rooms per act (office / library / boardroom) from the SAME
+   *  palette, so a 22-minute film travels visually without a new color. */
+  chapter?: number;
 }
 
 let FRAME_CTX: FrameContext = {
-  W: 1920, H: 1080, sceneKey: '?', sceneType: '?', family: 'data', t: 0,
+  W: 1920, H: 1080, sceneKey: '?', sceneType: '?', family: 'data', t: 0, chapter: 0,
 };
 
 export function setFrameContext(ctx: FrameContext): void {

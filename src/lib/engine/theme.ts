@@ -135,10 +135,30 @@ export function readableNote(
   ctx.restore();
 }
 
-/** Dev-mode warning sink for floor violations. */
+/** Dev-mode warning sink for floor violations.
+ *  B3 fix (visual-quality fix pass): the warning now carries the CALLING
+ *  frame of the stack and DEDUPES per wanted size — the full-film render
+ *  emitted 392 warnings for a handful of fit-probe sites (every shrink
+ *  loop probes sub-floor sizes on every frame; the floor then clamps and
+ *  RETURNS the real size, so nothing sub-floor can ever ship). One line
+ *  per size keeps the signal, kills the noise; the QA gate (U2) keys on
+ *  this line. */
+const FLOOR_WARNED = new Set<string>();
 export function typeFloorWarn(site: string, size: number): void {
   if (process.env.NODE_ENV !== 'production' && typeof console !== 'undefined') {
-    console.warn(`[theme] TYPE_FLOOR clamp at ${site}: text wanted <${size}px>`);
+    const key = `${site}:${size}`;
+    if (FLOOR_WARNED.has(key)) return;
+    FLOOR_WARNED.add(key);
+    const caller = typeof Error.captureStackTrace === 'function'
+      ? (() => {
+          const o = { stack: '' };
+          Error.captureStackTrace(o, typeFloorWarn);
+          const lines = o.stack.split('\n').map((l) => l.trim().replace(/^at /, ''));
+          // [0] = setFont, [1] = the scene/painter that requested the size
+          return (lines[1] ?? lines[0] ?? '').replace(/\(.*$/, '').trim();
+        })()
+      : '';
+    console.warn(`[theme] TYPE_FLOOR clamp at ${site}: text wanted <${size}px> ${caller}`);
   }
 }
 

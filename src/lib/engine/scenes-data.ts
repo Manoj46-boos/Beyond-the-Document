@@ -278,8 +278,17 @@ function steward(
   if (exitP > 0) {
     // V10: the walk-out clamps INSIDE the frame (the body never slides
     // half-cropped under the edge) and fades over the last 18% instead.
+    // I2 fix (visual-quality fix pass): the exit walked RIGHT (+420px) from
+    // every staging — the data rooms sit left, and the incoming scene's
+    // cards occupy the content column (x0 >= 0.29W), so the outgoing
+    // steward strode straight THROUGH the entering plates: head over the
+    // source kicker, torso over the hero numeral ("07"/"iewed", verified on
+    // a fresh render at 210 s — the review's statCards occlusion). The exit
+    // now leaves AWAY from the content column: figures staged left exit
+    // stage-left, figures staged right exit right.
     const halfBody = 78 * scale;
-    const rawX = ex + exitP * 420;
+    const exitDir = x < W * 0.42 ? -1 : 1;
+    const rawX = ex + exitP * 420 * exitDir;
     ex = Math.max(halfBody + 6, Math.min(W - halfBody - 6, rawX));
     walkPhase = exitP * 2.2;
     p2 = Stickman.walkPose(walkPhase % 1, 1);
@@ -573,7 +582,19 @@ export function statCardsScene(g: SceneCtx): void {
     const isAnno = variant === 'hero' && i > 0;
     ctx.save();
     ctx.globalAlpha = sup.a;
-    ctx.translate(0, sup.dy);
+    // A2 fix (visual-quality fix pass): the entrance gains ANTICIPATION and
+    // OVERSHOOT — a 90 ms counter-dip (+14px, the wind-up the move resists)
+    // before the slide, and an easeOutBack scale settle (1.045 → 1.0) on
+    // landing. The shipped entrance was a single ease-out with no wind-up
+    // (review strip S5): the cheapest premium tell in the genre.
+    const eT = ct - i * 220;
+    const dip = eT < 90 ? 14 * (eT / 90) : 0;
+    const overK = clamp01((eT - 260) / 420);
+    const over = 1 + 0.045 * Math.pow(1 - overK, 2) * (overK < 1 ? 1 : 0);
+    ctx.translate(0, sup.dy + dip);
+    ctx.translate(x + heroW / 2, y + heroCh / 2);
+    ctx.scale(over, over);
+    ctx.translate(-(x + heroW / 2), -(y + heroCh / 2));
     // the diag variant tilts the second plate (the cascade read)
     ctx.translate(x, y);
     if (variant === 'diag' && i === 1) ctx.rotate(-0.046); // F24: the cascade tilt doubles so the variant reads as a different composition
@@ -738,7 +759,11 @@ export function statCardsScene(g: SceneCtx): void {
     // exists. On diag/bridge/ledger both cards are already plated — the
     // hands stay free and grip the plate edge (the k-95s prop stack dies).
     const holdIt = holdItEarly;
-    steward(g, x0 - 226, {
+    // I2 iterate (hard-gate evidence): the 1.8-rig hip envelope grazed card
+    // 1's plate rect on the te-obbba beats (hostBodyHip@271,761 vs card
+    // @421,580 — persistent in the gate sweep). The mark widens one step;
+    // the contact grip stays ON the plate edge.
+    steward(g, x0 - 250, {
       scale: 1.8,
       gesture: (s.gesture as string) ?? 'present',
       look: 0.72,
@@ -828,12 +853,20 @@ export function barsCompareScene(g: SceneCtx): void {
 
   if (s.title) title(g, String(s.title), x0, H * 0.165);
 
+  // D2 fix (visual-quality fix pass): the stagger direction now alternates
+  // by chapter — odd chapters build their bars BOTTOM-UP, even chapters
+  // top-down. The shipped grammar always dealt row 0 first with the same
+  // 320ms pitch, so the two chart chapters read as the same animation
+  // twice (review §Role 4). Same durations, opposite direction.
+  const barDir = (g.chapterIdx ?? 0) % 2 === 1 ? -1 : 1;
+
   bars.forEach((b, i) => {
     // B9/U12b (LABELS NEVER FLOAT ALONE): the TRACK now leads the fill by
     // 240ms — a beat open shows label + empty track (a chart being set
     // up), never label-only over nothing while the steward walks in.
-    const bt = ct - 500 - i * 320;
-    if (ct - 260 - i * 320 <= 0) return;
+    const ord = barDir === 1 ? i : bars.length - 1 - i;
+    const bt = ct - 500 - ord * 320;
+    if (ct - 260 - ord * 320 <= 0) return;
     const p = clamp01(bt / 900);
     const y = topY + i * rowH;
     // the track — D4 (Frame Audit): 34px bars (was 30) — the chart's
@@ -934,7 +967,7 @@ export function barsCompareScene(g: SceneCtx): void {
     // the landing event — F-BC1 (market review): keyed to the RUN clock so
     // the ring + shake fire ONCE per run, not on every beat (the old beat
     // clock re-fired the impact on beats 2..n over an already-built chart).
-    const landT = 500 + i * 320 + 480;
+    const landT = 500 + ord * 320 + 480; // D2 fix: the landing follows the reversed build order
     if (ct - landT > 0 && ct - landT < 500) {
       microShake(t, landT, 5);
       // F-10: the cap ring centers ON the bar fill (40px left of the cap)
@@ -1726,7 +1759,11 @@ export function stackDiagramScene(g: SceneCtx): void {
       const apw = Math.min(360, Math.round(ZONES.dataZone.x1 * W) - apx - 8);
       assertLayout({ x: apx, y: apy, w: apw, h: H * 0.22 }, 'stack annotation', W);
       ctx.fillStyle = rgba(PALETTE.card, 0.62);
-      const noteParts = ['the question every heir eventually asks —', 'answered once, in writing, above the legal layer'];
+      // J-orph fix (visual-quality fix pass): the em-dash ended part 1 and
+      // wrapped onto its own line — an orphan "—" the eye reads as a stray
+      // mark (verified at 9:33). The dash now LEADS the second segment, so
+      // the break reads "…asks / — answered once…" like set typography.
+      const noteParts = ['the question every heir eventually asks', '— answered once, in writing, above the legal layer'];
       setFont(ctx, 34, 600, FONT_UI); // S15: the note rides the read band (was 30)
       const noteLines = noteParts.flatMap((pt) => wrapText(ctx, pt, apw - 24, 34, 600));
       const aph = 100 + noteLines.length * 44;
@@ -1823,7 +1860,11 @@ export function balanceScaleScene(g: SceneCtx): void {
     if (chipA > 0) {
       ctx.save();
       ctx.globalAlpha *= chipA;
-      chip(ctx, 'SCREENSHOT THIS', W * 0.62, H * 0.112, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.55) });
+      // B1/U7 fix (visual-quality fix pass): the meme-native "SCREENSHOT
+      // THIS" tag broke the private-banking tone (review §Role 2). The
+      // save-prompt keeps its function as a quiet gold plate — same slot,
+      // muted border, counsel-first copy (benchmark: the report's U7).
+      chip(ctx, 'SAVE THIS — RUN IT WITH COUNSEL', W * 0.545, H * 0.112, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.32) });
       ctx.restore();
     }
   }
@@ -2175,7 +2216,7 @@ export function stateMapScene(g: SceneCtx): void {
     if (a > 0) {
       ctx.save();
       ctx.globalAlpha = a;
-      chip(ctx, caption.toUpperCase(), W * 0.295, H * 0.205, { size: 28, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45) });
+      chip(ctx, caption.toUpperCase(), W * 0.295, H * 0.205, { size: 34, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.45) }); // I1 fix: the caption chip rides the 34px label floor (was 28 — the smallest text on the densest board)
       ctx.restore();
     }
   }
@@ -2208,8 +2249,25 @@ export function stateMapScene(g: SceneCtx): void {
     const rest = st.label.slice(5).trim();
     ctx.save();
     ctx.globalAlpha = sup.a;
+    // C2 fix (visual-quality fix pass): a two-step reveal emphasis. Step 1 —
+    // each priced hero plate LANDS with a scale punch (1.10 → 1 over 260ms)
+    // plus a gold border flash, so the four affected states register as the
+    // headline before the mini row follows (step 2, delay 1400+). The
+    // shipped entrance was a plain slide the eye read as a wall.
+    const pPunch = clamp01((t - delay - 560) / 260);
+    const punch = 1 + 0.10 * Math.pow(1 - pPunch, 2);
+    const flash = pPunch;
+    ctx.translate(x + pw / 2, py + ph / 2);
+    ctx.scale(punch, punch);
+    ctx.translate(-(x + pw / 2), -(py + ph / 2));
     ctx.translate(0, sup.dy);
     card(ctx, x, py, pw, ph, { r: 22 });
+    if (flash < 1) {
+      ctx.strokeStyle = rgba(PALETTE.goldDisplay, 0.9 * (1 - flash));
+      ctx.lineWidth = 3 + 2 * (1 - flash);
+      roundRect(ctx, x, py, pw, ph, 22);
+      ctx.stroke();
+    }
     // the state seal — code in a ring
     ctx.beginPath();
     ctx.arc(x + pw / 2, py + 108, 52, 0, Math.PI * 2);
@@ -2264,7 +2322,7 @@ export function stateMapScene(g: SceneCtx): void {
         fedSize -= 1;
         setFont(ctx, fedSize, 600, FONT_UI);
       }
-      const capW = caption ? chipWidth(ctx, caption.toUpperCase(), { size: 28 }) : 0;
+      const capW = caption ? chipWidth(ctx, caption.toUpperCase(), { size: 34 }) : 0; // I1 fix: match the raised chip size
       // F-S8 iterate: the caption chip grew to the 34px floor, which shoved
       // the federal chip past the frame edge — it wraps to a second row
       // when the first row cannot hold it.
@@ -2515,7 +2573,12 @@ export function trioColumnsScene(g: SceneCtx): void {
     const sup = slideUp(g.sceneT - delay + (col < 0 ? 600 : 0), prior ? 200 : 640, 36);
     if (sup.a <= 0) return;
     ctx.save();
-    ctx.globalAlpha = sup.a;
+    // C1 fix (visual-quality fix pass): on focused beats (col 0/1/2) the
+    // already-built columns DIM to 45% so each structure visually owns its
+    // beat — the shipped board kept every column at full value, and the
+    // eight toolkit beats read as one repeated staging (review §Role 3).
+    // The active column and the summary stay at full value.
+    ctx.globalAlpha = sup.a * (active ? 1 : 0.45);
     ctx.translate(0, sup.dy);
     // the slab — the active column lifts and brightens
     const lift = active && !isSummary ? -14 : 0;

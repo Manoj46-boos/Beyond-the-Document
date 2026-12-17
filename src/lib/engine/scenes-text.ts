@@ -65,7 +65,34 @@ function stewardText(
     words: wordTexts,
     pointBias: look >= 0 ? 'right' : 'left',
   });
-  const arrived = opts.seat ? blendPose(POSES.sitBack, pose, 0.45) : pose; // A4: 0.6 → 0.45 — the perch sits, it no longer crouches
+  // A1 fix (visual-quality fix pass): long statement holds stood on ONE pose
+  // with sub-pixel drift for 8-15 s (the review's idle finding — strips S6/S3
+  // measured near-zero pose change across 2 s). When the caller gives no
+  // keyed gesture, the hold now shifts weight on a slow deterministic clock:
+  // 'present' ↔ 'think' every 4.4 s with a 600 ms blend — every big-text
+  // hold carries ≥2 distinct configurations without fighting keyed
+  // stagings (parity with the data rooms' verb rotation; scrub-stable).
+  let holdPose = pose;
+  if (!opts.gesture) {
+    const HOLD = 4400;
+    const slot = Math.floor(g.t / HOLD);
+    const alt = Stickman.poseAt(beatT, {
+      gesture: slot % 2 === 1 ? 'think' : 'present',
+      speaking,
+      seed: 5,
+      rigScale: opts.scale ?? 1.4,
+      sentenceId: g.sentenceId,
+      prevSentenceId: g.prevSentenceId,
+      sentenceT: g.sentenceT,
+      wordTimes,
+      words: wordTexts,
+      pointBias: look >= 0 ? 'right' : 'left',
+    });
+    const ph = (g.t % HOLD) / HOLD;
+    const blend = ph < 600 / HOLD ? easeInOutSine((ph * HOLD) / 600) : 1;
+    holdPose = blendPose(pose, alt, blend);
+  }
+  const arrived = opts.seat ? blendPose(POSES.sitBack, holdPose, 0.45) : holdPose; // A4: 0.6 → 0.45 — the perch sits, it no longer crouches
   const effWalkFrom = opts.walkFrom ?? (opts.entrance === 'hurry' ? x - 320 : undefined);
   const effWalkMs = opts.walkMs ?? (opts.entrance === 'hurry' ? 700 : undefined);
   let ex = x;
@@ -845,7 +872,9 @@ export function scorecardScene(g: SceneCtx): void {
       // F-SR2 (market review): the chip lifts to the top band on focus
       // beats — it used to share the 0.112H row with the focus-4 verdict
       // line's glyph band (x 1190-1450 vs the verdict's 860-1560 span).
-      chip(ctx, 'SCREENSHOT THIS', W * 0.62, H * 0.062, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.55) }); // U-01: 140px right-edge margin (camera-proof)
+      // B1/U7 fix: quiet gold plate replaces the SCREENSHOT THIS tag
+      // (same slot, muted border, counsel-first copy — the report's U7).
+      chip(ctx, 'SAVE THIS — RUN IT WITH COUNSEL', W * 0.545, H * 0.062, { size: 30, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.32) }); // U-01: 140px right-edge margin (camera-proof)
       ctx.restore();
     }
   }

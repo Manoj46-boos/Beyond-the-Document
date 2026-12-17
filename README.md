@@ -2,7 +2,7 @@
 
 Renders the complete estate-planning film — **"Why Half of Ultra-Wealthy Families Have an Unfinished Estate Plan (BNY Data)"** — frame by frame, and saves a YouTube-ready MP4 straight to your laptop.
 
-- **~18 minutes** of finished video (about 33,000 frames at 1080p/30) — the full script, all 8 chapters
+- **≈ 22½ minutes** of finished video (about 40,500 frames at 1080p/30) — the full script, all 8 chapters. L3 fix: the shipped README claimed ≈18 min; the real voice cache measures 22:32 (the upload kit derives chapter timestamps from the actual render, so the claim now matches the product)
 - **Human-like neural voiceover** (free Microsoft Edge voices — Andrew by default, Sonia for the quoted line)
 - **Original score composed by code** (royalty-free, fully monetizable): a 66 BPM D-minor underscore for strings + orchestral harp, with the Seal Motif landing on every chapter card, automatic ducking under the voice, and dramatic-silence drops before the payoffs
 - **Karaoke captions** synced word-by-word to the voice

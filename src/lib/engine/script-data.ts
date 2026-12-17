@@ -25,6 +25,10 @@ export interface BeatSpec {
   /** duck the BGM to near-silence just before this beat's payoff line.
    *  Used sparingly — scarcity is what makes it work. */
   dropOut?: boolean;
+  /** K4 fix: a HARD bed stop before the payoff — the silence window cap
+   *  rises to 2000 ms (the four big payoffs: thesis, price, scorecard,
+   *  kept line). Regular dropOut keeps the 1400 ms cap. */
+  dropOutHard?: boolean;
 }
 
 export interface ChapterSpec {
@@ -250,6 +254,7 @@ export const SCRIPT: ChapterSpec[] = [
         pauseAfter: 700,
         voStyle: 'reveal',
         dropOut: true,
+        dropOutHard: true,
         scene: P('bigText', 'da-thesis', {
           lines: ['Distribution is solved.', 'Continuity is not.'],
           stamp: 'THE THESIS',
@@ -809,6 +814,7 @@ export const SCRIPT: ChapterSpec[] = [
         pauseAfter: 700,
         voStyle: 'reveal',
         dropOut: true,
+        dropOutHard: true,
         scene: P('bigText', 'te-price', {
           lines: ['The unfinished plan collects structures.', 'The finished plan prices them.'],
           stamp: 'PRICE IT',
@@ -895,6 +901,8 @@ export const SCRIPT: ChapterSpec[] = [
       {
         vo: 'So here is the five-layer test. This is the save-worthy part of the video — run your own plan against it, or better, run it with your attorney. A plan is finished when all five layers are true:',
         pauseAfter: 600,
+        dropOut: true,
+        dropOutHard: true,
         scene: P('scorecard', 'sc-five', {
           // U3: the save frame gets the run-the-test-with-me staging — the
           // steward settles onto a perch beside the ledger (sitBack) instead
@@ -984,6 +992,7 @@ export const SCRIPT: ChapterSpec[] = [
         pauseAfter: 800,
         voStyle: 'reveal',
         dropOut: true,
+        dropOutHard: true,
         scene: P('bigText', 'cl-kept', {
           lines: ['Wealth is created by taking risk.', 'It is kept by removing ambiguity.'],
         }),

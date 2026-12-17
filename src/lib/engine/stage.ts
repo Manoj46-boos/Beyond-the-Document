@@ -20,7 +20,7 @@
  * family-seeded hash.
  */
 
-import { rgba, PALETTE } from './theme';
+import { rgba, PALETTE, roundRect } from './theme';
 import { hash01 } from './easing';
 import { frameContext, type FrameFamily } from './composition';
 
@@ -113,7 +113,17 @@ export function drawStageWorld(
   // a window-light parallelogram on the floor — the two pieces that turn
   // "a field" into "a private office at dusk". Deterministic per family,
   // static (no per-frame drift), sub-contention alpha.
+  // U6 fix (visual-quality fix pass — THE ROOM ROTATES): one room rendered
+  // behind all 94 beats for 22.5 minutes (review §Role 2/8). The stage now
+  // rotates THREE room silhouettes per act from the SAME palette tokens —
+  // office (the default), library (acts I-II evidence: stacked shelves +
+  // ladder), boardroom (acts IV/VI decisions: table edge + chair backs) —
+  // so act changes read as locations, never as a new color. Same alphas,
+  // same light law; the brand never drifts.
   {
+    const chapter = frameContext().chapter ?? 0;
+    const roomKind = chapter === 1 || chapter === 2 ? 'library'
+      : chapter === 4 || chapter === 6 ? 'boardroom' : 'office';
     const shelfY = H * 0.205;
     const shelfX0 = W * 0.052, shelfW = W * 0.155;
     const shelfA = family === 'statement' ? 0.16 : 0.22;
@@ -127,18 +137,75 @@ export function drawStageWorld(
     // five book masses — heights/colors from the family hash, leaning one
     ctx.fillStyle = rgba('#3A4763', shelfA);
     const bh2 = H * 0.052;
-    for (let bi = 0; bi < 5; bi++) {
-      const bw2 = shelfW / 7.2;
-      const bx2 = shelfX0 + shelfW * 0.10 + bi * (bw2 * 1.34);
-      const hMul = 0.78 + hash01(bi * 17.3 + (family === 'host' ? 5 : 9)) * 0.34;
-      ctx.fillRect(bx2, shelfY - bh2 * hMul, bw2, bh2 * hMul);
+    if (roomKind === 'boardroom') {
+      // the boardroom: no wall shelf — a long table edge at the horizon
+      // with three chair-back silhouettes behind it
+      const tY = horizonY + H * 0.012;
+      ctx.fillStyle = rgba('#26314A', 0.50);
+      ctx.fillRect(W * 0.16, tY, W * 0.80, H * 0.030);
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.30);
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(W * 0.16, tY);
+      ctx.lineTo(W * 0.96, tY);
+      ctx.stroke();
+      for (let ci = 0; ci < 3; ci++) {
+        const cx2 = W * (0.30 + ci * 0.22);
+        const cw2 = W * 0.052, ch2 = H * 0.075;
+        ctx.fillStyle = rgba('#2E3A54', 0.44);
+        roundRect(ctx, cx2 - cw2 / 2, tY - ch2, cw2, ch2, 12);
+        ctx.fill();
+        ctx.strokeStyle = rgba(PALETTE.gold, 0.22);
+        ctx.lineWidth = 1.8;
+        roundRect(ctx, cx2 - cw2 / 2, tY - ch2, cw2, ch2, 12);
+        ctx.stroke();
+      }
+    } else {
+      const bookRows = roomKind === 'library' ? 2 : 1;
+      for (let row = 0; row < bookRows; row++) {
+        const sy = shelfY + row * H * 0.115;
+        const books = roomKind === 'library' ? 8 : 5;
+        for (let bi = 0; bi < books; bi++) {
+          const bw2 = shelfW / (books + 2.2);
+          const bx2 = shelfX0 + shelfW * 0.10 + bi * (bw2 * 1.30);
+          const hMul = 0.78 + hash01(bi * 17.3 + row * 31 + (family === 'host' ? 5 : 9)) * 0.34;
+          ctx.fillRect(bx2, sy - bh2 * hMul, bw2, bh2 * hMul);
+        }
+        // the leaning book — a thin rotated mass at the row's end
+        ctx.save();
+        ctx.translate(shelfX0 + shelfW * 0.92, sy);
+        ctx.rotate(-0.16);
+        ctx.fillRect(0, -bh2 * 0.9, shelfW / 11, bh2 * 0.9);
+        ctx.restore();
+        // the shelf line under each row (the library's second band)
+        if (row > 0) {
+          ctx.strokeStyle = rgba(PALETTE.gold, shelfA);
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(shelfX0, sy);
+          ctx.lineTo(shelfX0 + shelfW, sy);
+          ctx.stroke();
+        }
+      }
+      if (roomKind === 'library') {
+        // the ladder — two rails + rungs leaning at the shelf's right end
+        const lX = shelfX0 + shelfW + W * 0.012;
+        ctx.strokeStyle = rgba(PALETTE.gold, 0.20);
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(lX, shelfY + H * 0.24);
+        ctx.lineTo(lX + W * 0.035, shelfY - H * 0.02);
+        ctx.moveTo(lX + W * 0.052, shelfY + H * 0.24);
+        ctx.lineTo(lX + W * 0.087, shelfY - H * 0.02);
+        for (let ri = 0; ri < 4; ri++) {
+          const u = 0.2 + ri * 0.22;
+          const ry2 = shelfY + H * 0.24 - H * 0.26 * u;
+          ctx.moveTo(lX + W * 0.035 * u, ry2);
+          ctx.lineTo(lX + W * 0.035 * u + W * 0.052, ry2);
+        }
+        ctx.stroke();
+      }
     }
-    // the leaning book — a thin rotated mass at the row's end
-    ctx.save();
-    ctx.translate(shelfX0 + shelfW * 0.92, shelfY);
-    ctx.rotate(-0.16);
-    ctx.fillRect(0, -bh2 * 0.9, shelfW / 11, bh2 * 0.9);
-    ctx.restore();
     // the window-light parallelogram on the floor — the room's second light
     const wlY = horizonY + H * 0.055;
     const wlA = family === 'host' ? 0.10 : 0.07;
@@ -150,6 +217,55 @@ export function drawStageWorld(
     ctx.lineTo(W * 0.655, H * 0.955);
     ctx.closePath();
     ctx.fill();
+  }
+
+  // ── 1c. H1 fix (visual-quality fix pass): THE STATEMENT ROOM'S DESK ────
+  // The statement frames (bigText payoffs, stamps, quotes) staged a bare
+  // right-lower floor: half the stage empty behind 84-100px serif (the
+  // review's H-1: "bigText scenes leave large dead margins"). A foreground
+  // desk edge with a closed ledger and a fountain pen — the film's own
+  // subject — now owns that corner at sub-contention alpha: props match
+  // the finance idea (the ledger IS the document), furniture stays LIGHT
+  // per the value-discipline law. Deterministic per family; static.
+  if (family === 'statement') {
+    const dx0 = W * 0.635, dy0 = H * 0.845, dw = W * 0.30, dh = H * 0.115;
+    // the desk slab — a gold-rimmed edge like the frame-foot rail
+    ctx.fillStyle = rgba('#26314A', 0.52);
+    roundRect(ctx, dx0, dy0, dw, dh, 10);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.30);
+    ctx.lineWidth = 2.4;
+    roundRect(ctx, dx0, dy0, dw, dh, 10);
+    ctx.stroke();
+    // the closed ledger — navy cover, ivory page block, gold ribbon
+    const lx = dx0 + dw * 0.16, ly = dy0 - H * 0.052, lw2 = dw * 0.30, lh2 = H * 0.058;
+    ctx.fillStyle = rgba('#1A2334', 0.94);
+    roundRect(ctx, lx, ly, lw2, lh2, 6);
+    ctx.fill();
+    ctx.fillStyle = rgba('#EFE8D8', 0.55); // the page block peeking at the fore-edge
+    ctx.fillRect(lx + lw2 - 5, ly + 3, 4, lh2 - 6);
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.42);
+    ctx.lineWidth = 2;
+    roundRect(ctx, lx, ly, lw2, lh2, 6);
+    ctx.stroke();
+    // the ribbon marker
+    ctx.fillStyle = rgba(PALETTE.down, 0.5);
+    ctx.fillRect(lx + lw2 * 0.62, ly + lh2, 7, lh2 * 0.34);
+    // the fountain pen — one ivory barrel, one gold nib line
+    const px0 = dx0 + dw * 0.56, py0 = dy0 + dh * 0.30;
+    ctx.save();
+    ctx.translate(px0, py0);
+    ctx.rotate(-0.10);
+    ctx.fillStyle = rgba('#EFE8D8', 0.5);
+    roundRect(ctx, 0, 0, dw * 0.26, 7, 3.5);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.55);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(dw * 0.26, 3.5);
+    ctx.lineTo(dw * 0.26 + 14, 3.5);
+    ctx.stroke();
+    ctx.restore();
   }
 
   // ── 2. THE ARCHITECTURE BAND ──────────────────────────────────────────

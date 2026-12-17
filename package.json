@@ -16,6 +16,7 @@
     "render:frames": "node tools/render-harness.mjs",
     "render:clip": "node tools/render-harness.mjs --clip",
     "tts:generate": "node tools/generate-tts.mjs",
+    "gate:hard": "node tools/hard-gate.mjs",
     "beds:render": "node scripts/render-bed.mjs"
   },
   "dependencies": {
