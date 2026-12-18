@@ -126,7 +126,16 @@ export function drawStageWorld(
       : chapter === 4 || chapter === 6 ? 'boardroom' : 'office';
     const shelfY = H * 0.205;
     const shelfX0 = W * 0.052, shelfW = W * 0.155;
-    const shelfA = family === 'statement' ? 0.16 : 0.22;
+    // F11 FIX (visual review — THE INVISIBLE ROOM ROTATION): the three-room
+    // kit shipped within a few luminance points of the field (shelf alpha
+    // 0.16-0.22, book mass #3A4763 at that alpha) — flipping between act
+    // frames showed no location change (review sheets 3-9, High). Every
+    // register lifts one CLEAR value step: shelves 0.34/0.28, book mass
+    // #46547A at 0.44, boardroom table/chairs +1 step, ladder 0.32. Same
+    // tokens, same light law — the rotation finally reads as locations.
+    // Benchmark: "the chapter reset must be visible at phone brightness"
+    // (review Part 2 F11; art-direction role law).
+    const shelfA = family === 'statement' ? 0.28 : 0.34;
     // the shelf line
     ctx.strokeStyle = rgba(PALETTE.gold, shelfA);
     ctx.lineWidth = 3;
@@ -135,27 +144,32 @@ export function drawStageWorld(
     ctx.lineTo(shelfX0 + shelfW, shelfY);
     ctx.stroke();
     // five book masses — heights/colors from the family hash, leaning one
-    ctx.fillStyle = rgba('#3A4763', shelfA);
+    ctx.fillStyle = 'rgba(70, 84, 122, 0.44)';
     const bh2 = H * 0.052;
     if (roomKind === 'boardroom') {
       // the boardroom: no wall shelf — a long table edge at the horizon
       // with three chair-back silhouettes behind it
       const tY = horizonY + H * 0.012;
-      ctx.fillStyle = rgba('#26314A', 0.50);
+      ctx.fillStyle = 'rgba(38, 49, 74, 0.62)';
       ctx.fillRect(W * 0.16, tY, W * 0.80, H * 0.030);
-      ctx.strokeStyle = rgba(PALETTE.gold, 0.30);
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.42);
       ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.moveTo(W * 0.16, tY);
       ctx.lineTo(W * 0.96, tY);
       ctx.stroke();
+      // F12: the table's contact band — a soft floor shadow under the
+      // table edge so the mass anchors to the floor plane instead of
+      // floating (review F12, Medium).
+      ctx.fillStyle = 'rgba(7, 11, 18, 0.35)';
+      ctx.fillRect(W * 0.16, tY + H * 0.030, W * 0.80, H * 0.014);
       for (let ci = 0; ci < 3; ci++) {
         const cx2 = W * (0.30 + ci * 0.22);
         const cw2 = W * 0.052, ch2 = H * 0.075;
-        ctx.fillStyle = rgba('#2E3A54', 0.44);
+        ctx.fillStyle = 'rgba(46, 58, 84, 0.58)';
         roundRect(ctx, cx2 - cw2 / 2, tY - ch2, cw2, ch2, 12);
         ctx.fill();
-        ctx.strokeStyle = rgba(PALETTE.gold, 0.22);
+        ctx.strokeStyle = rgba(PALETTE.gold, 0.34);
         ctx.lineWidth = 1.8;
         roundRect(ctx, cx2 - cw2 / 2, tY - ch2, cw2, ch2, 12);
         ctx.stroke();
@@ -190,7 +204,7 @@ export function drawStageWorld(
       if (roomKind === 'library') {
         // the ladder — two rails + rungs leaning at the shelf's right end
         const lX = shelfX0 + shelfW + W * 0.012;
-        ctx.strokeStyle = rgba(PALETTE.gold, 0.20);
+        ctx.strokeStyle = rgba(PALETTE.gold, 0.32); // F11: lifted from 0.20 — the ladder must read as furniture
         ctx.lineWidth = 2.4;
         ctx.beginPath();
         ctx.moveTo(lX, shelfY + H * 0.24);

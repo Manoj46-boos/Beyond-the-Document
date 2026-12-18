@@ -128,9 +128,14 @@ export const POSES: Record<string, Pose> = {
   // sentence-spring poses are the body's own voice — their gesture
   // register rises ~28% so the BODY carries the energy the camera
   // systems were spending (the arms read at feed scale now).
+  // F7 FIX (final pair — THE SENTENCE-CYCLE HIGH KEYS): talkB's rAL 84 and
+  // talkC's 69/90 solved the forearm into the head band at the hero rig
+  // (the review's 50s silhouette) even after present/count were re-keyed.
+  // Both drop onto the chest-height register (hand tops out at the
+  // shoulder line, the same ceiling pointR/pointL carry).
   talkA: { ...base(), lAU: -18, lAL: -14, rAU: 34, rAL: 46, smile: 0.3, lean: 3, lLU: -7, rLU: 9, rLL: 5 },
-  talkB: { ...base(), rAU: 39, rAL: 84, lAU: -13, lAL: -10, smile: 0.25, lean: -2, lLU: -8, lLL: 4, rLU: 6 },
-  talkC: { ...base(), lAU: -26, lAL: -36, rAU: 69, rAL: 90, smile: 0.3, lean: 4, lLU: -8, rLU: 9, rLL: 6 },
+  talkB: { ...base(), rAU: 39, rAL: 52, lAU: -13, lAL: -10, smile: 0.25, lean: -2, lLU: -8, lLL: 4, rLU: 6 },
+  talkC: { ...base(), lAU: -26, lAL: -36, rAU: 38, rAL: 52, smile: 0.3, lean: 4, lLU: -8, rLU: 9, rLL: 6 },
   // PHASE-1 (100-judge report §11 Phase 1): pointR/pointL raise the dedicated
   // POINT glyph — the mitten with one extended index finger; present presents
   // with the plain mitten (the splay-fan palm is retired).
@@ -141,7 +146,15 @@ export const POSES: Record<string, Pose> = {
   // these before every sentence-point; the release is the existing strike.
   windup: { ...base(), rAU: -22, rAL: -26, lAU: 16, lAL: 12, lean: -5, rootY: 4, headTilt: -2, browRaise: 0.3 },
   windupL: { ...base(), lAU: -22, lAL: -26, rAU: 16, rAL: 12, lean: 5, rootY: 4, headTilt: 2, browRaise: 0.3 },
-  present: { ...base(), lAU: -26, lAL: -32, rAU: 54, rAL: 76, smile: 0.5, lean: 2, lLU: -8, rLU: 9, rLL: 6 }, // PHASE-1: the mitten presents
+  // F7 FIX (visual review 50s — THE PRESENTING HAND AT HEAD HEIGHT): the
+  // host's default 'present' (rAU 54 / rAL 76) solved the hand at the HEAD
+  // band at the 2.55 hero rig — combined with the R5 strike and the aim
+  // system it produced the film's signature "arm folded behind the head"
+  // silhouette on every editorial beat. Present re-keys onto the same
+  // chest-height register as pointR (38/64): the open hand presents at the
+  // sternum line — the classic presenter's V, never near the face.
+  // Benchmark: chest-height gesture register (U-KIT2 / F-H2 law).
+  present: { ...base(), lAU: -26, lAL: -32, rAU: 38, rAL: 64, smile: 0.5, lean: 2, lLU: -8, rLU: 9, rLL: 6 }, // PHASE-1: the mitten presents
   // U7 (market review — SIGNATURE AMPLIFICATION): two-hand gesture entries
   // for the rotation. doublePoint: BOTH hands sweep toward the data — the
   // "look at BOTH numbers" beat (twinNumbers collide, splitNumbers compare);
@@ -149,21 +162,38 @@ export const POSES: Record<string, Pose> = {
   // see shrug/aha). palmOpen: the flat presenting hand (data rooms).
   doublePoint: { ...base(), lAU: -50, lAL: -70, rAU: 54, rAL: 76, smile: 0.55, lean: 3, browRaise: 0.5, lLU: -10, lLL: -6, rLU: 9, rLL: 6 },
   palmOpen: { ...base(), lAU: -30, lAL: -46, rAU: 44, rAL: 64, smile: 0.5, lean: 2, browRaise: 0.3, lLU: -10, rLU: 10, rLL: 7, rHand: 'open' },
-  think: { ...base(), rAU: 14, rAL: 150, lAU: -14, lAL: -10, headTilt: 5, browRaise: 0.35 },
+  // F7 FIX: think's rAL 150 folded the forearm behind the head plane (the
+  // review's most-repeated "broken elbow" silhouette). Chin-rest register:
+  // the hand stays forward of the chest, below the chin line.
+  think: { ...base(), rAU: 30, rAL: 118, lAU: -14, lAL: -10, headTilt: 5, browRaise: 0.35 },
   // A4 FIX: the shrug was a matched double splay (lAU -66 / rAU 68, both
   // elbows folded flat) — the same mannequin V at shoulder height. A shrug
   // that reads: the NEAR arm carries the palm-up question, the far arm
   // stays relaxed at the side, the head tilts into it.
-  shrug: { ...base(), lAU: -58, lAL: -98, rAU: 18, rAL: 16, headTilt: 6, browRaise: 0.6, smile: 0.15 },
+  // F7 FIX (THE LAST FOLD): lAL -98 folded the forearm back behind the
+  // head plane (the review's 12s/21s/50s silhouette). -64 keeps the
+  // palm-up question at shoulder height — the elbow never crosses the
+  // chin line. Benchmark: chest-height gesture register (U-KIT2/F-H2).
+  shrug: { ...base(), lAU: -38, lAL: -64, rAU: 18, rAL: 16, headTilt: 6, browRaise: 0.6, smile: 0.15 },
   wave: { ...base(), rAU: 104, rAL: 152, lAU: -8, lAL: -6, smile: 0.7, browRaise: 0.4 },
-  count1: { ...base(), lAU: -96, lAL: -110, rAU: 10, rAL: 8, headTilt: -2, lHand: 'count1' },
+  // F7 FIX (visual review — THE FOLDED-OVER-HEAD ARM): the count keys raised
+  // the far arm straight overhead (lAU -96) with the forearm folding back
+  // 110° — on every host beat the silhouette read as a broken elbow hanging
+  // behind the head (review frames 12s/21s/50s/75s). Re-keyed to the rig's own
+  // CHEST-HEIGHT LAW (the register pointR/pointL already carry: "the hand
+  // never approaches the head"): counting hand at shoulder height, fingers
+  // toward the viewer, forearm never crossing the head plane. Benchmark:
+  // chest-height gesture register (the film's own U-KIT2/F-H2 law).
+  count1: { ...base(), lAU: -56, lAL: -74, rAU: 10, rAL: 8, headTilt: -2, lHand: 'count1' },
   // A4 FIX (market review §2.1 — THE MANNEQUIN V): count2/count3 keyed BOTH
   // arms overhead (lAU -96 / rAU 104) — the symmetric cheer silhouette the
   // panel flagged on the film's biggest beats (8:48, 9:20, 15:08). A count
   // is ONE hand counting on fingers; the far arm stays low and open toward
   // the content. The countN hand glyphs keep counting.
-  count2: { ...base(), lAU: -96, lAL: -110, rAU: 16, rAL: 12, headTilt: -2, lHand: 'count2' },
-  count3: { ...base(), lAU: -96, lAL: -110, rAU: 34, rAL: 38, headTilt: -2, smile: 0.4, lHand: 'count3' },
+  // F7 FIX: count2/count3 re-keyed off the overhead lAU -96 (folded forearm
+  // behind the head) onto the same chest-height register as count1.
+  count2: { ...base(), lAU: -56, lAL: -74, rAU: 16, rAL: 12, headTilt: -2, lHand: 'count2' },
+  count3: { ...base(), lAU: -56, lAL: -74, rAU: 34, rAL: 38, headTilt: -2, smile: 0.4, lHand: 'count3' },
   // PHASE-1 VISUAL AUDIT (report Phase 1 — poses re-keyed AS SILHOUETTES;
   // frame evidence BEFORE_fix3-poses_climb): the old key had BOTH arms
   // overhead (lAU -104 / rAU 134) — the silhouette read as a cheer, not
@@ -188,7 +218,12 @@ export const POSES: Record<string, Pose> = {
   // leanIn: curiosity — torso tips toward the content, brows up, held breath
   leanIn: { ...base(), lean: 12, headTilt: -5, rootY: -4, lAU: -20, lAL: -30, rAU: 12, rAL: 26, browRaise: 0.45, smile: 0.35 },
   // facepalm: dismay — palm to forehead, head bowed, concerned brows
-  facepalm: { ...base(), lean: 4, headTilt: 12, rootY: 2, lAU: -10, lAL: -6, rAU: 78, rAL: 222, browRaise: 0.1, browAngle: 18, smile: 0 },
+  // F7 FIX (visual review 1120s — THE FOREARM THROUGH THE FACE): facepalm's
+  // rAU 78 / rAL 222 drove the hand onto the forehead with the elbow above
+  // the chin plane — on the film's thesis line it read as the arm melting
+  // into the skull. Re-keyed: dismay still reads (bowed head, flat brows)
+  // but the palm stops at brow height with the elbow below the chin line.
+  facepalm: { ...base(), lean: 4, headTilt: 12, rootY: 2, lAU: -10, lAL: -6, rAU: 44, rAL: 148, browRaise: 0.1, browAngle: 18, smile: 0 },
   // thumbsUp: earned optimism — fist raised beside the head, big smile
   thumbsUp: { ...base(), lean: -3, headTilt: -4, lAU: -18, lAL: -14, rAU: 85, rAL: 150, browRaise: 0.5, smile: 0.75 },
   // ── P1-1 (report): asymmetric hero poses. The v5 pose set is near-mirror
@@ -643,13 +678,24 @@ export class Stickman {
         // originates in the torso, the panel's "the gesture does not come
         // from the spine". All existing Pose fields; blendPose carries
         // them through every downstream blend.
+        // F7 FIX (THE ACCENT CEILING): the strike increment (24 + 24·1.4 +
+        // arc 10 ≈ 58° at tier-1) rode ON TOP of chest-height bases and
+        // solved the forearm into the head band — the review's folded-arm
+        // stills were accent peaks (frames 12/21/50s). The accented rAL is
+        // capped at the rig's own pointR ceiling (rAU + rAL ≤ 118 — the
+        // register the codebase already certifies as "chest-height point"),
+        // so strikes keep their energy but the hand can never cross the
+        // head plane. Benchmark: chest-height gesture register (U-KIT2 /
+        // F-H2 law); premium presenters strike at the sternum, not the ear.
+        const ralInc = (accent * 24 + full * 24 * (HERO.strikeMul - 1) + arc * 10) * rigK;
+        const ralCap = Math.max(pose.rAL, 96 - pose.rAU);
         pose = {
           ...pose,
           // PHASE 3: the hero strike rides ON TOP of the two-tier accent —
           // the tier-1 envelope drives the 2.4x increment, the whisper tier
           // stays at the ambient register (motion contrast, not louder noise).
           // U5: every accent increment scales by rigK (screen-constant travel).
-          rAL: pose.rAL + (accent * 24 + full * 24 * (HERO.strikeMul - 1) + arc * 10) * rigK, // U-02: 44/20 -> 24/10
+          rAL: Math.min(pose.rAL + ralInc, ralCap), // U-02: 44/20 -> 24/10 + F7 ceiling
           lAU: pose.lAU - (accent * 14 + full * 14 * (HERO.strikeMul - 1) + arc * 7) * rigK, // U-02: 26/14 -> 14/7
           lean: pose.lean + (accent * 2 + arc * 1.2) * rigK,
           headTilt: pose.headTilt - accent * 1.6 * rigK,

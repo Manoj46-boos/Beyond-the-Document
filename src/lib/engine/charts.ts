@@ -451,6 +451,32 @@ export function lineChart(ctx: CanvasRenderingContext2D, opts: LineChartOpts): v
       ctx.closePath();
       ctx.fillStyle = grad;
       ctx.fill();
+      // F14 FIX (visual review — THE HARD RIGHT EDGE): during the arc-length
+      // reveal the fill's right boundary was a straight vertical drop from
+      // the line head to the floor — it read as a clipped rectangle (review
+      // frame 136s, Low). The head now feathers out over the last ~110px of
+      // the revealed span: a destination-out horizontal gradient erased
+      // into the AREA PATH ONLY (composite restored after), so the ramp
+      // tapers to transparent exactly the way a gradient area-fill does in
+      // premium mograph. Benchmark: "the fill reads as a gradient, not a
+      // solid block" (review Part 2 F14).
+      const headX = vis[vis.length - 1].x;
+      const backX = Math.max(vis[0].x, headX - 110);
+      if (headX - backX > 12) {
+        const fade = ctx.createLinearGradient(backX, 0, headX, 0);
+        fade.addColorStop(0, 'rgba(0,0,0,0)');
+        fade.addColorStop(1, 'rgba(0,0,0,0.85)');
+        ctx.save();
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.fillStyle = fade;
+        ctx.beginPath();
+        ctx.moveTo(vis[0].x, y + h);
+        for (const vpt of vis) ctx.lineTo(vpt.x, vpt.y);
+        ctx.lineTo(vis[vis.length - 1].x, y + h);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
     }
     // glow underlay
     // PHASE-0 (report §6, Fix 3 — chartJourney RMS 26.9, flat-frame flag):
@@ -1110,9 +1136,9 @@ export function pieChart(
       // mass on the chart, mismatching its sage legend swatch). Sage gets
       // its own register here; isHi excludes it so the pop stays on the hero.
       const toneObj = s.tone === 'neutral' || s.tone === 'muted'
-        ? { main: '#55627B', soft: '#2A3549', vivid: '#8B95A8' }
+        ? { main: '#64708A', soft: '#2A3549', vivid: '#8B95A8' } // F13 FIX: lifted one step from #55627B — the 25% wedge sat within a few L* of the field and vanished on phones (review frames 246/258s). #64708A = mixHex(cardBorder, inkFaint, 0.5): a real second mass, still subordinate to the gold hero wedge
         : s.tone === 'sage'
-          ? { main: '#5E7266', soft: '#2A3549', vivid: '#7A8F7C' }
+          ? { main: '#6F846E', soft: '#2A3549', vivid: '#7A8F7C' } // F13: sage lifted the same step so the 15% wedge keeps its legend match
           : TONE(s.tone);
       const tone = toneObj.main;
       const isHi = !!s.tone && s.tone !== 'muted' && s.tone !== 'sage';
@@ -1133,9 +1159,9 @@ export function pieChart(
       // (the audit's mockup: "the 62 percent remainder lifted to visible
       // sage"). The legend's muted swatch matches (scenes-data).
       ctx.fillStyle = s.tone === 'neutral' || s.tone === 'muted'
-        ? '#55627B' // S7/R10 (creative audit): the neutral wedge uses its MAIN slate — the shipped vivid #8B95A8 out-brightened the gold hero wedge and mismatched its legend swatch
+        ? '#64708A' // F13 FIX: matches the lifted toneObj.main — the wedge reads at phone brightness (see toneObj note)
         : s.tone === 'sage'
-          ? '#5E7266' // F17: the sage wedge renders SAGE (was ivory via the TONE() fall-through)
+          ? '#6F846E' // F13: sage lifted the same step
           : isHi ? (toneObj.vivid ?? tone) : rgba(PALETTE.sage, 0.92);
       ctx.beginPath();
       ctx.moveTo(cx, cy);

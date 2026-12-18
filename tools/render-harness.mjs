@@ -203,6 +203,7 @@ if (argv.includes('--clip')) {
   const frames = Math.round((durMs / 1000) * fpsClip);
   const withAudio = argv.includes('--audio');
   let mixWav = null;
+  let slicedMix = false; // true = wav carries only [a, a+durMs+pad], encoder must not -ss into it
   if (withAudio) {
     // Kaggle chunked mode: the driver renders mix.wav ONCE and every worker
     // reuses it via BTD_MIX_WAV (each chunk takes its -ss/-t slice) — the
@@ -246,18 +247,30 @@ if (argv.includes('--clip')) {
       // own master stage runs now — glue → BS.1770 normalise to -14 LUFS →
       // -1.0 dBFS peak guard — and the writer below is a straight s16 convert.
     });
-    // write a WAV (48k stereo f32 → s16) — NO makeup gain: the mix is mastered
+    // write a WAV (48k stereo f32 → s16) — NO makeup gain: the mix is mastered.
+    // K3 fix (this pass): the fresh-mix path used to truncate the wav to the
+    // clip's DURATION FROM FILM START ((durMs+2)s of the full mix) while the
+    // encoder still seeked -ss a/1000 into it — every clip with a>0 seeked
+    // past EOF and -shortest produced a zero-frame mp4 (scale/save clips in
+    // the visual review failed exactly this way; only 0-16000 worked).
+    // The wav now carries ONLY the clip's own window [a, a+durMs + 2s pad],
+    // and the encoder for a sliced wav uses -t without -ss. The prebuilt
+    // BTD_MIX_WAV path (Kaggle full-film mix) keeps -ss + -t unchanged.
     const L = mix.getChannelData(0);
     const R = mix.getChannelData(1);
-    const n = Math.min(L.length, Math.round(((durMs / 1000) + 2) * 48000));
+    const SRx = 48000;
+    const startSample = Math.min(Math.round((a / 1000) * SRx), Math.max(0, L.length - 1));
+    const n = Math.min(Math.max(0, L.length - startSample), Math.round((durMs / 1000) * SRx) + SRx * 2);
+    slicedMix = true;
     const buf = Buffer.alloc(44 + n * 4);
     buf.write('RIFF', 0); buf.writeUInt32LE(36 + n * 4, 4); buf.write('WAVE', 8);
     buf.write('fmt ', 12); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20);
     buf.writeUInt16LE(2, 22); buf.writeUInt32LE(48000, 24); buf.writeUInt32LE(48000 * 4, 28);
     buf.writeUInt16LE(4, 32); buf.writeUInt16LE(16, 34); buf.write('data', 36);
     for (let i = 0; i < n; i++) {
-      const l = Math.max(-1, Math.min(1, L[i]));
-      const r = Math.max(-1, Math.min(1, R[i]));
+      const si = startSample + i;
+      const l = Math.max(-1, Math.min(1, L[si]));
+      const r = Math.max(-1, Math.min(1, R[si]));
       buf.writeInt16LE(Math.round(l * 32767), 44 + i * 4);
       buf.writeInt16LE(Math.round(r * 32767), 44 + i * 4 + 2);
     }
@@ -266,17 +279,6 @@ if (argv.includes('--clip')) {
     }
   }
   const outFile = path.isAbsolute(arg('--out') ?? 'clip.mp4') ? arg('--out') : path.join(ROOT, arg('--out') ?? 'clip.mp4');
-  const ffArgs = ['-y', '-f', 'image2pipe', '-framerate', String(fpsClip), '-i', '-'];
-  if (mixWav) ffArgs.push('-ss', String(a / 1000), '-t', String(durMs / 1000), '-i', mixWav);
-  ffArgs.push(
-    '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
-    ...(mixWav ? ['-c:a', 'aac', '-b:a', '256k', '-shortest'] : []),
-    // H1 (Frame Audit): +faststart on EVERY encode path — moov moves to the
-    // head so seek previews work on HF/YouTube (the chunked path in
-    // render-full.sh already had it; the single-pass path now matches).
-    '-movflags', '+faststart',
-    outFile,
-  );
   // write frames to disk, then let ffmpeg read the directory (a stdin pipe
   // EOFs unreliably on long runs)
   const frameDir = path.join(ROOT, '.harness', 'clip-frames');
@@ -288,8 +290,12 @@ if (argv.includes('--clip')) {
     const canvas = drawAt(t);
     fs.writeFileSync(path.join(frameDir, `f${String(f).padStart(6, '0')}.png`), canvas.toBuffer('image/png'));
   }
-  const ffArgs2 = ['-y', '-framerate', String(fpsClip), '-i', path.join(frameDir, 'f%06d.png')];
-  if (mixWav) ffArgs2.push('-ss', String(a / 1000), '-t', String(durMs / 1000), '-i', mixWav);
+  const ffArgs2 = ['-y', '-framerate', String(fpsClip), '-start_number', '0', '-i', path.join(frameDir, 'f%06d.png')];
+  if (mixWav) {
+    // sliced (fresh in-process mix): wav already starts at the clip's window;
+    // prebuilt (Kaggle full-film mix): seek -ss into the full-length wav.
+    ffArgs2.push(...(slicedMix ? ['-t', String(durMs / 1000)] : ['-ss', String(a / 1000), '-t', String(durMs / 1000)]), '-i', mixWav);
+  }
   ffArgs2.push(
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
     ...(mixWav ? ['-c:a', 'aac', '-b:a', '256k', '-shortest'] : []),
@@ -300,8 +306,6 @@ if (argv.includes('--clip')) {
   const ff = spawnSync('ffmpeg', ffArgs2, { stdio: ['ignore', 'inherit', 'inherit'] });
   if (ff.status !== 0) throw new Error('ffmpeg encode failed');
   fs.rmSync(frameDir, { recursive: true, force: true });
-  console.log('clip done:', outFile);
-  process.exit(0);
   console.log('clip done:', outFile);
   process.exit(0);
 }

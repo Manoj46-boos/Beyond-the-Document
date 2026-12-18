@@ -52,6 +52,11 @@ export interface SceneCtx {
   /** P2 U14: the active sentence's total duration — the long-hold
    *  interrupt's key (sentences >= 3.2s in chapters 1-3 fire the take). */
   sentenceDurMs?: number;
+  /** U2 (visual review): film-wide sentence index + timeline beat index —
+   *  the gesture-bank rotation seed, so consecutive sentences never share
+   *  the same silhouette. Stable across re-renders (derived, not random). */
+  sentenceIdx?: number;
+  beatIndex?: number;
   channelName: string;
   nextVideoTitle: string;
   /** v8: this chapter's ambient wash tone (the chapter color journey).

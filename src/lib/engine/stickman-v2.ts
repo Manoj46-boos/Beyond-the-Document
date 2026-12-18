@@ -185,7 +185,15 @@ function armIk(
 ): { aU: number; aL: number } {
   const dx = tx - sx;
   const dy = ty - sy;
-  const d = Math.max(12, Math.min(lenU + lenL - 2, Math.hypot(dx, dy)));
+  // U3 FIX (visual review F8 — THE RUBBER ARM): the old clamp ran to
+  // lenU+lenL-2, so at long targets the interior angle A → 0 and the limb
+  // rendered as a straight tapered line (elbow vanished; trioColumns frames
+  // 732-1010s). Cap the solved distance at 90% of span — the elbow keeps a
+  // visible ~25° joint at full extension while the forearm still AIMS at
+  // the target (aL solves onto tx/ty). Benchmark: premium rigs never draw
+  // rubber-hose limbs (review Part 3 rig benchmark).
+  const span = lenU + lenL;
+  const d = Math.max(12, Math.min(span * 0.9, Math.hypot(dx, dy)));
   const base = Math.atan2(dx, dy);
   const cosA = Math.max(-1, Math.min(1, (lenU * lenU + d * d - lenL * lenL) / (2 * lenU * d)));
   const A = Math.acos(cosA);
@@ -1894,18 +1902,25 @@ export function drawStickmanV2(
   // keeps a visible bend at every distance. Registrations below move with
   // the shifted root, so the guard stays exact.
   if (r.contact) {
-    // rig skeleton literals (the rig constants below are declared after the
-    // body plan): legs 50+46, torso 84 → span proxy 180; arms 58+54 = 112.
-    // U6: the proxy follows the stouter plan (was 182 on legs 54/50+78).
-    const REACH = 1.0 * scale * 180 * 0.62;
+    // rig skeleton literals (the rig skeleton literals below are declared
+    // after the body plan): legs 50+46, torso 84 → span proxy 180; arms
+    // 58+54 = 112. U6: the proxy follows the stouter plan (was 182 on legs
+    // 54/50+78).
+    // U3 FIX (visual review F8 — THE RUBBER ARM): the shipped clamp left the
+    // residual target at 94% of reach, and at the trioColumns distances the
+    // elbow still rendered straight (a tapered line with a fork hand). The
+    // reach ceiling drops to 52% of span and the root steps 60% of the excess
+    // (was 85%) — staging stays honest and the arm keeps a visible joint at
+    // every distance. Benchmark: "no rubber-hose limbs" (premium rig law,
+    // review Part 3 rig benchmark).
+    const REACH = 1.0 * scale * 180 * 0.52;
     const shSceneX0 = cx + (r.flip ? -1 : 1) * 4 * scale;
     const shSceneY0 = groundY - 180 * scale;
     const pdx = r.contact.x - shSceneX0;
     const pdy = r.contact.y - shSceneY0;
     const pdist = Math.hypot(pdx, pdy) || 1;
     if (pdist > REACH) {
-      const pull = (pdist - REACH) / pdist;
-      const shift = (pdx / pdist) * (pdist - REACH) * 0.85;
+      const shift = (pdx / pdist) * (pdist - REACH) * 0.60;
       const maxShift = REACH * 0.35;
       cx += Math.max(-maxShift, Math.min(maxShift, shift));
     }
@@ -3032,10 +3047,17 @@ export function drawStickmanV2(
     // tail masses grow ~25% (13/9 and 11.5/8 roots) so the crimson signature
     // survives the 320 twin, and a SECOND tail flick joins the knot on the
     // far side — cloth that reads as a tied scarf, not a thin necktie.
-    tailSeg(neckX, neckY + 6, kx, ky, 9, 6, rgba(r.scarfDeep ?? SCARF_DEEP, 0.95)); // U-03 · P3 tint
-    tailSeg(kx, ky, tx, ty, 6, 3.4, rgba(r.scarfDeep ?? SCARF_DEEP, 0.95)); // U-03 · P3 tint
-    tailSeg(neckX, neckY + 4, kx, ky - 1.5, 9.5, 6, r.scarfMain ?? SCARF_MAIN); // U-03 · P3 tint
-    tailSeg(kx, ky - 1.5, tx, ty - 1.5, 6, 3, r.scarfMain ?? SCARF_MAIN); // U-03 · P3 tint
+    // U8 FIX (visual review F9 — THE CRIMSON SIGNATURE AT HERO RIGS): the
+    // ribbon read as a red triangle at the hero staging (frames 88s/1120s).
+    // Tail masses scale +25% at hero rigs (scale >= 2.2) so the scarf reads
+    // as a tied ribbon at the rig the audience sees most, without turning
+    // it into a cape at working rigs. Benchmark: Alan-Becker one-accessory
+    // silhouette identity (nameable in 3s at 320px — the kit's own law).
+    const scarfHero = scale >= 2.2 ? 1.25 : 1;
+    tailSeg(neckX, neckY + 6, kx, ky, 9 * scarfHero, 6 * scarfHero, rgba(r.scarfDeep ?? SCARF_DEEP, 0.95)); // U-03 · P3 tint
+    tailSeg(kx, ky, tx, ty, 6 * scarfHero, 3.4 * scarfHero, rgba(r.scarfDeep ?? SCARF_DEEP, 0.95)); // U-03 · P3 tint
+    tailSeg(neckX, neckY + 4, kx, ky - 1.5, 9.5 * scarfHero, 6 * scarfHero, r.scarfMain ?? SCARF_MAIN); // U-03 · P3 tint
+    tailSeg(kx, ky - 1.5, tx, ty - 1.5, 6 * scarfHero, 3 * scarfHero, r.scarfMain ?? SCARF_MAIN); // U-03 · P3 tint
     // C7 (creative audit): the mirrored second tail RETIRED — collar + knot
     // + one tail is the whole crimson signature (feed-scale clarity).
     ctx.strokeStyle = rgba(r.scarfDeep ?? SCARF_DEEP, 0.85);
@@ -3275,8 +3297,16 @@ export function drawStickmanV2(
   // below-head-box apex: hand height ≤ ~60 units < the 69-unit head-box
   // floor at every elbow fold. Pure f(pose, walkPhase) — scrub-safe.
   const walkArm = r.walkPhase !== undefined;
-  const rAUd = walkArm ? Math.min(pose.rAU, 96) : pose.rAU;
-  const rALd = walkArm ? Math.min(pose.rAL, 112) : pose.rAL;
+  // F7 FIX (THE FACE-PLANE LAW AT THE DRAW CHOKE POINT): springs, word
+  // accents and the arc IK can transiently overshoot any pose key past the
+  // head plane (measured rAU 89 / rAL -77 at the 50s host frame — the
+  // review's folded-over-head silhouette). The same clamp the walk cycle
+  // already applies now bounds EVERY pose: upper arm ≤ 74° (below the chin
+  // line at every rig), forearm fold ≥ -64° (never doubling back over the
+  // skull). Pure f(pose) — scrub-safe. Benchmark: F-H2/U-KIT2 chest-height
+  // law — "the forearm passed under the chin at <1 head-width".
+  const rAUd = walkArm ? Math.min(pose.rAU, 96) : Math.min(pose.rAU, 74);
+  const rALd = walkArm ? Math.min(pose.rAL, 112) : Math.max(-64, Math.min(pose.rAL, 112));
   // PHASE 3 (audit §8 — RESTORED ARM SMEAR): the three-speedline trail on
   // the strike arc, drawn BEFORE the arm so the ink limb stays on top.
   // The hand's position one strike-phase ago is reconstructed from the
@@ -3763,7 +3793,16 @@ export function drawStickmanV2(
   // one step bigger inside the same egg silhouette; the screen-space
   // feature floors keep the feed safe and the head stays in the playbook's
   // 4.5-5.2-head caricature band (the drawn stack is ~4.7 heads now).
-  const HEAD_SHRINK = scale < 2.0 ? 0.62 : 0.70; // U1: the 4.7-head caricature band (head ~26% of drawn height) // C4 (creative audit): side rigs drop the head one register — the bobblehead read retires while the torso widens (below) keeps the figure stout
+  // U8 FIX (visual review F9 — THE HEAD RATIO): the drawn head measured
+  // ~11% of figure height (premium mascots run 15-20%); at thumbnail scale
+  // the face read as clipart mascot. HEAD_SHRINK rises +18% (0.70 → 0.83
+  // hero / 0.62 → 0.73 side rigs) so the head lands ≈14-15% of drawn
+  // height — inside the Becker caricature band the audit cites. The neck
+  // ratio fix rides the same change: the head mass covers the pin-neck
+  // read without touching the neck joint geometry.
+  // Benchmark: premium mascot = nameable silhouette at feed scale (the
+  // film's own U1/A1 law: nameable in three seconds at feed scale).
+  const HEAD_SHRINK = scale < 2.0 ? 0.73 : 0.83;
   ctx.scale(faceS * HEAD_SHRINK * (1 - 0.12 * yawMag) * (1 + jawOpen * 0.04), faceS * HEAD_SHRINK * (1 - jawOpen * 0.04));
   // Panel round 2: the head outline yaws ±14° about the neck; the FACE
   // rotates an additional fraction of the same term about the head's own

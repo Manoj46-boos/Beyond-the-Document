@@ -283,7 +283,17 @@ export function bigTextScene(g: SceneCtx): void {
   const fitSize = (ln: string, base: number): number => {
     let fs = base;
     setFont(ctx, fs, 800, FONT_DISPLAY);
-    const maxW = centered ? W * 0.78 : W * 0.72; // U7: the centered band spans wider
+    // F18 FIX (visual review — THE STATEMENT/EMBLEM COLLISION): the
+    // non-centered band (W*0.72 from the content column) let the gold
+    // statement line run INTO the emblem column's slabs — "unfinished."
+    // printed over the gold books (review frame 455s, Medium). The band
+    // now ends ~60px short of the emblem's left face (emblem centered at
+    // 0.845W): left-anchored statements wrap earlier instead of sharing
+    // pixels with the prop. Benchmark: "no overlaps … every frame has one
+    // clear focal point" (review Part 1 roles 9/10).
+    const maxW = centered
+      ? W * 0.62 - 120 // F18 fix-2: centered statements anchor at 0.5W — the band must clear the emblem's left face (0.845W) the same way the left-anchored band does
+      : W * 0.46 - 120; // F18: band centers at 0.60W — its right edge now ends ~60px short of the emblem's left face (0.845W)
     while (ctx.measureText(ln).width > maxW && fs > 52) {
       // C2 (Frame Audit): the 3-line fit floor lifts 44 → 52 — long statements
       // no longer fall from hero (84-100px) to body register mid-film.
@@ -1033,10 +1043,19 @@ export function scorecardScene(g: SceneCtx): void {
     // lifts 34 -> 38px and re-lays INSIDE the taller plate (name y+42/44,
     // desc lines y+74/112, plate bottom y+122) — the previous layout
     // printed desc line 2 across the seam into the next row's plate.
-    setFont(ctx, 38, 400, FONT_UI);
+    // F16 FIX (visual review — THE 2-6PX SQUEEZE): at 38px the desc's cap
+    // top sat 2-6px under the Playfair name's descenders (review frame
+    // 996s, Medium) — the save frame read as squeezed type. The desc sets
+    // at the 34px floor (the engine's own type-ladder floor for supporting
+    // text), first baseline drops to y+82/80 — a real ~5px optical gap
+    // under the name — and the line pitch tightens to 32px so line 2's
+    // descenders stay inside the plate (bottom y+122). Benchmark: premium
+    // save-frame typography = measured air between hierarchy tiers
+    // (review Part 1 role 9).
+    setFont(ctx, 34, 400, FONT_UI);
     ctx.fillStyle = PALETTE.inkSoft;
-    const ds = wrapText(ctx, layer.desc, lw - 340, 38, 400);
-    ds.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, lx + 128, y + (active ? 74 : 72) + li * 38));
+    const ds = wrapText(ctx, layer.desc, lw - 340, 34, 400);
+    ds.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, lx + 128, y + (active ? 82 : 80) + li * 32));
     // U-7/F-2.14.1 (this review — A CONTENT EVENT PER LAYER): the 75s
     // scorecard hold previously varied only by the row highlight + the
     // meter fill (sub-perceptual at feed scale). Each layer now DRAWS its

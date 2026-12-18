@@ -755,6 +755,17 @@ export function scenePlate(
     // silhouette: ink contour under, gold stroke over — drawn-ink grammar,
     // visible at the 320 twin, still never a competing mass.
     const py = H * 0.72, px0 = W * 0.045, pw = W * 0.068;
+    // F12 FIX (visual review — THE FLOATING BENCH): the console's legs ended
+    // on bare floor with no contact shadow — the silhouette hovered (review
+    // frames 50s/75s/975s, Medium). A soft ground-shadow ellipse under the
+    // legs anchors the mass to the floor plane. Benchmark: unanchored props
+    // read as wireframe placeholders (review Part 2 F12).
+    ctx.save();
+    ctx.fillStyle = 'rgba(7, 11, 18, 0.38)';
+    ctx.beginPath();
+    ctx.ellipse(px0 + pw * 0.5, py + H * 0.052, pw * 0.62, H * 0.010, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
     for (const pass of [{ w: 6, c: 'rgba(32,38,47,0.55)' }, { w: 3.5, c: rgba(PALETTE.gold, 0.62) }]) {
       ctx.strokeStyle = pass.c;
       ctx.lineWidth = pass.w;

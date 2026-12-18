@@ -217,6 +217,7 @@ interface FlatSentence {
   lineId: string;
   startMs: number;
   endMs: number;
+  idx: number; // U2 (visual review): stable per-sentence index — the gesture-rotation seed
 }
 let cachedSentTl: Timeline | null = null;
 let cachedSentences: FlatSentence[] = [];
@@ -225,7 +226,7 @@ function sentencesFor(tl: Timeline): FlatSentence[] {
     cachedSentences = [];
     for (const b of tl.beats) {
       for (const s of b.sentences) {
-        cachedSentences.push({ lineId: s.lineId, startMs: s.startMs, endMs: s.startMs + s.audioDurMs });
+        cachedSentences.push({ lineId: s.lineId, startMs: s.startMs, endMs: s.startMs + s.audioDurMs, idx: cachedSentences.length });
       }
     }
     cachedSentTl = tl;
@@ -577,7 +578,15 @@ function cameraV2(
     // at ±90px on statement scenes — the punch-class transients are
     // guard-exempt, so this cap is the only thing keeping wide reading
     // columns inside the frame at the push's peak.
-    const rs = Math.min(1 + ampEff * rP, 1.30);
+    // F20 FIX (visual review — THE GESTURE HAND OUT OF FRAME): on HOST
+    // scenes the push pivots on the chest, so at 1.30× the head AND the
+    // raised gesture hand ride up out of the sharp zone (review 88s
+    // region, Low) — the close-up amputated the arm doing the acting.
+    // Host scenes cap at 1.18×: the face still fills, the hand stays in
+    // frame. Benchmark: a close-up tightens on the acting, never
+    // amputates it (review Part 2 F20).
+    const rsCap = sceneType === 'host' ? 1.18 : 1.30;
+    const rs = Math.min(1 + ampEff * rP, rsCap);
     camX = camX * rs + (960 - spec.px) * (rs - 1);
     if (isStatement) camX = Math.sign(camX || 1) * Math.min(Math.abs(camX), 90);
     camY = camY * rs + (540 - spec.py) * (rs - 1);
@@ -914,6 +923,9 @@ export function drawFrame(
     prevSentenceId: prevSent?.lineId,
     sentenceT: activeSent !== null ? t - activeSent.startMs : undefined,
     sentenceDurMs: activeSent ? activeSent.endMs - activeSent.startMs : undefined,
+    // U2 (visual review): per-sentence + per-beat seeds for the gesture bank
+    sentenceIdx: activeSent ? activeSent.idx : undefined,
+    beatIndex: beat.beatIndex,
     channelName: opts.channelName,
     nextVideoTitle: opts.nextVideoTitle,
     // 100-JUDGE PANEL / Phase 4 item 4.3: the beat's chapter index — the
@@ -1253,6 +1265,23 @@ export function drawFrame(
       camState.cardVeil = clamp01((cc.endMs - t) / 600);
       const cct = t - cc.startMs;
       const overall = clamp01(t / tl.durationMs);
+      // F4 FIX (visual review — THE GHOST NUMERALS THROUGH THE CARD): the
+      // glass chapter card is translucent, so the outgoing scene's 67/53
+      // numerals and labels printed THROUGH the card title for the whole
+      // card window (review frame 1102s, Medium) — two content layers
+      // competing at the film's breathing points. A full-frame room-ink
+      // veil now ramps in over the first 260ms and out over the last 380ms
+      // under the card: the scene dims to a hint instead of showing type
+      // through glass. Benchmark: chapter cards are the film's pause —
+      // zero competing type (review Part 1 role 10).
+      const veilA = clamp01(cct / 260) * clamp01((cc.endMs - t) / 380);
+      if (veilA > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = veilA;
+        ctx.fillStyle = '#0E1420';
+        ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+      }
       // v8: the K-WIPE — the brand's own transition. A giant soft K sweeps
       // across the frame behind the card content for the first 420ms of
       // every chapter card: an owned piece of motion grammar that no
@@ -1303,6 +1332,7 @@ export function drawFrame(
   const isOneRowScene =
     isHostScene || beat.beat.scene.type === 'splitNumbers' || beat.beat.scene.type === 'endScreen'
     || beat.beat.scene.type === 'twinNumbers' // U-KIT1: the signature collide/verdict serif owns 0.62-0.70H; a 2-row pill plated it (review F-01)
+    || beat.beat.scene.type === 'scorecard' // F5 FIX (visual review — THE PILL ON ROW 5, 1035s): the scorecard's bottom plate ends ~0.72H, inside the 2-row pill's top band. One row keeps the save frame's plates and the pill in separate bands. Benchmark: caption vs content = two bands, zero shared pixels (review Part 1 role 10)
     || isCenteredStatement;
   // F29 (visual review — THE BUSY BOTTOM FIFTH): every data-family scene
   // carries the source tag at the bottom edge AND a 2-row caption pill —
@@ -1315,7 +1345,13 @@ export function drawFrame(
   // F-ES1 (market review): the end screen's subscribe strip occupies the
   // caption band — captions stand down there (the hold carries no new
   // narration worth reading over the strip).
-  if (beat.beat.scene.type !== 'endScreen') drawCaptions(ctx, W, H, t, tl.captionLines, {
+  // F19 FIX (visual review — THE CAPTION ON THE CHAPTER CARD, 88s): the
+  // karaoke pill kept riding the card veil, printing VO fragments over the
+  // one frame designed to carry zero competing words. Captions stand down
+  // for the card's whole life. Benchmark: the card is the film's pause
+  // (the F-19 card-owns-the-frame law this block already cites).
+  const inCardNow = tl.chapterCards.some((c) => t >= c.startMs && t < c.endMs);
+  if (beat.beat.scene.type !== 'endScreen' && !inCardNow) drawCaptions(ctx, W, H, t, tl.captionLines, {
     mode: opts.captions,
     maxRows: isOneRowScene || isDataScene ? 1 : 2,
     maxWords: isOneRowScene ? 5 : 6, // S9: quieter windows

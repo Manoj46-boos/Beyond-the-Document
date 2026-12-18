@@ -574,36 +574,31 @@ export function statCardsScene(g: SceneCtx): void {
       // U-KIT5 (review F-10): the held card's SLOT stays on the wall — a
       // recessed plate so the right third keeps mass and the hold reads as
       // 'lifted out of the deck', not as a hole.
-      // MARKET-REVIEW FIX (BG-F2 — NO DASHED PLACEHOLDER): the dashed gold
-      // outline is the universal language of "loading…" — on a premium film
-      // it reads as a template not yet filled. The slot now renders as a
-      // suspended reveal: the recessed plate + a breathing gold EDGE GLOW
-      // (radial wash, 1.4s sine) with a solid hairline. Same mass, no
-      // dashes, the "something is coming" read survives.
+      // F2 FIX (visual review — THE EMPTY CARD): the shipped slot rendered a
+      // chrome-stripped CARD (hairline + breathing gold glow) with nothing
+      // in it — the universal read is "layout not finished loading" (review
+      // frame 391s, High). Dressed instead of dropped: the slot renders as
+      // a RECESSED NICHE — a darker wall inset with a soft inner shadow and
+      // NO border chrome, so it reads as architecture (the niche a card
+      // was lifted from), never as an empty card. Benchmark: premium UI
+      // shades intentional negative space; chrome around nothing reads as
+      // placeholder (the dashed-placeholder law this block already cites).
       const sx2 = cardX(1), sy2 = cardY(1);
-      const slotA = clamp01((ct - 500) / 500) * 0.52; // U-KIT5 iterate: 0.34 → 0.52 — the panel read the slot only at 3x brighten
+      const slotA = clamp01((ct - 500) / 500) * 0.52;
       if (slotA > 0.01) {
         ctx.save();
         ctx.globalAlpha = slotA;
-        ctx.fillStyle = rgba(PALETTE.card, 0.5);
-        roundRect(ctx, sx2, sy2, heroW, heroCh, 30);
+        // the recess — one dark inset, no stroke, no glow
+        ctx.fillStyle = 'rgba(7, 11, 18, 0.42)';
+        roundRect(ctx, sx2 + 8, sy2 + 10, heroW - 16, heroCh - 20, 24);
         ctx.fill();
-        // the breathing edge glow — the suspended-reveal read
-        const glow = 0.5 + 0.5 * Math.sin((ct / 1400) * Math.PI * 2);
-        const gr = ctx.createRadialGradient(
-          sx2 + heroW / 2, sy2 + heroCh / 2, heroCh * 0.18,
-          sx2 + heroW / 2, sy2 + heroCh / 2, heroW * 0.62
-        );
-        gr.addColorStop(0, rgba(PALETTE.gold, 0.0));
-        gr.addColorStop(0.78, rgba(PALETTE.gold, 0.05 + 0.06 * glow));
-        gr.addColorStop(1, rgba(PALETTE.gold, 0.0));
-        ctx.fillStyle = gr;
-        roundRect(ctx, sx2, sy2, heroW, heroCh, 30);
+        // the inner shadow — a soft top-edge gradient, the "depth" cue
+        const inset = ctx.createLinearGradient(0, sy2 + 10, 0, sy2 + 74);
+        inset.addColorStop(0, 'rgba(0, 0, 0, 0.30)');
+        inset.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = inset;
+        roundRect(ctx, sx2 + 8, sy2 + 10, heroW - 16, 64, 24);
         ctx.fill();
-        ctx.strokeStyle = rgba(PALETTE.gold, 0.28 + 0.22 * glow);
-        ctx.lineWidth = 2;
-        roundRect(ctx, sx2 + 10, sy2 + 10, heroW - 20, heroCh - 20, 24);
-        ctx.stroke();
         ctx.restore();
       }
       return;
@@ -1151,14 +1146,15 @@ export function splitNumbersScene(g: SceneCtx): void {
         // the value in their own label band, so the thesis frame reads as
         // ONE composition (the parked ghosts read as compression debris
         // at feed scale and leave ghost junk in the top-right corner).
-        // The facts stay: the label line under the plate names them.
-        ctx.save();
-        ctx.globalAlpha = sup.a * 0.9;
-        setFont(ctx, 64, 800, FONT_DISPLAY);
-        ctx.textAlign = 'center';
-        ctx.fillStyle = st.tone === 'down' ? PALETTE.downVivid : PALETTE.goldDisplay;
-        ctx.fillText(st.big, x + panelW / 2, py + 170);
-        ctx.restore();
+        // F15 FIX (visual review — THE GHOST NUMERAL UNDER THE THESIS): the
+        // 64px demoted value at alpha 0.9 landed at py+170 — the SAME row
+        // as the 88px serif — so "6%"/"56%" printed straight through "The
+        // gap is the thesis." (review frame 216s, Medium). The wings now
+        // recede fully: plates only, no residual type — the serif owns the
+        // center. Nothing is lost: both values had their full reveal in
+        // the pre-punch beats of the same scene run.
+        // Benchmark: "the punch line never shares pixels with panel text"
+        // (the block's own B3/U4 law, now actually true).
       }
       ctx.restore();
       if (!isPunch) {
@@ -1433,7 +1429,7 @@ export function pieChartScene(g: SceneCtx): void {
     // wedge's new slate fill (#8B95A8) — the shipped PALETTE.ink fallback
     // put an IVORY swatch (the brightest mass in the frame) on the 25%
     // "inadequately prepared heirs" wedge, out-brightening the gold hero.
-    const col = sl.tone === 'gold' ? PALETTE.goldDisplay : sl.tone === 'sage' ? PALETTE.sage : sl.tone === 'down' ? PALETTE.down : '#55627B'; // S7/R10: the legend swatch now matches the wedge fill exactly
+    const col = sl.tone === 'gold' ? PALETTE.goldDisplay : sl.tone === 'sage' ? '#6F846E' : sl.tone === 'down' ? PALETTE.down : '#64708A'; // F13 FIX: legend swatch matches the lifted wedge fills exactly
     roundRect(ctx, lx, ly - 30, 26, 26, 6);
     ctx.fillStyle = col;
     ctx.fill();
@@ -1484,14 +1480,21 @@ export function dotGridScene(g: SceneCtx): void {
   // U15 (§P2 — NUMBERS FIRST): the 55% IS the frame — the numeral rides
   // the top of the report's band (200px, was 150): the largest object in
   // the frame, the dot field its evidence.
-  setFont(ctx, 200, 800, FONT_DISPLAY);
+  setFont(ctx, 188, 800, FONT_DISPLAY);
   ctx.fillStyle = PALETTE.goldDisplay;
   const shown = fmtCountUp(highlight, p, { suffix: '%' });
   // D9 (Frame Audit): the numeral settles with a 3% easeOutBack (the old
   // 9% popIn read as a two-frame flicker at 200px / 30fps).
   const numScale = 1 + (1 - easeOutBack(clamp01((t - 300) / 620))) * 0.02; // S8 (creative audit): settle overshoot capped — no top-crop frame at the slam
   ctx.save();
-  ctx.translate(W * 0.57, H * 0.185); // S8: 10px more top margin (Playfair ascent at 200px)
+  // F17 FIX (visual review — ZERO TOP HEADROOM): the 200px numeral's cap
+  // rode ~12px off the top rail — the stack survived but had no air (review
+  // frame 303s, Low; verified NOT clipped at full res). Numeral 200 → 188
+  // and the anchor drops to 0.19H: ~30px of clear air above the cap, the
+  // caption re-seats at 0.245H and shifts one step left so the % descender
+  // zone stays clear. Benchmark: composed margin vs automated layout
+  // (art-direction law, review Part 1 role 2).
+  ctx.translate(W * 0.57, H * 0.19);
   ctx.scale(numScale, numScale);
   ctx.fillText(shown, 0, 0);
   ctx.restore();
@@ -1500,9 +1503,9 @@ export function dotGridScene(g: SceneCtx): void {
   // V3 + A7 (audit): the caption sits BELOW the numeral's descender zone,
   // and the count legend gets its own row above the field — the shipped
   // legend baseline (0.30H − 12) rode on the caption's descenders and the
-  // first gold dot row (305s). Numeral 0.175H, caption 0.235H, legend
+  // first gold dot row (305s). Numeral 0.19H, caption 0.245H, legend
   // baseline 0.315H − 16: ≥56px of air between all three text rows.
-  ctx.fillText(String(s.caption ?? ''), W * 0.57, H * 0.235);
+  ctx.fillText(String(s.caption ?? ''), W * 0.555, H * 0.245);
   ctx.restore();
   declareOnScreenHeadline(`${shown} ${String(s.caption ?? '')}`);
 
@@ -1623,7 +1626,16 @@ export function stackDiagramScene(g: SceneCtx): void {
   const tier = typeof s.tier === 'number' ? (s.tier as number) : 1;
   // B1 (CHARACTER-IN-DATA): the stack shifts into the content column; the
   // Steward owns the left third with his fist ON the governance slab.
-  const cw = W * 0.52;
+  // F3 FIX (visual review — THE ANNOTATION-ON-ROWS OVERLAP): the row plates
+  // ran to cx+cw = 0.82W while the side annotation plate starts at 0.775W —
+  // the quote plate printed ON TOP of the WHY/WHAT slabs (review frames
+  // 495s/560s, High). Rows narrow to 0.48W (plates end at 0.78W) and the
+  // annotation shifts to 0.795W — a real ~28px gutter, and the desc wrap
+  // (cw-330 = 592px) still fits its longest line in THREE lines, so the
+  // desc never truncates (an iterate-1 regression this constant pair fixes).
+  // Benchmark: "no overlaps, clipping or off-screen elements" (compositor
+  // law, review Part 1 role 10).
+  const cw = W * 0.48;
   const cx = W * 0.30;
   // U-01 sweep fix: rowH 190 → 182 and topY 0.24H → 0.20H — tier 3's
   // desc block sat 40px inside the caption-clearance band (the pill's
@@ -1683,7 +1695,12 @@ export function stackDiagramScene(g: SceneCtx): void {
     // D11 (Frame Audit): desc rides 32px (was 30 — under the label floor).
     setFont(ctx, 32, 400, FONT_UI);
     ctx.fillStyle = rgba(PALETTE.ink, 0.82); // FLAW-8: inkSoft washed out on the navy tiers
-    const ds = wrapText(ctx, tr.desc, cw - 330, 32, 400); // U-KIT8b (review FL-08): the desc wrap narrows so the longest line ends before the annotation plate's left edge (1488px) — no more text-through-glass
+    // F3 fix-2: the desc wrap reserved 178px of unused right margin
+    // (cw-330 for lines that draw at cx+152) — at the narrowed 0.48W plates
+    // that pushed the WHY desc's last words ("responsibilities of") past
+    // the 3-line slice. The wrap now runs to the plate's true right edge
+    // (cw-190): three lines hold the full sentence, zero truncation.
+    const ds = wrapText(ctx, tr.desc, cw - 190, 32, 400);
     ds.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, cx + 152, y + 108 + li * 40));
     registerText(`stack:${i}`, cx + 66, y + 8, cw - 86, 158); // U-01: the text span (tag/name/desc), not the empty card half
     ctx.restore();
@@ -1796,7 +1813,7 @@ export function stackDiagramScene(g: SceneCtx): void {
       // and the note plate overlapped the WHAT slab. The plate now lives
       // fully inside the data zone (U1 law: right edge ≤ 0.945W) and the
       // note wraps inside the plate at the 30px note floor — fit, never clip.
-      const apx = W * 0.775, apy = H * 0.315; // S15: the plate widens left so the note rides the 40-60px read band
+      const apx = W * 0.795, apy = H * 0.315; // F3 fix pairs with rows 0.48W: the plate starts past the row plates' new right edge (0.78W) with a ~28px gutter; the note wrap narrows with the plate (still ≥280px wide)
       const apw = Math.min(360, Math.round(ZONES.dataZone.x1 * W) - apx - 8);
       assertLayout({ x: apx, y: apy, w: apw, h: H * 0.22 }, 'stack annotation', W);
       ctx.fillStyle = rgba(PALETTE.card, 0.62);
@@ -2207,7 +2224,25 @@ export function balanceScaleScene(g: SceneCtx): void {
       look: side === 'left' ? 0.72 : -0.72,
       walkFrom: g.sceneT < 1400 ? pivot.x + actPx * 0.3 : undefined, // F-S5: one walk per RUN
       walkMs: 1050,
-      pointAt: { x: panEndX - plateW / 2, y: plateTopY, w: plateW, h: 64, touch: true, hand: 'point' as const },
+      // F10 FIX (visual review — THE CONTACT MISS): the verb targeted the
+      // plate's FULL top band, so the touch landed on the nearest expanded
+      // edge — over the pan sign's "T-A-X" tail at 650s — and past the
+      // solve's reach clamp the fist floated short of the rim at 640s.
+      // The target is now a slim band on the plate's TOP RIM, right of the
+      // centred label: the fingertip lands ON the rim corner (touch), the
+      // mitt never crosses the lettering, and the band sits inside the
+      // solve's honest reach so the tip actually lands. Benchmark: the
+      // presenter touches what it presents — contact beats trust
+      // (the film's own R5/C3 law), rim contact like After Skool's
+      // hand-on-diagram grammar (review Part 3).
+      pointAt: {
+        x: panEndX - plateW / 2 + plateW * 0.86,
+        y: plateTopY - 6,
+        w: plateW * 0.12,
+        h: 18,
+        touch: true,
+        hand: 'point' as const,
+      },
     });
   }
 
@@ -2555,10 +2590,24 @@ export function trioColumnsScene(g: SceneCtx): void {
       // zero clearance and the shipped frames show his torso plating both
       // adjacent cards (verified 875s). One staging: outside-left of the
       // board, fingertip ON the active column's header band for every col.
-      const mark = x0 - 280;
+      // F8 FIX (visual review — POINTING AT THE WRONG CARD, 805s): from the
+      // outside-left mark the ACTIVE column's edge sits ~465 local units
+      // away — past any honest reach — so the solved arm parked mid-air
+      // over the DIMMED first card while GRAT was the lit, narrated one.
+      // The presenter now stands ADJACENT to the active column: col 0 keeps
+      // the outside-left mark; col ≥ 1 stages in the inter-column gutter at
+      // a 1.45 rig (body envelope ~126px inside the 150px gutter — the F-S2
+      // clearance that failed at 1.7 now holds) and the fingertip touches
+      // the ACTIVE card's left edge at the WHAT band. The arm bends, the
+      // tip lands on the lit card — the referent is unambiguous.
+      // Benchmark: contact beats trust (R5/C3 honest-reach law) — the
+      // presenter touches what it presents; never mid-air parking.
+      const mark = col >= 1
+        ? colX - gap * 0.5 - 74
+        : x0 - 280;
       const walkFrom = g.sceneT < 1400 ? Math.max(120, x0 - 380) : undefined; // F-S5: one walk per RUN
       // R7 (Frame Audit U6 — NOVELTY BEATS): verb-swap at 30% of the group
-      // swaps the presenter's gesture (present → thumbUp → shrug) — a visible
+      // swaps the presenter's gesture (present → pointR → shrug) — a visible
       // change on long single-column holds (benchmark: the retention cadence
       // law — something visibly changes every few seconds).
       const nbs = noveltyBeats(g.d, String(g.beat.scene.sceneKey));
@@ -2573,16 +2622,18 @@ export function trioColumnsScene(g: SceneCtx): void {
       // present -> pointR -> shrug.
       const gestures = ['present', 'pointR', 'shrug'];
       steward(g, mark, {
-        scale: 1.7,
+        scale: col >= 1 ? 1.45 : 1.7,
         groundY: H * 0.72, // U-01: feet band clears the caption pill band
         look: 0.72,
-        walkFrom,
+        walkFrom: col >= 1 ? undefined : walkFrom, // gutter stages enter with the beat cut — no walk through the board
         walkMs: trioWalkMs,
         gesture: gestures[Math.min(verbSwaps, 2)],
-        // F-S2: pointAt the ACTIVE column for every col (header band on
-        // mechanic beats, verdict-pill zone on price beats) — clearance
-        // band, never touch-inside a card's text.
-        pointAt: { x: colX - 6, y: isPrice ? topY + 470 : topY + 60, w: 140, h: 110, touch: true, hand: 'point' as const, enforce: true },
+        // F-S2/F8: pointAt the ACTIVE column — the target band is the card's
+        // HEADER zone only (topY+20..+86), so the touch lands beside the
+        // title, never on the chip stack or body text (the iterate-1 render
+        // parked the fingertip on "asset in"). Benchmark: the grip never
+        // plates reading text (the block's own B1/U2 law).
+        pointAt: { x: colX - 6, y: topY + 20, w: 120, h: 60, touch: true, hand: 'point' as const, enforce: true },
       });
     } else {
       steward(g, x0 - 130, {

@@ -448,7 +448,14 @@ export function addDing(
     const env = Math.exp(-t * 6.5) * 0.5 * gain * 0.28;
     const s =
       Math.sin(2 * Math.PI * freq * t) * env +
-      Math.sin(2 * Math.PI * freq * 2.76 * t) * env * 0.18; // wooden partial
+      Math.sin(2 * Math.PI * freq * 2.76 * t) * env * 0.18 + // wooden partial
+      // U7 FIX (visual review F22 — THE THIN SYNTH TONE): the marimba ding
+      // was a single partial + one wooden overtone — in silence windows it
+      // read as a notification chime. A second partial one octave down at
+      // -10 dB with a slower release gives the strike a decay BODY (the
+      // mallet's wood mass), not just a ping. Benchmark: exposed SFX must
+      // carry instrument mass, not pure tone (review Part 2 F22).
+      Math.sin(2 * Math.PI * (freq / 2) * t) * env * 0.32 * Math.exp(-t * 3.2);
     L[i] += s * 0.9;
     R[i] += s;
   }
@@ -534,12 +541,19 @@ export function addCardPop(
     return ((seed >>> 0) / 4294967296) * 2 - 1;
   };
   let lp = 0;
+  let bp = 0;
   for (let i = n0; i < Math.min(L.length, n0 + dur); i++) {
     const t = (i - n0) / SR_OUT;
     const p = t / 0.34;
     const env = Math.pow(1 - p, 2) * gain * 0.14;
     lp += (0.10 + 0.5 * p) * (rng() - lp);
-    const s = lp * env;
+    // U7 FIX (visual review F22 — THE PAPER TEXTURE): the pop's noise body
+    // was low-passed dark — it read as a thud, not paper. A brighter
+    // band-passed whisper (~1.5-4 kHz register) at -14 dB adds the paper
+    // crackle the event name promises. Deterministic: same xorshift seed.
+    bp += (0.62 + 0.25 * p) * (rng() - bp);
+    const paper = (bp - lp) * env * 0.20;
+    const s = lp * env + paper;
     L[i] += s * 0.9;
     R[i] += s;
   }
@@ -646,6 +660,18 @@ export function addSlam(
     L[i] += s * 0.95;
     R[i] += s;
   }
+  // U7 FIX (visual review F22 — THE SLAM'S TAIL): the thud ended in 140ms
+  // with no room body — the slam read as a click under the silence drop.
+  // A 55Hz tail with a 220ms decay gives the landing its low mass.
+  const t2 = t0;
+  const td2 = Math.round(0.34 * SR_OUT);
+  for (let i = t2; i < Math.min(L.length, t2 + td2); i++) {
+    const t = (i - t2) / SR_OUT;
+    const env = Math.exp(-t * 10) * gain * 0.08;
+    const s = Math.sin(2 * Math.PI * 55 * t) * env;
+    L[i] += s;
+    R[i] += s * 0.95;
+  }
 }
 
 /**
@@ -664,8 +690,14 @@ export function masterGlue(L: Float32Array, R: Float32Array): void {
       peak = Math.max(peak, Math.abs(L[j]), Math.abs(R[j]));
     }
     // gentle 2.5:1 over -12 dBFS, 5ms attack / 120ms release
+    // U7 FIX (visual review F21 — THE COMPRESSED MASTER): the hook clip
+    // measured -12.9 LUFS with a 1.5 LU loudness range — the designed
+    // silence drops were flattened by the glue. Ratio 2.5:1 → 1.8:1 keeps
+    // the pads' control while the -14 LUFS normalize carries the level;
+    // the range widens toward ~2.5-3 LU so the silences actually read.
+    // Benchmark: dynamics survive mastering (review Part 2 F21).
     const over = Math.max(0, peak - 0.25);
-    const target = over > 0 ? 0.25 + over / 2.5 : peak;
+    const target = over > 0 ? 0.25 + over / 1.8 : peak;
     const ratio = peak > 0 ? target / peak : 1;
     if (ratio < env) env = ratio + (env - ratio) * 0.55;      // release
     else env = ratio + (env - ratio) * 0.85;                   // attack
@@ -754,7 +786,7 @@ export function reverbLoopCircular(loop: Loop, mix = 0.2): void {
  * +3.0→+3.2 dB. Narration sits forward; the bed stays put.
  */
 export function makeVoShelf(): (x: number) => number {
-  const amt = 0.32; // +3.2 dB presence — the 96 kbps Edge MP3 is dull above 2 kHz
+  const amt = 0.22; // U7 FIX: +3.2 dB → +2.2 dB presence — the 96 kbps Edge MP3 is dull above 2 kHz, but the shipped shelf read brittle on the opening line's consonants (review F23); one dB calmer, the narration still sits forward
   let hp = 0;
   let lp = 0; // rumble state (~65 Hz one-pole at 48 kHz)
   return (x: number) => {

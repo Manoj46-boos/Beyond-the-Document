@@ -167,11 +167,18 @@ export function drawThumbnail(ctx: CanvasRenderingContext2D, W: number, H: numbe
 
   // the steward — right third, reacting
   const pose = POSES[spec.pose ?? 'shock'] ?? POSES.shock;
+  // U8 FIX (visual review F9 — THE THUMBNAIL FACE): the shipped draw passed
+  // talk: 0.5 + jaw2x 1.35 for EVERY poster, so the wry poster's mouth
+  // rendered as a big dark gape — mascot-goofy next to "53% UNFINISHED."
+  // Only the shock pose keeps the open-mouth read; the wry/think/point
+  // posters draw the closed-mouth confidence register (the report's
+  // benchmark: closed mouths photograph premium at feed scale).
+  const talkOpen = spec.pose === 'shock' ? 0.5 : 0;
   drawStickmanV2(ctx, W * 0.80, H * 0.86, 1.62, 0, {
     pose,
     faceScale: 1.75,
-    talk: 0.5,
-    jaw2x: 1.35,
+    talk: talkOpen,
+    jaw2x: spec.pose === 'shock' ? 1.35 : 1.0,
     scarf: true,
     look: -0.7,
   }, 11);
