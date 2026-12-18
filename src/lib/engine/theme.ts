@@ -91,6 +91,11 @@ export const PALETTE: Palette = {
   goldDisplay: '#E4C47E',
   up: '#4E9C7F',
   upSoft: '#1F3A31',
+  // MARKET-REVIEW FIX (AR-F1 — THE AA DANGER RED): both tokens are lifted at
+  // the bottom of this object through ensureContrast() against the WORST
+  // dark surface they draw on (bgBottom #1C2536 and the card #1A2334).
+  // Shipped values measured 2.6–4.5:1 (the review's seven red probes all
+  // failed); the lifted family measures 4.9–5.7:1. Hue family unchanged.
   down: '#B23C35', // F-25: two steps from the scarf crimson — the owned pair is owned
   downSoft: '#3B2527',
   upVivid: '#6FCBA4',
@@ -100,6 +105,13 @@ export const PALETTE: Palette = {
   chipBg: '#222C3F',
   white: '#F6F3EA',
 };
+
+// MARKET-REVIEW FIX (AR-F1 — THE AA DANGER RED, computed single source):
+// lift both danger tokens to >= 4.5:1 against the worst dark surface they
+// draw on. Computed at module load from the shipped hues — future palette
+// edits keep the guarantee automatically (function declarations hoist).
+PALETTE.down = ensureContrast(PALETTE.down, PALETTE.bgBottom, 4.5);
+PALETTE.downVivid = ensureContrast(PALETTE.downVivid, PALETTE.bgBottom, 4.5);
 
 /** Minimum type size (design px, 1920×1080 grid). */
 export const TYPE_FLOOR = 40;
@@ -346,6 +358,44 @@ export function luma(hex: string): number {
   const g = parseInt(h.slice(2, 4), 16) / 255;
   const b = parseInt(h.slice(4, 6), 16) / 255;
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/**
+ * MARKET-REVIEW FIX (AR-F1/MG-F2/QC-F3 — THE AA CONTRAST FLOOR): WCAG
+ * relative luminance (sRGB linearised, Rec.709 weights) — the rubric's
+ * contrast method. The film's danger red measured 2.6–4.5:1 against the
+ * field gradient and the dark cards (pixel-probed at t≈30/180/235/505/676/
+ * 772/845s); the AA floor is 4.5:1. ensureContrast lifts a colour toward
+ * white in perceptual steps until the floor is met on the WORST surface —
+ * the hue family survives (the danger red stays a red).
+ */
+export function lumaWcag(hex: string): number {
+  const h = hex.replace('#', '');
+  const ch = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map(
+    (v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4))
+  );
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+}
+
+export function contrastRatio(fg: string, bg: string): number {
+  const a = lumaWcag(fg);
+  const b = lumaWcag(bg);
+  const hi = Math.max(a, b);
+  const lo = Math.min(a, b);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+export function ensureContrast(hex: string, bg: string, min = 4.5): string {
+  if (contrastRatio(hex, bg) >= min) return hex;
+  const h = hex.replace('#', '');
+  let rgb = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  for (let step = 0; step < 24; step++) {
+    rgb = rgb.map((v) => Math.min(255, Math.round(v + (255 - v) * 0.08)));
+    const cand =
+      '#' + rgb.map((v) => v.toString(16).padStart(2, '0')).join('');
+    if (contrastRatio(cand, bg) >= min) return cand;
+  }
+  return '#ffffff';
 }
 
 /**

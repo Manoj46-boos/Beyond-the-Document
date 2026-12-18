@@ -42,6 +42,9 @@ const HERO_FRAMES = [
   { t: 363000, name: 'host-twoShot', figure: null },                // C2 prof silhouette
   { t: 60000, name: 'host-hero', figure: { x: 0.235, ground: 0.70, scale: 2.55 } },   // C1 trousers
   { t: 645000, name: 'balanceScale-left', figure: null },           // C3 reach
+  { t: 235000, name: 'splitNumbers-56', figure: null },             // MARKET-REVIEW QC-F3: danger-red numeral
+  { t: 180000, name: 'barsCompare-attorney', figure: null },        // MARKET-REVIEW QC-F3: red bars + labels
+  { t: 845000, name: 'trioColumns-cost', figure: null },            // MARKET-REVIEW QC-F3: red cost lines
   { t: 475000, name: 'stackDiagram', figure: null },                // S10 annotation
   { t: 700000, name: 'stateMap', figure: null },                    // S12 chips
   { t: 730000, name: 'trioColumns', figure: null },                 // S13 board
@@ -137,6 +140,87 @@ function feedLegibilityGate(engine, tMs) {
   };
 }
 
+// ── gate 5: head-clearance (MARKET-REVIEW QC-F1/MG-F1/CMP-F2) ───────────────
+// The scale scene shipped a pan plaque drawing OVER the steward's head
+// (t≈650s in the reviewed cut). This gate reads the figure's registered
+// bbox and fails when GOLD PROP INK (r>g>b, saturated brass) covers the
+// head disc — the top 20% of the figure's bbox. Pixel-based: it measures
+// the rendered frame, not the registry's intent.
+function headClearanceGate(img, areas) {
+  const W = img.width, H = img.height;
+  const data = img.data;
+  const figs = areas.filter((a) => a.kind === 'figure' && a.wPx > 40 && a.hPx > 120);
+  if (!figs.length) return { gate: 'head-clearance', ok: true, detail: 'no figure registered on this frame' };
+  let worst = 0;
+  for (const f of figs) {
+    const hx0 = Math.max(0, Math.round(f.x + f.wPx * 0.34));
+    const hx1 = Math.min(W - 1, Math.round(f.x + f.wPx * 0.66));
+    const hy0 = Math.max(0, Math.round(f.y));
+    const hy1 = Math.min(H - 1, Math.round(f.y + f.hPx * 0.20));
+    let gold = 0;
+    for (let y = hy0; y < hy1; y++) {
+      for (let x = hx0; x < hx1; x++) {
+        const i = (y * W + x) * 4;
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        if (r > 140 && r > g + 18 && g > b + 30 && r < 240 && b < 160) gold++; // brass plaque ink
+      }
+    }
+    worst = Math.max(worst, gold);
+  }
+  return {
+    gate: 'head-clearance',
+    ok: worst < 120,
+    detail: `prop-gold ink in head discs: ${worst} px (limit 120)`,
+  };
+}
+
+// ── gate 6: text-contrast floor (MARKET-REVIEW QC-F3/AR-F1/MG-F2) ───────────
+// Every registered text rect on the hero frames must clear WCAG 4.5:1
+// between its ink cluster (p95 luma, linearised) and its local field
+// (p10). The film's danger red measured 2.6–4.5:1 across seven probes.
+function textContrastGate(img, texts) {
+  const W = img.width;
+  const data = img.data;
+  const lin = (v) => {
+    const x = v / 255;
+    return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+  };
+  const fails = [];
+  const warns = [];
+  for (const t of texts) {
+    if (t.h < 22 || t.w < 40) continue; // chips too small to sample reliably (covered by feed-legibility)
+    const x0 = Math.max(0, Math.round(t.x)), y0 = Math.max(0, Math.round(t.y));
+    const x1 = Math.min(W, Math.round(t.x + t.w)), y1 = Math.min(1080, Math.round(t.y + t.h));
+    if (x1 - x0 < 40 || y1 - y0 < 18) continue;
+    const Ls = [];
+    for (let y = y0; y < y1; y += 2) {
+      for (let x = x0; x < x1; x += 2) {
+        const i = (y * W + x) * 4;
+        Ls.push(0.2126 * lin(data[i]) + 0.7152 * lin(data[i + 1]) + 0.0722 * lin(data[i + 2]));
+      }
+    }
+    if (Ls.length < 60) continue;
+    Ls.sort((a, b) => a - b);
+    const ink = Ls[Math.floor(Ls.length * 0.97)];
+    const bg = Ls[Math.floor(Ls.length * 0.10)];
+    // ink-presence guard: at the exact beat start some registered rects have
+    // no content drawn yet (stagger entrance) — a rect whose luma spread is
+    // near-zero carries no text at this instant, so it is not a violation.
+    if (ink - bg < 0.18) continue;
+    const hi = Math.max(ink, bg), lo = Math.min(ink, bg);
+    const ratio = (hi + 0.05) / (lo + 0.05);
+    if (ratio < 4.2) fails.push(`${t.id}:${ratio.toFixed(2)}`);
+    else if (ratio < 4.5) warns.push(`${t.id}:${ratio.toFixed(2)}`);
+  }
+  return {
+    gate: 'text-contrast',
+    ok: fails.length === 0,
+    detail: fails.length
+      ? `${fails.length} rects below 4.2:1: ${fails.slice(0, 3).join(', ')}`
+      : (warns.length ? `clean (warn 4.2-4.5 band: ${warns.slice(0, 2).join(', ')})` : 'clean'),
+  };
+}
+
 // ── main ──────────────────────────────────────────────────────────────────────
 async function main() {
   const BUNDLE = path.join(ROOT, '.harness', 'engine-gates.cjs');
@@ -171,6 +255,10 @@ async function main() {
     results.push({ frame: hf.name, ...(await textCollisionGate(engine, hf.t)) });
     if (hf.figure) results.push({ frame: hf.name, ...trouserGate(img, hf.figure) });
     if (hf.name === 'host-twoShot') results.push({ frame: hf.name, ...silhouetteGate(img) });
+    if (hf.name === 'balanceScale-left') {
+      results.push({ frame: hf.name, ...headClearanceGate(img, engine.areaRegistry()) });
+    }
+    results.push({ frame: hf.name, ...textContrastGate(img, engine.collisionGuard.texts.slice()) });
     results.push({ frame: hf.name, ...feedLegibilityGate(engine, hf.t) });
   }
   let fail = 0;

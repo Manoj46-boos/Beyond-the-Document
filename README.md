@@ -49,7 +49,7 @@ Then **upload the MP4 to YouTube**. The **Upload kit** panel carries the title o
 
 - Keep the tab visible and the laptop plugged in; Windows sleep pauses the render.
 - Run **Test render · 6s** first if you want to confirm everything works.
-- The voice pace is pre-tuned (+1%) so the film lands ≈ 18 minutes; `-10%…+6%` is available in *Look & sound*.
+- The voice pace is pre-tuned (+1%); the measured voice cache lands the film at **22:32** (QC-F2, single duration source — the timeline manifest is the only number the README and the upload kit quote). `-10%…+6%` is available in *Look & sound*.
 
 ## 3 · The node render harness (no browser needed)
 

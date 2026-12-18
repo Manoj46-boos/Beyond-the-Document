@@ -9,7 +9,7 @@ import {
   PALETTE, rgba, roundRect, setFont, card, chip, chipWidth, mixHex,
   FONT_DISPLAY, FONT_UI, LABEL_FLOOR,
 } from './theme';
-import { impactRing, microShake, slideUp, popIn, subjectHalo, heroImpact, logEvent, sparkles } from './effects';
+import { impactRing, microShake, slideUp, popIn, subjectHalo, heroImpact, logEvent, sparkles, drawEmblem3D } from './effects';
 import { consumeRetentionEvents, noveltyBeats, aimAt } from './upgrades'; // R7 (creative audit): in-type hold events
 import { sourceTag, wrapText } from './charts';
 import { Stickman, POSES, blendPose } from './stickman';
@@ -234,6 +234,33 @@ export function bigTextCentered(sceneKey: string): boolean {
 export function bigTextScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   bg(g);
+  // MARKET-REVIEW FIX (BG-F1 — STATEMENT FRAMES CARRY THE SET): the shipped
+  // bigText frames centered hero type over the bare room — three of the
+  // film's ten thesis frames read as placeholder slides. The statement now
+  // shares the frame with the film's own emblem column (a monumental,
+  // low-alpha drawEmblem3D in the far column) and a warm diagonal light
+  // shaft — depth objects that never compete with the type (alpha caps at
+  // 0.30 / 0.10, both behind the text). Benchmark: the report's bigText
+  // bare-field flaw + "premium is density-with-order" (§8).
+  {
+    const shaftA = 0.10 * clamp01(t / 600);
+    ctx.save();
+    ctx.globalAlpha = shaftA;
+    const shaft = ctx.createLinearGradient(W * 0.30, 0, W * 0.78, H);
+    shaft.addColorStop(0, rgba(PALETTE.goldDisplay, 0.0));
+    shaft.addColorStop(0.5, rgba(PALETTE.goldDisplay, 0.55));
+    shaft.addColorStop(1, rgba(PALETTE.goldDisplay, 0.0));
+    ctx.fillStyle = shaft;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.40, 0);
+    ctx.lineTo(W * 0.62, 0);
+    ctx.lineTo(W * 0.86, H);
+    ctx.lineTo(W * 0.52, H);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    drawEmblem3D(ctx, W * 0.845, H * 0.44, 205, 0.30 * clamp01(t / 700), t, false);
+  }
   const lines = (s.lines as string[]) ?? [];
   const n = lines.length;
   const size = n >= 3 ? 84 : n === 2 ? 92 : 100;
@@ -920,7 +947,27 @@ export function scorecardScene(g: SceneCtx): void {
   if (focus === 2 || focus === 4) {
     truckX = (focus === 2 ? 18 : -18) * Math.sin(Math.PI * clamp01(t / 2400));
   }
+  // MARKET-REVIEW FIX (AD-F3/AN-F2 — THE 86s SAVE FRAME GETS CAMERA
+  // GRAMMAR): every focus beat now pushes in 4.5% around the ACTIVE row
+  // (eased over the first 700ms of the beat, held) — the save frame cycles
+  // five framings instead of holding one anchor, and each push is a real
+  // composition change measurable between frames. Benchmark: the report's
+  // U1 pacing governor (sub-shot variants) + the visible-change law. The
+  // push pivots on the active row's centre so the narrated layer reads
+  // first; the 1.045 cap keeps every row clear of the 800px caption law
+  // (row 5's plate bottom 780 -> ~783 at the deepest push, still < 790).
+  const rowCy = focus >= 0
+    ? topY + focus * (rowH + rowGap) + rowH / 2
+    : topY + 2 * (rowH + rowGap);
+  const pushS = focus >= 0 ? 1 + 0.045 * easeInOutSine(clamp01(t / 700)) : 1;
+  // rect transform helper: the registered row rects ride the same push so
+  // the collision guard stays honest (they registered pre-transform coords).
+  const pushPt = (x: number, y: number): [number, number] =>
+    [W / 2 + (x - W / 2) * pushS, rowCy + (y - rowCy) * pushS];
   ctx.save();
+  ctx.translate(W / 2, rowCy);
+  ctx.scale(pushS, pushS);
+  ctx.translate(-W / 2, -rowCy);
   ctx.translate(truckX, 0);
   LAYERS.forEach((layer, i) => {
     const ra = clamp01((ct - 200 - i * 200) / 380); // U-KIT3: run clock — rows never re-animate mid-run
@@ -961,7 +1008,12 @@ export function scorecardScene(g: SceneCtx): void {
     ctx.fillStyle = active ? PALETTE.inkDeep : PALETTE.ink;
     ctx.textAlign = 'left';
     ctx.fillText(layer.name, lx + 128, y + (active ? 42 : 44));
-    registerText(`layer:${i}`, lx + 8 + truckX, y, lw - 16, rowH - 14); // U-08 card-pad law · F-05: rides the truck
+    {
+      const rx = lx + 8 + truckX;
+      const [prx, pry] = pushPt(rx, y);
+      const [prx2, pry2] = pushPt(rx + lw - 16, y + rowH - 14);
+      registerText(`layer:${i}`, prx, pry, prx2 - prx, pry2 - pry); // U-08 card-pad law · F-05: rides the truck + the focus push
+    }
     // R5 (F26): the 75-second hold gets a content event per row — a gold
     // meter fills as the row passes/activates (0 -> 100%), giving the
     // film's longest single-layout stretch a visible state change every

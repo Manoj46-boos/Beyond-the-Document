@@ -792,10 +792,21 @@ export function twinNumbersScene(g: SceneCtx): void {
   // keep the VO-driven re-treatment untouched.
   if (phase === 'intro') { ax = W * 0.44; bx = W * 0.72; aAt = -400; bAt = 30; }
   if (phase === 'beside') { aAt = 200; bAt = -1; }
-  if (phase === 'revealA') { aAt = 120; bAt = -1; }
-  if (phase === 'revealB') { aAt = -400; bAt = -1; } // B named by VO, visual withheld (open loop)
+  // MARKET-REVIEW FIX (AD-F1/SB-F1/U1 — THE HOOK'S 4 ESCALATING
+  // COMPOSITIONS): the hook research benchmark — the first 30s must carry
+  // >= 4 distinct compositions. The shipped hook staged every phase on ONE
+  // wide frame (numerals right, citation left) for 55s; only the text
+  // changed. revealA/revealB now re-stage as a CLOSE-UP: the featured
+  // numeral steps forward to 0.54W at 300px (was 218px in the wide slot),
+  // the steward presents it from the near wing, and revealB dims A while
+  // the withheld twin's ghost strengthens at its collide spot — an
+  // escalation, not a revert. The collide returns to the wide convergence.
+  if (phase === 'revealA') { ax = W * 0.50; bx = W * 0.84; aAt = 120; bAt = -1; }
+  if (phase === 'revealB') { ax = W * 0.48; bx = W * 0.84; aAt = -400; bAt = -1; }
   if (phase === 'collide') { ax = W * 0.435; bx = W * 0.715; aAt = -800; bAt = 400; } // B slams WITH the collide
   if (phase === 'verdict' || phase === 'reprise') { aAt = -800; bAt = -800; }
+  // the closeup register — the featured numeral owns ~2x the ink area
+  const heroBig = phase === 'revealA' || phase === 'revealB' ? 300 : 218;
 
   // the collide convergence — R6 (F1): the film's namesake moment CONTACTS.
   // The numerals close in, OVERLAP ~8% for a 360ms beat at the apex, and the
@@ -888,8 +899,8 @@ export function twinNumbersScene(g: SceneCtx): void {
     // 8-27s stretch where only the caption moved (F-S4's dead-zone half).
     let pulseA = false;
     consumeRetentionEvents(g, { 'accent-swap': () => { pulseA = true; }, 'verb-swap': () => { pulseA = true; } });
-    numeral(noteA, ax, aAt, 218, labelBound);
-    if (bAt !== -1) numeral(noteB, bx, bAt, 218, labelBound);
+    numeral(noteA, ax, aAt, heroBig, labelBound);
+    if (bAt !== -1) numeral(noteB, bx, bAt, heroBig, labelBound);
     if (pulseA && (bAt === -1 || phase === 'intro' || phase === 'beside')) {
       impactRing(ctx, ax, cy - 14, t, t - 60, 78, 1, PALETTE.gold); // FL-11: ring fully inside the cap (78 < the 109-unit cap half-height — never touches the glyph strokes)
       sparkles(ctx, ax, cy - 40, t, t - 60, { count: 8, radius: 80 }); // FL-11
@@ -904,13 +915,16 @@ export function twinNumbersScene(g: SceneCtx): void {
       // F-01: the tease HOLDS through revealB at 12% — a number the VO
       // names may never vanish from the screen (the vanish read as a
       // flicker at feed scale). B still slams cold with the collide.
-      const tA = clamp01(((g.absT ?? 0) - 12000) / 700) * (phase === 'revealB' ? 0.12 : 0.30); // U-KIT13 (review FL-13): the 16% ghost measured invisible at the 375 twin — 30% registers the tease while B still slams cold
+      // MARKET-REVIEW iterate (AD-F1 escalation): revealB is the "53%
+      // admits" beat — the ghost strengthens to 0.5 there (the admit is
+      // the VO's subject; the collide still owns the slam).
+      const tA = clamp01(((g.absT ?? 0) - 12000) / 700) * (phase === 'revealB' ? 0.50 : 0.30); // U-KIT13 (review FL-13): the 16% ghost measured invisible at the 375 twin — 30% registers the tease while B still slams cold
       ctx.save();
       ctx.globalAlpha = tA;
       setFont(ctx, 218, 800, FONT_DISPLAY);
       ctx.textAlign = 'center';
       ctx.fillStyle = noteB.tone === 'down' ? PALETTE.downVivid : PALETTE.goldDisplay;
-      ctx.fillText(noteB.big, W * 0.715, cy + 218 * 0.34);
+      ctx.fillText(noteB.big, bx, cy + 218 * 0.34); // PANEL FIX: ghost rides the phase's own B slot (was hardcoded 0.715W and collided with the closeup hero)
       ctx.restore();
     }
   }
@@ -1576,19 +1590,37 @@ export function endScreenScene(g: SceneCtx): void {
     }
   }
   // WATCH NEXT chip + the next title
+  // MARKET-REVIEW FIX (SB-F3/U7 — THE END SCREEN SELLS THE NEXT CLICK): the
+  // shipped WATCH NEXT kicker sat at LABEL_FLOOR 34 with a 44px title — the
+  // smallest conversion point on the film. The kicker rises to TYPE_FLOOR 40
+  // and the title to the display register 64 (the chapter-card title size),
+  // wrap width follows, rows re-pitch so two lines still clear the chevron.
+  // Benchmark: the report's endscreen flaw + thumbnail type scale.
   const wt = clamp01((t - 380) / 400); // F-11: the plate's first read carries content
   if (wt > 0) {
     ctx.save();
     ctx.globalAlpha = wt;
-    setFont(ctx, LABEL_FLOOR, 800, FONT_UI);
+    setFont(ctx, 40, 800, FONT_UI);
     ctx.fillStyle = PALETTE.goldInk;
     ctx.textAlign = 'left';
     ctx.fillText('WATCH NEXT', cx + 48, cy + chh * 0.62);
-    setFont(ctx, 44, 700, FONT_DISPLAY);
+    setFont(ctx, 64, 700, FONT_DISPLAY);
     ctx.fillStyle = PALETTE.inkDeep;
     const nx = String(s.nextTitle ?? g.nextVideoTitle ?? '');
-    const nls = wrapText(ctx, nx, cw - 96, 44, 700);
-    nls.slice(0, 2).forEach((ln, i) => ctx.fillText(ln, cx + 48, cy + chh * 0.62 + 56 + i * 52));
+    // PANEL FIX (sign-off blocker): at 64px the long next-title wrapped to 3
+    // lines and slice(0,2) truncated it mid-phrase — a regression vs BEFORE.
+    // Shrink-to-fit instead: 64 -> 44px floor until the title fits TWO lines
+    // inside the card, then wrap. The display register survives on short
+    // titles; nothing is ever cut.
+    let tfs = 64;
+    setFont(ctx, tfs, 700, FONT_DISPLAY);
+    let nls = wrapText(ctx, nx, cw - 200, tfs, 700);
+    while (tfs > 44 && nls.length > 2) {
+      tfs -= 4;
+      setFont(ctx, tfs, 700, FONT_DISPLAY);
+      nls = wrapText(ctx, nx, cw - 200, tfs, 700);
+    }
+    nls.slice(0, 2).forEach((ln, i) => ctx.fillText(ln, cx + 48, cy + chh * 0.62 + 76 + i * (tfs + 6)));
     // the bouncing chevron
     const bounce = Math.sin(t / 320) * 6;
     ctx.strokeStyle = PALETTE.gold;

@@ -366,8 +366,27 @@ const COUNTABLE = /^([$]?)(\d+)(\.\d+)?([M+%]?)$/;
 const countBig = (big: string, k: number): string => {
   const m = COUNTABLE.exec(big);
   if (!m) return big;
-  const val = parseFloat(m[2] + (m[3] ?? ''));
-  return m[1] + fmtCountUp(val, k, {}) + m[4];
+  // MARKET-REVIEW FIX (MG-F3 — THE SCREENSHOT-PROOF ROLL): the odometer roll
+  // passed through arbitrary full-length intermediates (955 while the script
+  // says 1014) — a paused feed could capture a wrong number with a real
+  // caption under it. The roll is PREFIX-PROGRESSIVE: the integer digits
+  // reveal left-to-right (1 -> 10 -> 101 -> 1014), the decimal part follows
+  // only after the integer completes, and the suffix lands in the final
+  // stretch. No intermediate ever shows a wrong-length value. Duration is
+  // unchanged (520 ms — inside the report's <= 1.2 s fast-roll bound).
+  const r = clamp01((k - 0.4) / 0.6); // the roll window the callers drive
+  const intPart = m[2];
+  const decPart = m[3] ?? '';
+  const suffix = m[4] ?? '';
+  const intProg = clamp01(r / 0.8);
+  const intShown = intPart.slice(0, Math.max(1, Math.ceil(intProg * intPart.length)));
+  const decProg = clamp01((r - 0.8) / 0.2);
+  const decCore = decPart.replace('.', '');
+  const decShown = decPart && r >= 0.8
+    ? '.' + decCore.slice(0, Math.max(1, Math.ceil(decProg * decCore.length)))
+    : '';
+  const suffixShown = r >= 0.9 ? suffix : '';
+  return m[1] + intShown + decShown + suffixShown;
 };
 
 export function statCardsScene(g: SceneCtx): void {
@@ -553,8 +572,14 @@ export function statCardsScene(g: SceneCtx): void {
   cards.forEach((c, i) => {
     if (holdItEarly && variant === 'hero' && i === 1) {
       // U-KIT5 (review F-10): the held card's SLOT stays on the wall — a
-      // recessed dashed plate at 0.30 alpha, so the right third keeps mass
-      // and the hold reads as 'lifted out of the deck', not as a hole.
+      // recessed plate so the right third keeps mass and the hold reads as
+      // 'lifted out of the deck', not as a hole.
+      // MARKET-REVIEW FIX (BG-F2 — NO DASHED PLACEHOLDER): the dashed gold
+      // outline is the universal language of "loading…" — on a premium film
+      // it reads as a template not yet filled. The slot now renders as a
+      // suspended reveal: the recessed plate + a breathing gold EDGE GLOW
+      // (radial wash, 1.4s sine) with a solid hairline. Same mass, no
+      // dashes, the "something is coming" read survives.
       const sx2 = cardX(1), sy2 = cardY(1);
       const slotA = clamp01((ct - 500) / 500) * 0.52; // U-KIT5 iterate: 0.34 → 0.52 — the panel read the slot only at 3x brighten
       if (slotA > 0.01) {
@@ -563,12 +588,22 @@ export function statCardsScene(g: SceneCtx): void {
         ctx.fillStyle = rgba(PALETTE.card, 0.5);
         roundRect(ctx, sx2, sy2, heroW, heroCh, 30);
         ctx.fill();
-        ctx.setLineDash([10, 12]);
-        ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
-        ctx.lineWidth = 2.5;
+        // the breathing edge glow — the suspended-reveal read
+        const glow = 0.5 + 0.5 * Math.sin((ct / 1400) * Math.PI * 2);
+        const gr = ctx.createRadialGradient(
+          sx2 + heroW / 2, sy2 + heroCh / 2, heroCh * 0.18,
+          sx2 + heroW / 2, sy2 + heroCh / 2, heroW * 0.62
+        );
+        gr.addColorStop(0, rgba(PALETTE.gold, 0.0));
+        gr.addColorStop(0.78, rgba(PALETTE.gold, 0.05 + 0.06 * glow));
+        gr.addColorStop(1, rgba(PALETTE.gold, 0.0));
+        ctx.fillStyle = gr;
+        roundRect(ctx, sx2, sy2, heroW, heroCh, 30);
+        ctx.fill();
+        ctx.strokeStyle = rgba(PALETTE.gold, 0.28 + 0.22 * glow);
+        ctx.lineWidth = 2;
         roundRect(ctx, sx2 + 10, sy2 + 10, heroW - 20, heroCh - 20, 24);
         ctx.stroke();
-        ctx.setLineDash([]);
         ctx.restore();
       }
       return;
@@ -2068,13 +2103,18 @@ export function balanceScaleScene(g: SceneCtx): void {
     // shrinks only to a 30px floor; below that the PLATE GROWS to fit the
     // text (F26: the film's own LABEL_FLOOR band on the central-metaphor
     // set piece; "fit, don't slice" applies to the plate, not just the type).
-    let ingotFs = 34;
+    // MARKET-REVIEW FIX (BG-F3 — THE PAN LABELS): the film's screenshot set
+    // piece shipped 34px plaque text with tight edges. The label now starts
+    // at TYPE_FLOOR 40, floors at 36, and the plate padding widens 36 → 48
+    // so the label never touches its container edge. Benchmark: the report's
+    // pan-label flaw + the film's own fit-or-grow law.
+    let ingotFs = 40;
     setFont(ctx, ingotFs, 800, FONT_UI);
-    while (ingotFs > 30 && ctx.measureText(ingot).width > iw - 20) {
+    while (ingotFs > 36 && ctx.measureText(ingot).width > iw - 20) {
       ingotFs -= 1;
       setFont(ctx, ingotFs, 800, FONT_UI);
     }
-    const ingotW = ctx.measureText(ingot).width + 36;
+    const ingotW = ctx.measureText(ingot).width + 48;
     const iwGrown = Math.max(iw, ingotW);
     ctx.fillStyle = '#C9A25E';
     roundRect(ctx, p.x - iwGrown / 2, 118 - 46, iwGrown, 40, 7);
