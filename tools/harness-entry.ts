@@ -16,3 +16,4 @@ export { POSES } from '../src/lib/engine/stickman';
 export { labelDebug, resetLabelDebug } from '../src/lib/engine/scenes-host';
 export type { AudioManifest } from '../src/lib/engine/timeline';
 export { drainEventLog, resetEventLog } from '../src/lib/engine/effects';
+export { drainPoseLawViolations, drainDupValueViolations, resetQcViolations } from '../src/lib/engine/qc'; // U-10: the final QC gates read the render-time law violations

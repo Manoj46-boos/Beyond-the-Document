@@ -38,6 +38,24 @@ function unescapeXml(s: string): string {
     .replace(/&amp;/g, '&');
 }
 
+/** U-09: word timings estimated proportionally from total duration — the
+ *  Azure REST path returns audio only (no websocket boundaries). Length-
+ *  weighted so long words get proportionally longer slots; the karaoke
+ *  sweep stays inside a word of the voice. */
+function proportionalWords(text: string, durationMs: number): TimedWord[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const weights = words.map((w) => Math.max(2, w.replace(/[^A-Za-z0-9]/g, '').length));
+  const total = weights.reduce((a, b) => a + b, 0);
+  let t = 0;
+  return words.map((w, i) => {
+    const d = Math.max(120, Math.round((weights[i] / total) * durationMs * 0.94));
+    const out: TimedWord = { t: Math.round(t), d, w };
+    t += (weights[i] / total) * durationMs * 0.94;
+    return out;
+  });
+}
+
 function lineKey(voice: string, rate: number, pitch: number, text: string): string {
   return createHash('sha1')
     .update(`${voice}|${rate}|${pitch}|${text}`)
@@ -75,6 +93,60 @@ async function synthesize(
   if (cached) return cached;
 
   let lastErr: unknown = null;
+  // U-09 (visual review — LICENSED VOICE PATH): the free Edge endpoint is
+  // not a published commercial-use path (Microsoft's own Q&A routes
+  // monetized production to paid Azure AI Speech). When AZURE_SPEECH_KEY
+  // is configured, synthesis goes through the Azure Speech REST endpoint —
+  // same voice names, same cache — and the free Edge endpoint remains the
+  // draft fallback. Azure REST returns no word boundaries, so timings are
+  // estimated proportionally from the decoded duration (the studio already
+  // refines durations by decoding the audio; karaoke drift stays under a
+  // word). The Edge path keeps exact websocket boundaries.
+  const AZURE_KEY = process.env.AZURE_SPEECH_KEY;
+  const AZURE_REGION = process.env.AZURE_SPEECH_REGION;
+  if (AZURE_KEY && AZURE_REGION) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const ratePct = Math.round((1 + rate / 100) * 100);
+        const pitchHz = Math.round(pitch * 10);
+        const ssml =
+          `<speak version="1.0" xml:lang="en-US"><voice name="${voice}">` +
+          `<prosody rate="${ratePct >= 100 ? '+' : ''}${ratePct - 100}%" pitch="${pitchHz >= 0 ? '+' : ''}${pitchHz}Hz">` +
+          text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') +
+          `</prosody></voice></speak>`;
+        const res = await fetch(`https://${AZURE_REGION}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+          method: 'POST',
+          headers: {
+            'Ocp-Apim-Subscription-Key': AZURE_KEY,
+            'Content-Type': 'application/ssml+xml',
+            'X-Microsoft-OutputFormat': OUTPUT_FORMAT,
+            'User-Agent': 'beyond-the-document',
+          },
+          body: ssml,
+        });
+        if (!res.ok) throw new Error(`azure ${res.status}`);
+        const audio = Buffer.from(await res.arrayBuffer());
+        if (audio.length < 512) throw new Error('audio too small — azure synthesis failed');
+        // 24kHz 96kbps mono → duration from bytes
+        const estDuration = Math.round((audio.length * 8) / 96);
+        const words: TimedWord[] = proportionalWords(text, estDuration);
+        await ensureCacheDir();
+        await writeFile(path.join(CACHE_DIR, `${key}.mp3`), audio);
+        await writeFile(
+          path.join(CACHE_DIR, `${key}.json`),
+          JSON.stringify({ id, estDuration, words, text, voice, rate, provider: 'azure' })
+        );
+        return { id, key, estDuration, words, cached: false };
+      } catch (e) {
+        lastErr = e;
+        await new Promise((res) => setTimeout(res, 400 * (attempt + 1)));
+      }
+    }
+    // azure failed 3× — fall through to the Edge draft path rather than
+    // killing the render; the line's cache entry records no provider and
+    // the studio surfaces the fallback count.
+  }
+
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const r = await tts.generate(text, voice, {

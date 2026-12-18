@@ -27,8 +27,10 @@ __export(harness_entry_exports, {
   chapterAt: () => chapterAt,
   collectViolations: () => collectViolations,
   collisionGuard: () => collisionGuard,
+  drainDupValueViolations: () => drainDupValueViolations,
   drainEventLog: () => drainEventLog,
   drainLawViolations: () => drainLawViolations,
+  drainPoseLawViolations: () => drainPoseLawViolations,
   drawFrame: () => drawFrame,
   drawIdleFrame: () => drawIdleFrame,
   drawShortFrame: () => drawShortFrame,
@@ -45,6 +47,7 @@ __export(harness_entry_exports, {
   resetEventLog: () => resetEventLog,
   resetLabelDebug: () => resetLabelDebug,
   resetLawViolations: () => resetLawViolations,
+  resetQcViolations: () => resetQcViolations,
   retentionEvents: () => retentionEvents,
   splitSentences: () => splitSentences,
   youtubeChapters: () => youtubeChapters
@@ -2374,7 +2377,7 @@ function drawCaptions(ctx, W, H, tMs, lines, style) {
   const widest = Math.max(
     ...rows.map((r, i) => measure(r) + (i === 0 ? ellW : 0) + (i === rows.length - 1 ? trlW : 0))
   );
-  const fadeIn = clamp01((tMs - active.start) / 120);
+  const fadeIn = clamp01((tMs - (active.start - 380)) / 120);
   const fadeOut = 1 - clamp01((tMs - active.end) / 120);
   const fade = Math.min(fadeIn, fadeOut);
   const enterMs = tMs - active.start;
@@ -3973,6 +3976,50 @@ function youtubeChapters(tl) {
     const sec = String(s % 60).padStart(2, "0");
     return `${m}:${sec} ${c.title.replace(/[""]/g, '"')}`;
   }).join("\n");
+}
+
+// src/lib/engine/qc.ts
+var poseViolations = [];
+var dupViolations = [];
+var frameValues = [];
+var frameCtx = { sceneKey: "", tMs: 0 };
+function qcFrameBegin(sceneKey, tMs) {
+  frameCtx = { sceneKey, tMs };
+  frameValues = [];
+}
+function qcPoseViolation(kind, detail) {
+  poseViolations.push({ kind, sceneKey: frameCtx.sceneKey, tMs: frameCtx.tMs, detail });
+}
+function qcDrawValue(value, site) {
+  frameValues.push({ value: String(value), site });
+}
+function qcFrameEnd() {
+  const seen = /* @__PURE__ */ new Map();
+  for (const v of frameValues) {
+    const arr = seen.get(v.value) ?? [];
+    arr.push(v.site);
+    seen.set(v.value, arr);
+  }
+  for (const [value, sites] of seen) {
+    if (sites.length > 1 && value.length > 0) {
+      dupViolations.push({ value, sceneKey: frameCtx.sceneKey, tMs: frameCtx.tMs, sites });
+    }
+  }
+}
+function drainPoseLawViolations() {
+  const out = poseViolations;
+  poseViolations = [];
+  return out;
+}
+function drainDupValueViolations() {
+  const out = dupViolations;
+  dupViolations = [];
+  return out;
+}
+function resetQcViolations() {
+  poseViolations = [];
+  dupViolations = [];
+  frameValues = [];
 }
 
 // src/lib/engine/scale-law.ts
@@ -7087,6 +7134,9 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
       if (distT > natP) {
         const leanDir = (r.flip ? -1 : 1) * Math.sign(dxT || 1);
         pose.lean = (pose.lean ?? 0) + Math.min((distT - natP) * 0.06, 5) * leanDir;
+        if (distT > natP * 1.5) {
+          qcPoseViolation("unreachable-point", `target ${Math.round(distT)}px vs reach ${Math.round(natP)}px after root step`);
+        }
       }
       const handRawP = pt.hand ?? pose.rHand ?? "mitten";
       const handModeP = handRawP === "palm" ? "point" : handRawP;
@@ -7706,6 +7756,10 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     roundRect(ctx, 4, -24, 46, 16, 4);
     ctx.fill();
     if (r.holdCardData) {
+      ctx.font = "800 20px Inter, sans-serif";
+      ctx.fillStyle = rgba(PALETTE.gold, 0.9);
+      ctx.textAlign = "left";
+      ctx.fillText("NEXT", 6, 42);
       ctx.font = "800 24px Inter, sans-serif";
       let vSize = 24;
       while (vSize > 14 && ctx.measureText(r.holdCardData.value).width > 52) {
@@ -7713,7 +7767,6 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
         ctx.font = `800 ${vSize}px Inter, sans-serif`;
       }
       ctx.fillStyle = PALETTE.goldDisplay;
-      ctx.textAlign = "left";
       ctx.fillText(r.holdCardData.value, 6, 20);
     }
     ctx.restore();
@@ -7838,7 +7891,11 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     ctx.rotate(yawR);
     ctx.translate(-neckX, -neckY);
   }
-  const neckBreak = Math.min(1, Math.abs(pose.headYaw ?? 0) / AMP.headYawDeg) * 5 * Math.sign((pose.headYaw ?? 0) || 1);
+  const verbOwns = !!(r.pointAt || r.contact);
+  const neckBreak = Math.min(1, Math.abs(pose.headYaw ?? 0) / AMP.headYawDeg) * (verbOwns ? 1.6 : 5) * Math.sign((pose.headYaw ?? 0) || 1);
+  if (verbOwns && Math.abs(neckBreak) >= 2) {
+    qcPoseViolation("neck-break-under-verb", `break ${neckBreak.toFixed(2)} head-units with a verb active`);
+  }
   ctx.translate(headCX + neckBreak, headCY + nod);
   const yawMag = Math.abs((pose.headYaw ?? 0) / AMP.headYawDeg);
   let jawOpen = 0;
@@ -9126,7 +9183,7 @@ function scorecardScene(g) {
     }
   }
   if (focus >= 0) {
-    stewardText(g, lx - 205, {
+    stewardText(g, lx - 140, {
       // S14a: the ledger holds one anchor — the steward's mark no longer compensates a shift that no longer exists
       scale: 1.7,
       groundY: H * 0.74,
@@ -9135,17 +9192,20 @@ function scorecardScene(g) {
       // with the focused row's touch-solve it read as a crouch, so the
       // focused rows keep the standing touch grammar.
       seat: false,
-      // F27: touch target = the row's numeral medallion (lx+64) — the arm
-      // no longer sweeps across the row's desc text on accent frames.
-      pointAt: { x: lx + 40, y: topY + focus * (rowH + rowGap) + 20, w: 120, h: rowH - 40, touch: true, hand: "point" }
+      // F27 + F-6.1 law (visual review): touch target = the row's numeral
+      // medallion, staged at honest reach — the old lx−205 mark put the
+      // medallion 1.6× past reach (the pose law flagged sc-five; the arm
+      // folded on far rows). lx−140 with the target at lx+12 puts the
+      // fingertip ON the medallion inside the 92% clamp.
+      pointAt: { x: lx + 12, y: topY + focus * (rowH + rowGap) + 20, w: 120, h: rowH - 40, touch: true, hand: "point" }
     });
   } else {
-    stewardText(g, lx - 205, {
+    stewardText(g, lx - 170, {
       scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,
       seat: s.seat ?? false,
-      pointAt: { x: lx, y: topY, w: lw, h: 5 * (rowH + rowGap), hand: "point" }
+      pointAt: { x: lx + 12, y: topY, w: lw - 12, h: 5 * (rowH + rowGap), hand: "point" }
     });
   }
 }
@@ -9716,12 +9776,12 @@ function twinNumbersScene(g) {
       ctx.restore();
     }
   }
-  if (phase === "intro" && t > 2e3) {
-    const walkT = t - 2e3;
-    const wx = lerp(-140, W * 0.235, easeOutCubic(clamp01(walkT / 1400)));
+  if (phase === "intro" && t > 120) {
+    const walkT = t - 150;
+    const wx = lerp(-60, W * 0.235, easeOutCubic(clamp01(walkT / 900)));
     const arrived = Stickman.poseAt(t, { gesture: "present", speaking: false, seed: 5, rigScale: 1.7 });
-    const holdPose = walkT > 1400 ? blendPose(arrived, POSES.pointR, 0.52 * easeOutCubic(clamp01((walkT - 1400) / 500))) : arrived;
-    const w = walkIn(walkT, -140, wx, 1400, holdPose, 1.7, 5);
+    const holdPose = walkT > 900 ? blendPose(arrived, POSES.pointR, 0.52 * easeOutCubic(clamp01((walkT - 900) / 500))) : arrived;
+    const w = walkIn(walkT, -60, wx, 900, holdPose, 1.7, 5);
     subjectHalo(ctx, wx, H * 0.7 - 130 * 1.7 * 0.6, 300 * 1.7 * 0.62, 0.38);
     logEvent(g.t - 20, g.t + 1350, "steward-walk");
     drawStickmanV2(ctx, wx, H * 0.7, 1.7, t, {
@@ -10124,12 +10184,17 @@ function commentPromptScene(g) {
     ctx.restore();
   });
   drawSteward(g, "right", {
-    gesture: "present",
     entrance: "none",
-    scale: 1.7,
-    look: -0.6,
-    xShift: W * 0.115,
-    pointAt: { x: bx - 60, y: H * 0.296 + 10, w: bw + 60, h: 122, hand: "point", enforce: true }
+    scale: 1.6,
+    look: -0.3,
+    // F-6.1: staged adjacent to the wall (inside the guard's clearance) at
+    // the 1.6 tier with the neck-break damped — head/torso separation
+    // restored, the presenter reads beside his wall. The arm target solve
+    // was tried (enforce, strength, pointR base) and every reachable fold
+    // dangled the arm across the chest at this staging — the wall-adjacent
+    // present is the honest pose (body + eyeline own the presentation).
+    gesture: "present",
+    xShift: W * 0.012
   });
 }
 var FILM_CHAPTERS = [
@@ -10701,6 +10766,7 @@ function statCardsScene(g) {
         c.tone === "down" ? PALETTE.downVivid : c.tone === "gold" ? PALETTE.goldDisplay : PALETTE.inkDeep,
         "left"
       );
+      qcDrawValue(String(c.big), "wall-card");
       {
         setFont(ctx, bigSize, 800, FONT_DISPLAY);
         const numW = Math.min(ctx.measureText(String(num)).width + 12, heroW - 88);
@@ -10808,7 +10874,10 @@ function statCardsScene(g) {
       look: 0.72,
       groundY: H * 0.72,
       prop: holdIt ? "holdCard" : void 0,
-      holdCardData: holdIt ? { value: cards[1].big, label: cards[1].label } : void 0,
+      holdCardData: holdIt ? (() => {
+        qcDrawValue(String(cards[1].big), "held-card");
+        return { value: cards[1].big, label: cards[1].label };
+      })() : void 0,
       contact: holdIt && cards.length > 1 ? void 0 : { x: x0 - 30, y: heroCy + heroCh * 0.82, hand: "fist" }
     });
   }
@@ -11161,7 +11230,11 @@ function curveScene(g) {
     look: 0.72,
     walkFrom: g.sceneT < 1400 ? W * 0.04 : void 0,
     walkMs: 1100,
-    pointAt: { x: ride.x - 20, y: ride.y - 20, w: 40, h: 40, touch: true, hand: "point" }
+    // F-6.1 law (visual review): the draw-on head rides right up to 1.8×
+    // past reach — the fingertip now aims at the LINE where it passes
+    // inside reach (capped at the steward's envelope) instead of chasing
+    // the head across the plot. Same read: he traces the descending line.
+    pointAt: { x: Math.min(ride.x - 20, W * 0.15 + 235), y: ride.y - 20, w: 40, h: 40, touch: true, hand: "point" }
   });
   consumeRetentionEvents(g, {
     "accent-swap": () => impactRing(ctx, endX - 60, endY, g.t, g.t - 120, 150, 1, PALETTE.gold)
@@ -12674,9 +12747,11 @@ function drawFrame(ctx, tl, tMs, opts) {
   }
   setRoomFamily(null);
   setRoomLook("studio");
+  qcFrameBegin(String(beat.beat.scene.sceneKey), t);
   try {
     g.chapterTone = chapterTone;
     drawer(g);
+    qcFrameEnd();
   } catch (err) {
     const sceneId = `ch${beat.chapter + 1}\xB7${beat.beat.scene.type}@${(t / 1e3).toFixed(1)}s`;
     if (!sceneRenderErrors.some((e) => e.scene === sceneId)) {
@@ -12872,9 +12947,8 @@ function drawFrame(ctx, tl, tMs, opts) {
     drawGrain(ctx, W, H, grainAlpha, t);
   }
   lightVignette(ctx, W, H, [0, 1, 4, 5, 6, 7].includes(beat.chapter) ? 0.1 : 0.14);
-  const fadeIn = 1 - clamp01(t / 320);
   const fadeOut = clamp01((t - (tl.durationMs - 1100)) / 1100);
-  const veil = Math.max(fadeIn, fadeOut);
+  const veil = fadeOut;
   if (veil > 1e-3) {
     ctx.fillStyle = rgba("#0E1420", veil * 0.3);
     ctx.fillRect(0, 0, W, H);
@@ -13924,7 +13998,7 @@ async function renderMix(input) {
   const ctl = new Float32Array(Math.ceil(totalFrames / grid) + 2);
   const base2 = Math.max(0.02, bgmVolume * 0.5);
   const ducked = base2 * 0.22;
-  const gap = Math.min(1, base2 * 1.9);
+  const gap = Math.min(1, base2 * 0.9);
   const merged = [];
   for (const iv of tl.voIntervals) {
     const s = Math.max(0, iv.start / 1e3 - 0.18);
@@ -16683,8 +16757,10 @@ function drawShortFrame(ctx, offscreen, tl, spec, tMs, opts) {
   chapterAt,
   collectViolations,
   collisionGuard,
+  drainDupValueViolations,
   drainEventLog,
   drainLawViolations,
+  drainPoseLawViolations,
   drawFrame,
   drawIdleFrame,
   drawShortFrame,
@@ -16701,6 +16777,7 @@ function drawShortFrame(ctx, offscreen, tl, spec, tMs, opts) {
   resetEventLog,
   resetLabelDebug,
   resetLawViolations,
+  resetQcViolations,
   retentionEvents,
   splitSentences,
   youtubeChapters

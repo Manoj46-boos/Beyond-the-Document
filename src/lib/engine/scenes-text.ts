@@ -1071,7 +1071,7 @@ export function scorecardScene(g: SceneCtx): void {
   // row — the engine's documented grammar); before the layers build, a
   // cleared point at the ledger.
   if (focus >= 0) {
-    stewardText(g, lx - 205, { // S14a: the ledger holds one anchor — the steward's mark no longer compensates a shift that no longer exists
+    stewardText(g, lx - 140, { // S14a: the ledger holds one anchor — the steward's mark no longer compensates a shift that no longer exists
       scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,
@@ -1079,17 +1079,20 @@ export function scorecardScene(g: SceneCtx): void {
       // with the focused row's touch-solve it read as a crouch, so the
       // focused rows keep the standing touch grammar.
       seat: false,
-      // F27: touch target = the row's numeral medallion (lx+64) — the arm
-      // no longer sweeps across the row's desc text on accent frames.
-      pointAt: { x: lx + 40, y: topY + focus * (rowH + rowGap) + 20, w: 120, h: rowH - 40, touch: true, hand: 'point' },
+      // F27 + F-6.1 law (visual review): touch target = the row's numeral
+      // medallion, staged at honest reach — the old lx−205 mark put the
+      // medallion 1.6× past reach (the pose law flagged sc-five; the arm
+      // folded on far rows). lx−140 with the target at lx+12 puts the
+      // fingertip ON the medallion inside the 92% clamp.
+      pointAt: { x: lx + 12, y: topY + focus * (rowH + rowGap) + 20, w: 120, h: rowH - 40, touch: true, hand: 'point' },
     });
   } else {
-    stewardText(g, lx - 205, {
+    stewardText(g, lx - 170, {
       scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,
       seat: (s.seat as boolean) ?? false,
-      pointAt: { x: lx, y: topY, w: lw, h: 5 * (rowH + rowGap), hand: 'point' },
+      pointAt: { x: lx + 12, y: topY, w: lw - 12, h: 5 * (rowH + rowGap), hand: 'point' },
     });
   }
 }

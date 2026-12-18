@@ -15,6 +15,7 @@ import { impactRing, sparkles, microShake, slideUp, popIn, dropSettle, camState,
 import { sourceTag, sceneTitle, wrapText, barRow, pieChart, dotGrid as dotField, statCard, lineChart } from './charts';
 import { Stickman, walkIn, POSES, blendPose, type Pose } from './stickman';
 import { drawStickmanV2, talkAt } from './stickman-v2';
+import { qcDrawValue } from './qc';
 import { tracePoint } from './upgrade/contact'; // U-03: the chart-follow verb
 import { registerRect as registerRectSafe, registerText, declareHostContact } from './collision';
 import { registerFigure } from './scale-law';
@@ -619,6 +620,7 @@ export function statCardsScene(g: SceneCtx): void {
     if (!isAnno) {
       drawNum(num, 44, 52 + bigSize, bigSize,
         c.tone === 'down' ? PALETTE.downVivid : c.tone === 'gold' ? PALETTE.goldDisplay : PALETTE.inkDeep, 'left');
+      qcDrawValue(String(c.big), 'wall-card'); // U-10 dup-value law
       {
         // U-01: register the GLYPH band, not the layout band — the old rect
         // started 44px above the cap (and ran to the label zone), so the
@@ -770,7 +772,7 @@ export function statCardsScene(g: SceneCtx): void {
       groundY: H * 0.72,
       prop: holdIt ? 'holdCard' : undefined,
       holdCardData: holdIt
-        ? { value: cards[1].big, label: cards[1].label }
+        ? (() => { qcDrawValue(String(cards[1].big), 'held-card'); return { value: cards[1].big, label: cards[1].label }; })()
         : undefined,
       contact: holdIt && cards.length > 1
         ? undefined
@@ -1313,7 +1315,11 @@ export function curveScene(g: SceneCtx): void {
     look: 0.72,
     walkFrom: g.sceneT < 1400 ? W * 0.04 : undefined,
     walkMs: 1100,
-    pointAt: { x: ride.x - 20, y: ride.y - 20, w: 40, h: 40, touch: true, hand: 'point' },
+    // F-6.1 law (visual review): the draw-on head rides right up to 1.8×
+    // past reach — the fingertip now aims at the LINE where it passes
+    // inside reach (capped at the steward's envelope) instead of chasing
+    // the head across the plot. Same read: he traces the descending line.
+    pointAt: { x: Math.min(ride.x - 20, W * 0.15 + 235), y: ride.y - 20, w: 40, h: 40, touch: true, hand: 'point' },
   });
 
   consumeRetentionEvents(g, {

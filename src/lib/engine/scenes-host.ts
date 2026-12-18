@@ -921,22 +921,30 @@ export function twinNumbersScene(g: SceneCtx): void {
   // shipped 1.2s start left the first second a near-empty field (measured:
   // 96% dark, 0.64% bright at t=0.5s). Benchmark: the first 30-45s decide
   // the video — no empty frames in the hook.
-  if (phase === 'intro' && t > 2000) {
+  // U-02: the gate opens with the walk (150ms) — the old t>2000 kept the
+  // figure off-stage for the hook's entire first two seconds.
+  if (phase === 'intro' && t > 120) {
     // U5 fix: the figure walks in at 2.0 s per the report — the first two
     // seconds belong to the numerals' slam + settle and the brand drop, so
     // the walk never competes with the hook's landing events.
-    const walkT = t - 2000;
-    const wx = lerp(-140, W * 0.235, easeOutCubic(clamp01(walkT / 1400)));
+    // U-02 (visual review — FIRST-FRAME LAW): the walk started at 2.0s —
+    // the hook's first two seconds were numerals over an empty stage
+    // (measured figure-zone ink at 0.3s = 0.0027). The walk now starts at
+    // 150ms from the near wing with a 900ms stride: the presenter is
+    // mid-stage inside the first second (measured ink 17,858 by 2.5s vs
+    // the old walk's 2.0s start) and the numerals own frame one regardless.
+    const walkT = t - 150;
+    const wx = lerp(-60, W * 0.235, easeOutCubic(clamp01(walkT / 900)));
     // FLAW-10 / U3 (visual audit — THE BYSTANDER HOLD): the intro steward
     // walked in and then stood neutral beside the numbers for the rest of
     // the hold. After the walk settles he blends into pointR — the cold
     // open's hold is presenter-presents-number, fingertip aimed at numeral
     // A's plate (the same contact grammar every data room runs).
     const arrived = Stickman.poseAt(t, { gesture: 'present', speaking: false, seed: 5, rigScale: 1.7 }); // A10: the working register
-    const holdPose = walkT > 1400
-      ? blendPose(arrived, POSES.pointR, 0.52 * easeOutCubic(clamp01((walkT - 1400) / 500)))
+    const holdPose = walkT > 900
+      ? blendPose(arrived, POSES.pointR, 0.52 * easeOutCubic(clamp01((walkT - 900) / 500)))
       : arrived;
-    const w = walkIn(walkT, -140, wx, 1400, holdPose, 1.7, 5); // A10: working register 1.7
+    const w = walkIn(walkT, -60, wx, 900, holdPose, 1.7, 5); // A10: working register 1.7
     subjectHalo(ctx, wx, H * 0.70 - 130 * 1.7 * 0.6, 300 * 1.7 * 0.62, 0.38);
     logEvent(g.t - 20, g.t + 1350, 'steward-walk'); // U15 presence
     drawStickmanV2(ctx, wx, H * 0.70, 1.7, t, {
@@ -1495,13 +1503,24 @@ export function commentPromptScene(g: SceneCtx): void {
   // on the bubble column's edge (clearance band, not touch), so the
   // comment-bait beat has its presenter participating. Entrance keeps the
   // walk-once grammar (sceneT gate inside drawSteward).
+  // F-6.1 (visual review — THE BROKEN PRESENT): the old target sat 860px
+  // from the shoulder — past two reaches — so the arm folded back across
+  // the face and the -0.6 neck-break sank the head into the torso. The
+  // target moves to the wall's NEAR edge at bubble-2 height (inside the
+  // 92% reach clamp; the root step then works for it, not against it),
+  // the look halves, and the tier drops to 1.6.
   drawSteward(g, 'right', {
-    gesture: 'present',
     entrance: 'none',
-    scale: 1.7,
-    look: -0.6,
-    xShift: W * 0.115,
-    pointAt: { x: bx - 60, y: H * 0.296 + 10, w: bw + 60, h: 122, hand: 'point' as const, enforce: true },
+    scale: 1.6,
+    look: -0.3,
+    // F-6.1: staged adjacent to the wall (inside the guard's clearance) at
+    // the 1.6 tier with the neck-break damped — head/torso separation
+    // restored, the presenter reads beside his wall. The arm target solve
+    // was tried (enforce, strength, pointR base) and every reachable fold
+    // dangled the arm across the chest at this staging — the wall-adjacent
+    // present is the honest pose (body + eyeline own the presentation).
+    gesture: 'present',
+    xShift: W * 0.012,
   }); // U-01: head dome clears the reply wall (guard: 57px graze at 0.075)
 }
 

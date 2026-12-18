@@ -966,10 +966,14 @@ export async function renderMix(input: MixInput): Promise<AudioBuffer> {
   const ctl = new Float32Array(Math.ceil(totalFrames / grid) + 2);
   const base = Math.max(0.02, bgmVolume * 0.5);
   const ducked = base * 0.22; // v5: Edge TTS owns the mids — 0.3 let the bed speak over the voice
-  // v4 (audit P0-5): the bed LIFTS between sentences — so the score audibly
-  // returns in pauses instead of idling at the duck floor. K1 fix: 1.6 → 1.9
-  // (the measured gap mean still landed under the -26 dB target at 1.6).
-  const gap = Math.min(1, base * 1.9);
+  // U-01 (visual review — THE GAP LIFT RETIRES): the bed lifted to
+  // base × 1.9 (clamped to 1.0) between sentences — the bed rode at
+  // effectively full level in every pause and the measured gap-vs-VO RMS
+  // delta collapsed to 0.7–3.5 dB: no audible ducking, constant pump.
+  // The premium documentary register: the bed breathes UNDER the voice —
+  // ~12 dB up in pauses (the score still returns), ~24 dB down under
+  // speech. base × 0.9 is the breath; the 0.22 duck keeps the voice lane.
+  const gap = Math.min(1, base * 0.9);
   // mark target duck windows
   const merged: { s: number; e: number }[] = [];
   for (const iv of tl.voIntervals) {

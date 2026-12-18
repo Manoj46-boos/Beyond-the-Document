@@ -29,6 +29,7 @@ import { clamp, clamp01, hash01, easeOutCubic, easeInOutSine } from './easing';
 import { registerRect } from './collision';
 import { camState, drawK } from './effects';
 import { AMP, INK, INK_WORKING, INK_RIM } from './perception';
+import { qcPoseViolation } from './qc';
 // PHASE 3 COMPOSITION (Visual Audit — Composition & value): subject
 // figures self-measure their drawn bbox and register the frame-area
 // occupancy they own; the harness asserts the family floors.
@@ -2427,6 +2428,12 @@ export function drawStickmanV2(
       if (distT > natP) {
         const leanDir = (r.flip ? -1 : 1) * Math.sign(dxT || 1);
         pose.lean = (pose.lean ?? 0) + Math.min((distT - natP) * 0.06, 5) * leanDir;
+        // U-10 pose law: a target still >25% past reach AFTER the root step
+        // is the fold-up-across-the-face class (the honest-reach band ≤25%
+        // reads as a straight arm toward the data; beyond that the IK folds).
+        if (distT > natP * 1.5) {
+          qcPoseViolation('unreachable-point', `target ${Math.round(distT)}px vs reach ${Math.round(natP)}px after root step`);
+        }
       }
       // A2 (market review, defect A2 — TOUCH NEVER PLATES): touch verbs land
       // the FINGERTIP on the target — the wrist pulls back by the glyph's
@@ -3443,6 +3450,16 @@ export function drawStickmanV2(
     // 6.5px label (unreadable at every scale) and the gray placeholder
     // bars both retire: a held card is a number, not a decoration.
     if (r.holdCardData) {
+      // F-9.2 (visual review — THE UNLABELED SECOND NUMBER): the held card
+      // showed a bare value beside the hero's active number — two numbers,
+      // no hierarchy (the pe-methods frame read "35% + 37%" with no
+      // relationship). The held card is the DECK'S NEXT stat, so it now
+      // says so: a gold 'NEXT' kicker above the value, at the label floor
+      // in screen terms (20 rig units ≈ 34px at the 1.7 working rig).
+      ctx.font = '800 20px Inter, sans-serif';
+      ctx.fillStyle = rgba(PALETTE.gold, 0.9);
+      ctx.textAlign = 'left';
+      ctx.fillText('NEXT', 6, 42);
       ctx.font = '800 24px Inter, sans-serif';
       let vSize = 24;
       while (vSize > 14 && ctx.measureText(r.holdCardData.value).width > 52) {
@@ -3450,7 +3467,6 @@ export function drawStickmanV2(
         ctx.font = `800 ${vSize}px Inter, sans-serif`;
       }
       ctx.fillStyle = PALETTE.goldDisplay;
-      ctx.textAlign = 'left';
       ctx.fillText(r.holdCardData.value, 6, 20);
     }
     ctx.restore();
@@ -3658,7 +3674,24 @@ export function drawStickmanV2(
   // yaw) on top of the neck-pivot rotation — the silhouette reads as the
   // neck bending toward the content, the caricature turn a rigid pivot
   // can never give. Pure function of the pose's own headYaw.
-  const neckBreak = Math.min(1, Math.abs(pose.headYaw ?? 0) / AMP.headYawDeg) * 5 * Math.sign((pose.headYaw ?? 0) || 1);
+  // F-6.1 (visual review — HEAD-IN-TORSO ON POINT VERBS): when a pointAt/
+  // contact verb owns the frame, the raised near arm and the neck-break
+  // translation occupy the same airspace — at the 1.7 tier the head dome
+  // sank into the shoulder and the arm wrapped OVER the face (measured on
+  // the cl-ask staging). The break damps to 1.6 units under a verb: the
+  // eyeline still reads (the yaw rotation is untouched), the pointing arm
+  // never crosses the head again.
+  const verbOwns = !!(r.pointAt || r.contact);
+  const neckBreak = Math.min(1, Math.abs(pose.headYaw ?? 0) / AMP.headYawDeg)
+    * (verbOwns ? 1.6 : 5)
+    * Math.sign((pose.headYaw ?? 0) || 1);
+  // U-10 pose law: a neck-break ≥ 2 head-units while a verb owns the frame
+  // is the head-sinks-into-torso class (the shipped cl-ask defect). The
+  // verb damps the break to 1.6 — this assert catches any call site that
+  // reintroduces the fold.
+  if (verbOwns && Math.abs(neckBreak) >= 2) {
+    qcPoseViolation('neck-break-under-verb', `break ${neckBreak.toFixed(2)} head-units with a verb active`);
+  }
   ctx.translate(headCX + neckBreak, headCY + nod);
   // PREMIUM UPGRADE 3D-3: PSEUDO-3D HEAD TURN. The head narrows as it turns
   // (scaleX squash proportional to yaw) — a cheap 2.5D read that the head is

@@ -13,6 +13,7 @@ import { drawCaptions, drawChapterCard, drawChapterLabel, drawProgressBar, drawW
 import { Timeline, beatAt } from './timeline';
 import { SceneCtx, SceneDrawer, REACTIONS, reactionAt, resetHeadlineDedup } from './scene-context';
 import { collisionGuard, collisionGuard as guardRef, resetGuard, setGuardOverlay, setGuardCamera, collectViolations, registeredAreaFraction } from './collision';
+import { qcFrameBegin, qcFrameEnd } from './qc';
 import { AMP, HERO } from './perception';
 // PHASE 1 (100-Judge audit Table 6): per-frame registry resets for the
 // scale law + the prop ledger (the harness asserts them per evidence frame).
@@ -987,16 +988,14 @@ export function drawFrame(
   // call — scenes-data's bg() flips it to the DATA LAB for data beats; host
   // and statement scenes keep the ivory studio.
   setRoomLook('studio');
+  // U-10: the QC laws measure THIS frame's draw — values drawn twice, the
+  // neck-break-under-verb pose class, unreachable point targets.
+  qcFrameBegin(String(beat.beat.scene.sceneKey), t);
   try {
     g.chapterTone = chapterTone;
     drawer(g);
+    qcFrameEnd();
   } catch (err) {
-    // PANEL-9 R5 (silent white frames): a throwing scene used to render a
-    // blank background with NO trace — in a 35,049-frame render that is a
-    // silent defect shipped to YouTube. The frame still renders (a bad
-    // frame beats a dead render on an 8 GB laptop), but the failure is now
-    // counted, logged once per scene, and surfaced to the studio UI via
-    // __sceneRenderErrors so the render summary can list them.
     const sceneId = `ch${beat.chapter + 1}·${beat.beat.scene.type}@${(t / 1000).toFixed(1)}s`;
     if (!sceneRenderErrors.some((e) => e.scene === sceneId)) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -1443,9 +1442,14 @@ export function drawFrame(
   // plate with the brand letterform, the strongest possible first
   // impression at the feed, and the fade-out joins the same one-light
   // language.
-  const fadeIn = 1 - clamp01(t / 320);
+  // U-02 (visual review — THE OPENING VEIL RETIRES): with the numerals
+  // seated at t=0, the caption prefilled and the steward mid-walk, the
+  // 0.30 ink veil's only remaining effect was dimming the hook — frame
+  // zero measured 0.65 of the film's median luminance (the F-1.3 fail).
+  // Frame one is now the scene at full light; the film still exits through
+  // the one-light fadeOut.
   const fadeOut = clamp01((t - (tl.durationMs - 1100)) / 1100);
-  const veil = Math.max(fadeIn, fadeOut);
+  const veil = fadeOut;
   if (veil > 0.001) {
     // U5 fix (visual-quality fix pass — OWN FRAME ONE): the opening veil was
     // a translucent 0.6 plate with the center lockup ON it, while the survey

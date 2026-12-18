@@ -235,7 +235,13 @@ export function drawCaptions(
   // hard vanish read on hold-frames as a dropped element ("burned-in
   // captions that are truncated look like render errors"); a dissolve
   // reads as a held breath. Pure function of tMs — scrub-safe.
-  const fadeIn = clamp01((tMs - active.start) / 120);
+  // U-02 (visual review — FIRST-FRAME PREFILL): the dissolve began AT the
+  // line's start, so the film's first frame (and every line's first ~2
+  // frames) showed a pill with zero text — frame one measured 0.0000
+  // bright-pixel fraction. The dissolve now LEADS the line by 380ms: the
+  // window's unspoken words ride their 85% ink register as the prefill,
+  // the karaoke sweep still lands word-accurate on the voice.
+  const fadeIn = clamp01((tMs - (active.start - 380)) / 120);
   const fadeOut = 1 - clamp01((tMs - active.end) / 120);
   const fade = Math.min(fadeIn, fadeOut);
   // P5 (100-judge audit §13 — THE CAPTION PILL MOVES): the only element on
