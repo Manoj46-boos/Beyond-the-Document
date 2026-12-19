@@ -1211,6 +1211,14 @@ export async function renderMix(input: MixInput): Promise<AudioBuffer> {
     if (b.beat.scene.type === 'scorecard') {
       addPenTick(L, R, (b.startMs + 380) / 1000, Math.max(0.3, bgmVolume * 0.75));
     }
+    // SD-2 (visual review — OBJECT SFX): the balance scale's brass clank —
+    // two coin-metal pings as the beam settles into its tilt (726s beat),
+    // one per pan landing. The scale beat's metaphor becomes audible, the
+    // same object-sound identity the dot grid's coin land already carries.
+    if (b.beat.scene.type === 'balanceScale') {
+      addCoin(L, R, (b.startMs + 1250) / 1000, Math.max(0.4, bgmVolume * 0.85));
+      addCoin(L, R, (b.startMs + 1900) / 1000, Math.max(0.32, bgmVolume * 0.7));
+    }
     // walk plants — the steward's entrances
     if (sc.entrance === 'walk') {
       const steps = [340, 800, 1250, 1550];

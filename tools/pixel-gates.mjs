@@ -94,6 +94,119 @@ function trouserGate(img, fig) {
   return { gate: 'trouser-coverage', ok: frac < 0.06, detail: `ivory in leg band ${(frac * 100).toFixed(1)}% (limit 6%)` };
 }
 
+// ── gate 2b: limb-width ratio (REVIEW RG-1/QC-1 — THE ARM BLOW-OUT CLASS) ────
+// The reviewed cut shipped arms whose FOLD across the torso reached 3-4x
+// normal limb ink (the mitten-over-face frames). Pixel law, refined after
+// the first run flagged legitimate horizontal POINTING arms: inside the
+// figure's TORSO x-range only, the widest contiguous IVORY run in the
+// chest band must stay within 0.55x the head's widest run. A folded
+// forearm crossing the torso measures ~0.7-1.3x head width; a healthy
+// limb passing the torso zone measures ~0.2-0.45 (thickness / cos), and a
+// pointing arm extending AWAY from the torso leaves the zone entirely.
+function limbRatioGate(img, fig) {
+  const W = img.width, H = img.height;
+  const data = img.data;
+  const fx = Math.round(fig.x * W);
+  const gy = Math.round(fig.ground * H);
+  const figTop = Math.max(0, gy - Math.round(185 * fig.scale));
+  const figBot = Math.min(H - 1, gy + 8);
+  const x0 = Math.max(0, fx - Math.round(150 * fig.scale));
+  const x1 = Math.min(W - 1, fx + Math.round(150 * fig.scale));
+  const torsoX0 = Math.max(0, fx - Math.round(34 * fig.scale));
+  const torsoX1 = Math.min(W - 1, fx + Math.round(34 * fig.scale));
+  const headSplit = figTop + Math.round((gy - figTop) * 0.34); // head zone = top third
+  const chestBot = figTop + Math.round((gy - figTop) * 0.72); // chest band = below head, above hem
+  const isIvory = (i) => {
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    return lum > 195 && Math.abs(r - b) < 60;
+  };
+  const widestRun = (yA, yB, xa, xb) => {
+    let max = 0;
+    for (let y = yA; y < yB; y++) {
+      let run = 0, best = 0;
+      for (let x = xa; x <= xb; x++) {
+        if (isIvory((y * W + x) * 4)) { run++; best = Math.max(best, run); }
+        else run = 0;
+      }
+      max = Math.max(max, best);
+    }
+    return max;
+  };
+  const headRun = widestRun(figTop, headSplit, x0, x1);
+  const torsoRun = widestRun(headSplit, chestBot, torsoX0, torsoX1);
+  if (headRun < 30) return { gate: 'limb-ratio', ok: true, detail: 'no readable figure ink (skip)' };
+  const ratio = torsoRun / headRun;
+  return {
+    gate: 'limb-ratio',
+    ok: ratio <= 0.55,
+    detail: `torso-zone chest run ${torsoRun}px vs head ${headRun}px = ${ratio.toFixed(2)} (limit 0.55)`,
+  };
+}
+
+// ── gate 2c: dead-quadrant variance (REVIEW ART-1/QC-1 — THE EMPTY THIRD) ────
+// Premium frames balance mass across the 16:9 field. A quadrant whose mean
+// luma sits near-black with near-zero variance is a dead void (the review's
+// empty bottom-right third). Chapter-card frames are exempt (their backdrop
+// is a designed poster).
+function quadrantGate(img) {
+  const W = img.width, H = img.height;
+  const data = img.data;
+  const quads = [
+    ['TL', 0, 0, W >> 1, H >> 1], ['TR', W >> 1, 0, W >> 1, H >> 1],
+    ['BL', 0, H >> 1, W >> 1, H >> 1], ['BR', W >> 1, H >> 1, W >> 1, H >> 1],
+  ];
+  const dead = [];
+  for (const [name, ox, oy, w, h] of quads) {
+    let sum = 0, sum2 = 0, n = 0;
+    for (let y = oy; y < oy + h; y += 4) {
+      for (let x = ox; x < ox + w; x += 4) {
+        const i = (y * W + x) * 4;
+        const lum = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+        sum += lum; sum2 += lum * lum; n++;
+      }
+    }
+    const mean = sum / n;
+    const rms = Math.sqrt(Math.max(0, sum2 / n - mean * mean));
+    if (mean < 14 && rms < 5) dead.push(name);
+  }
+  return {
+    gate: 'quadrant-variance',
+    ok: dead.length === 0,
+    detail: dead.length ? `dead voids: ${dead.join(', ')}` : 'all quadrants carry mass',
+  };
+}
+
+// ── gate 2d: residue probe (REVIEW CE-1/AN-3 — THE LINGERING HEADLINE) ───────
+// Renders across a hard cut (t-60 / t+60 on a real cut time): if the TOP
+// band (y 90-210, the headline/kicker zone) is >85% identical across the
+// cut while the mid band (y 300-700) changed >30%, the outgoing scene's
+// headline is persisting into the next scene — the residue class.
+function residueGatePair(imgA, imgB) {
+  const W = imgA.width, H = imgA.height;
+  const a = imgA.data, b = imgB.data;
+  const bandDiff = (y0, y1) => {
+    let same = 0, n = 0;
+    for (let y = y0; y < y1; y += 2) {
+      for (let x = 0; x < W; x += 2) {
+        const i = (y * W + x) * 4;
+        const d = Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
+        if (d < 24) same++;
+        n++;
+      }
+    }
+    return same / n;
+  };
+  const topSame = bandDiff(90, 210);
+  const midSame = bandDiff(300, 700);
+  const residue = topSame > 0.85 && midSame < 0.70;
+  return {
+    gate: 'residue-probe',
+    ok: !residue,
+    detail: `top band same ${(topSame * 100).toFixed(0)}% / mid same ${(midSame * 100).toFixed(0)}%${residue ? ' — HEADLINE RESIDUE' : ''}`,
+  };
+}
+
 // ── gate 3: cast silhouette (prof torso contrast vs field) ────────────────────
 function silhouetteGate(img) {
   const W = img.width, H = img.height;
@@ -254,12 +367,30 @@ async function main() {
     const img = ctx.getImageData(0, 0, 1920, 1080);
     results.push({ frame: hf.name, ...(await textCollisionGate(engine, hf.t)) });
     if (hf.figure) results.push({ frame: hf.name, ...trouserGate(img, hf.figure) });
+    if (hf.figure) results.push({ frame: hf.name, ...limbRatioGate(img, hf.figure) });
+    // QC-1 quadrant gate: every hero frame except the chapter-card class
+    if (!/chapter/i.test(hf.name)) results.push({ frame: hf.name, ...quadrantGate(img) });
     if (hf.name === 'host-twoShot') results.push({ frame: hf.name, ...silhouetteGate(img) });
     if (hf.name === 'balanceScale-left') {
       results.push({ frame: hf.name, ...headClearanceGate(img, engine.areaRegistry()) });
     }
     results.push({ frame: hf.name, ...textContrastGate(img, engine.collisionGuard.texts.slice()) });
     results.push({ frame: hf.name, ...feedLegibilityGate(engine, hf.t) });
+  }
+  // QC-2 residue probe: the first three hard cuts of the synthetic timeline
+  {
+    const cuts = tl.cutTimes.filter((t) => t > 30000).slice(0, 3);
+    for (const cut of cuts) {
+      const cA = napi.createCanvas(1920, 1080);
+      const ctxA = cA.getContext('2d');
+      engine.drawFrame(ctxA, tl, cut - 60, engine.renderOpts);
+      const imgA = ctxA.getImageData(0, 0, 1920, 1080);
+      const cB = napi.createCanvas(1920, 1080);
+      const ctxB = cB.getContext('2d');
+      engine.drawFrame(ctxB, tl, cut + 60, engine.renderOpts);
+      const imgB = ctxB.getImageData(0, 0, 1920, 1080);
+      results.push({ frame: `cut@${Math.round(cut / 1000)}s`, ...residueGatePair(imgA, imgB) });
+    }
   }
   let fail = 0;
   for (const r of results) {

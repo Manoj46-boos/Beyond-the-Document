@@ -1323,7 +1323,14 @@ export function curveScene(g: SceneCtx): void {
   if (s.title) title(g, String(s.title), W * 0.30, H * 0.155, 1100);
 
   // the statement — the beat's serif lines ride UNDER the curve as the caption
-  const stA = clamp01((t - 800) / 500);
+  // BUG-TEXT FIX (independent panel round 2 — THE GHOST PARAGRAPH): the
+  // shipped ~500ms fade sampled mid-alpha at early-beat frames (the panel's
+  // t=141s render) and the paragraph rode the group's enter-dissolve layer —
+  // two text layers shared the paragraph zone. Per the finding's own option,
+  // the settled line is PERSISTENT (full ink from the group's first frame,
+  // no mid-alpha window for a second layer to ghost with) and the entrance
+  // rides the underline sweep below instead of an opacity crossfade.
+  const stA = 1;
   if (stA > 0) {
     ctx.save();
     ctx.globalAlpha = stA;
@@ -1337,6 +1344,22 @@ export function curveScene(g: SceneCtx): void {
       // stack printed the text over the chart fill and under the pill).
       ctx.fillText(ln, W * 0.60, H * 0.585 + i * size * 1.18);
     });
+    // BUG-TEXT: the underline IS the entrance — one 460ms gold sweep under
+    // the settled line (motion without a second text layer at any alpha).
+    {
+      const ua3 = clamp01(t / 460);
+      if (ua3 < 1 && lines.length) {
+        setFont(ctx, size, 800, FONT_DISPLAY);
+        const uw3 = ctx.measureText(lines[lines.length - 1]).width * easeOutCubic(ua3);
+        ctx.strokeStyle = rgba(PALETTE.gold, 0.55);
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(W * 0.60 - uw3 / 2, H * 0.585 + (lines.length - 1) * size * 1.18 + 46);
+        ctx.lineTo(W * 0.60 + uw3 / 2, H * 0.585 + (lines.length - 1) * size * 1.18 + 46);
+        ctx.stroke();
+      }
+    }
     ctx.restore();
     declareOnScreenHeadline(lines.join(' '));
   } else {
@@ -2339,6 +2362,36 @@ export function stateMapScene(g: SceneCtx): void {
   // remaining estate-tax states, code-only, from the beat's cited Tax
   // Foundation source) makes the count REAL.
   const py = H * 0.28, ph = H * 0.36;
+  // BG-3 FIX (independent panel round 2 — THE FLOATING CHIP ROW): the state
+  // plates and the mini code-chip row floated on the bare field at the 800s
+  // hold — no surface under them. A MAP DESK plane grounds the board: a
+  // subtle tilted band (fill lighter than the field + one light-gold
+  // hairline outline, background register) drawn BEFORE the plates so it
+  // sits behind the chips — the analyst's map table the VO narrates. Text
+  // legibility unchanged: the band never crosses reading text (the plates
+  // draw over it at their own fill).
+  {
+    const deskA = clamp01((t - 200) / 500);
+    if (deskA > 0) {
+      const mwB = W * 0.058, mgapB = W * 0.008; // the mini row's pitch (F-SM iterate: all 9 in one row)
+      const bx0 = x0 - 26, bx1 = x0 + 9 * (mwB + mgapB) - mgapB + 26;
+      const by0 = py + ph + 8, by1 = py + ph + 20 + 92 + 26; // hero foot → mini-row foot
+      ctx.save();
+      ctx.globalAlpha = deskA;
+      ctx.fillStyle = rgba('#2E3A54', 0.42); // slightly lighter than the field
+      ctx.beginPath();
+      ctx.moveTo(bx0 + 14, by0);
+      ctx.lineTo(bx1, by0);
+      ctx.lineTo(bx1 - 14, by1); // the tilt
+      ctx.lineTo(bx0, by1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.30); // light-gold hairline outline
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
   const minis = states.slice(4);
   states.slice(0, 4).forEach((st, i) => {
     const delay = 500 + i * 280;
@@ -2655,7 +2708,17 @@ export function trioColumnsScene(g: SceneCtx): void {
         pointAt: { x: colX - 6, y: topY + 20, w: 120, h: 60, touch: true, hand: 'point' as const, enforce: true },
       });
     } else {
-      steward(g, x0 - 130, {
+      // ROUND-2 FIX (independent panel — THE HAND OVER THE CHIP TEXT): the
+      // summary mark sits at x0-130, inside the sentence-strike arm's reach
+      // (mark +196px reach + glyph ≈ x 565) — both the solve and the pose's
+      // own strike parked the drawn hand ON the SLAT chips ("spousal gift"/
+      // "access kept", mitten blob (555,594)-(606,641) on 1046s). The mark
+      // pulls back to x0-240: shoulder ≈ x 259 caps the worst-case hand
+      // (reach 196 + step 29 + glyph 25 ≈ x 509) LEFT of the chip column
+      // (text starts x 514) for every pose the karaoke strike can produce.
+      // The aim/eyeline stay on the first column's header band; the col
+      // beats' walk-with-toolkit staging is untouched.
+      steward(g, x0 - 240, {
         scale: 1.7,
         groundY: H * 0.74,
         look: 0.72,
@@ -2664,7 +2727,17 @@ export function trioColumnsScene(g: SceneCtx): void {
         // card's chip stack in the summary frame (916s). The aim is the
         // header band of the first column, the same zone the per-column
         // beats use: the fingertip lands beside the title, never on text.
-        pointAt: { x: x0, y: topY, w: 120, h: 60, hand: 'point', touch: true },
+        // ROUND-2 FIX (independent panel — THE HAND OVER THE CHIP TEXT,
+        // 1046s): the summary aim kept a SOLVE-FIRING contact, and the
+        // engine's fold clamps (U-KIT2 chest cap → y 371 + the F7 rAL floor)
+        // displaced the drawn hand ~150px BELOW the requested header-band
+        // rect — onto the SLAT card's chip stack ("spousal gift"/"access
+        // kept"; measured mitten blob (555,594)-(606,641) on 1046s). The col
+        // beats already stage this contact with enforce semantics (declared
+        // target, pose-owned arm — the clean 833s render), so the summary
+        // joins them: aim/eyeline stay on the first column's header band,
+        // the arm keeps its presenting pose and can never plate chip text.
+        pointAt: { x: x0, y: topY, w: 120, h: 60, hand: 'point', touch: true, enforce: true },
       });
     }
   };
@@ -2979,8 +3052,13 @@ export function trioColumnsScene(g: SceneCtx): void {
         // construction (see the priceZoneTop reservation above).
         const cardBottom = topY + lift + chh;
         const costY = Math.max(priceZoneTop, visibleChipBottom + 30);
+        // ART-4 (visual review — SEMANTIC COLOR): a trade-off is not a
+        // danger. The cost label + verdict pill shift from the crimson
+        // register (which stays reserved for risk statements — NO EVIDENCE,
+        // the 53% reality gap) to the amber trade-off register, so one
+        // color carries one meaning. Benchmark: report ART-4.
         setFont(ctx, 34, 700, FONT_UI);
-        ctx.fillStyle = PALETTE.downVivid;
+        ctx.fillStyle = PALETTE.goldInk;
         ctx.fillText('WHAT IT COSTS', x + 28, costY);
         const vt = (tr as typeof tr & { verdict?: string }).verdict ?? tr.prices[0];
         // FLAW-1 follow-up (honest fit, mirrors the chip fix): the shrink
@@ -2999,15 +3077,15 @@ export function trioColumnsScene(g: SceneCtx): void {
         const vtw = Math.max(...vls.map((l) => { setFont(ctx, 34, 700, FONT_UI); return ctx.measureText(l).width; }));
         const vpw = Math.min(vtw + 104, cw - 40), vpx = x + 24;
         const vpy = Math.min(costY + 34, cardBottom - 14 - vph); // A17: the pill never leaves the card
-        ctx.fillStyle = 'rgba(64,34,42,0.85)';
+        ctx.fillStyle = 'rgba(66,52,28,0.85)';
         roundRect(ctx, vpx, vpy, vpw, vph, 12);
         ctx.fill();
-        ctx.strokeStyle = rgba(PALETTE.down, 0.85);
+        ctx.strokeStyle = rgba(PALETTE.gold, 0.85);
         ctx.lineWidth = 2.2;
         roundRect(ctx, vpx, vpy, vpw, vph, 12);
         ctx.stroke();
-        // the price tick — the crimson mark
-        ctx.strokeStyle = PALETTE.down;
+        // the price tick — the amber mark (trade-off register, ART-4)
+        ctx.strokeStyle = PALETTE.gold;
         ctx.lineWidth = 3;
         ctx.lineCap = 'round';
         ctx.beginPath();

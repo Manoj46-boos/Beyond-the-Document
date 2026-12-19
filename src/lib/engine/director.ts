@@ -116,7 +116,11 @@ function computeGroups(tl: Timeline): Group[] {
   // U4 (market review — LIFE ON HOLDS): the group cap drops 12s → 9s.
   // More seams = more whip-truck/punch/exit events per minute; holds
   // between narrative beats never exceed ~9s without camera life.
-  const SCENE_CAP_MS = 9000;
+  const SCENE_CAP_MS = 8000;
+  // AN-2 (visual review — THE BEAT BUDGET): the cap drops 9s → 8s, the
+  // report's beat-budget benchmark (U3): no visual group holds longer than
+  // 8s; long runs re-split at sentence seams, so every group boundary is a
+  // designed reframe, not a parked page.
   // pass 1 — build the run of consecutive beats sharing a sceneKey,
   // collecting all sentence seams as candidate boundaries.
   let i = 0;
@@ -540,12 +544,17 @@ function cameraV2(
       camScale *= 1 + 0.008 * e;
     }
   }
-  // U14 (market review §3.4 — NO PARKED PAGES): the disclaimer rooms and
-  // the takeaways stage get a SLOW PUSH — a one-way 3.5% scale push across
-  // the group's body (skipping reaction windows, whose own push owns the
-  // frame). The static-plate scenes stop reading as parked pages.
+  // U14 (market review §3.4 — NO PARKED PAGES) + review U6: the SLOW PUSH
+  // widens to HOST scenes (the review's camera-language benchmark: a 2-4%
+  // one-way push on host beats, the cheapest 'film' cue) — quoteCard and
+  // takeaways keep their 3.5% (static plates), host groups ride 2% so the
+  // walk staging keeps its certified envelope. Skips reaction windows,
+  // whose own push owns the frame.
   if ((sceneType === 'quoteCard' || sceneType === 'takeaways') && reactionAt(sceneKey, gt, groupDur) === 0) {
     camScale += 0.035 * easeInOutSine(clamp01(gt / Math.max(6000, groupDur * 0.8)));
+  }
+  if (sceneType === 'host' && reactionAt(sceneKey, gt, groupDur) === 0) {
+    camScale += 0.02 * easeInOutSine(clamp01(gt / Math.max(6000, groupDur * 0.8)));
   }
   // PANEL-12 / P2-6 (report §14.6): THE REACTION SHOT — a held-expression
   // beat on the twist (c8-fund), the paradox resolve (c7-paradox) and the

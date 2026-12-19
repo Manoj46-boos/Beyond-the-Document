@@ -302,6 +302,100 @@ export function drawStageWorld(
     ctx.restore();
   }
 
+  // ── 1d. ART-1 FIX (independent panel round 2 — THE DEAD QUADRANT) ─────
+  // The host and bigText frames left the bottom-right corner as bare floor
+  // (right of the caption pill: only the window-light parallelogram's tail —
+  // no furniture ink; the panel's near-empty quadrant at 56s / 190s). A
+  // RIGHT-SIDE READING TABLE with a ledger stack mirrors the left furniture
+  // language — light-gold hairlines + navy masses, same background register
+  // (this runs inside paintBg, so it is behind every scene's content) — so
+  // the corner carries committed mass on exactly the two scene types the
+  // panel sampled. Deterministic per (W, H); static; sub-contention alpha.
+  // sceneType comes from frameContext() (already read above) — no signature
+  // change, no caller edits.
+  if (sceneType === 'host' || sceneType === 'bigText') {
+    const rx0 = W * 0.735, rx1 = W * 0.925; // the tabletop's span
+    const rTop = H * 0.80;                  // the top surface's back edge
+    const rFoot = H * 0.935;                // where the legs meet the floor
+    // the tabletop — a slight perspective trapezoid (front edge wider),
+    // lighter than the field like the floor plane's lit band
+    ctx.fillStyle = rgba('#2E3A54', 0.55);
+    ctx.beginPath();
+    ctx.moveTo(rx0 + W * 0.008, rTop);
+    ctx.lineTo(rx1 - W * 0.008, rTop);
+    ctx.lineTo(rx1 + W * 0.006, rTop + 22);
+    ctx.lineTo(rx0 - W * 0.006, rTop + 22);
+    ctx.closePath();
+    ctx.fill();
+    // the front edge — navy band with the gold rim the desk-edge rail uses
+    ctx.fillStyle = rgba('#26314A', 0.62);
+    ctx.fillRect(rx0 - W * 0.006, rTop + 22, rx1 - rx0 + W * 0.012, 12);
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.42);
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(rx0 - W * 0.006, rTop + 22);
+    ctx.lineTo(rx1 + W * 0.006, rTop + 22);
+    ctx.stroke();
+    // legs — gold hairlines like the shelf/bench language, contact shadows
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.30);
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(rx0 + W * 0.010, rTop + 34);
+    ctx.lineTo(rx0 + W * 0.014, rFoot);
+    ctx.moveTo(rx1 - W * 0.010, rTop + 34);
+    ctx.lineTo(rx1 - W * 0.014, rFoot);
+    ctx.stroke();
+    ctx.fillStyle = rgba('#070B12', 0.35);
+    for (const fx of [rx0 + W * 0.014, rx1 - W * 0.014]) {
+      ctx.beginPath();
+      ctx.ellipse(fx, rFoot + 4, 26, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // the LEDGER STACK — three closed ledgers on the tabletop's right half;
+    // the statement desk's ledger language (navy cover, ivory page block,
+    // gold rim, title rules + ribbon on the top ledger)
+    const lw3 = W * 0.082;
+    for (let li = 0; li < 3; li++) {
+      const lbw = lw3 - li * W * 0.008;
+      const lbx = rx1 - lbw - W * 0.012 + li * W * 0.004;
+      const lby = rTop + 14 - (li + 1) * 13;
+      const lbh = 15;
+      ctx.fillStyle = rgba('#33415F', 0.88);
+      roundRect(ctx, lbx, lby, lbw, lbh, 4);
+      ctx.fill();
+      ctx.fillStyle = rgba('#EFE8D8', 0.6); // the page block at the fore-edge
+      ctx.fillRect(lbx + lbw - 5, lby + 2, 4, lbh - 4);
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
+      ctx.lineWidth = 1.8;
+      roundRect(ctx, lbx, lby, lbw, lbh, 4);
+      ctx.stroke();
+      if (li === 2) {
+        // the top ledger's title rules + ribbon marker
+        ctx.strokeStyle = rgba(PALETTE.goldInk, 0.5);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(lbx + 10, lby + 6);
+        ctx.lineTo(lbx + lbw * 0.6, lby + 6);
+        ctx.stroke();
+        ctx.fillStyle = rgba(PALETTE.down, 0.5);
+        ctx.fillRect(lbx + lbw * 0.55, lby + lbh, 6, 8);
+      }
+    }
+    // the pen cup — one navy cup, two gold pen hairlines (the desk's pen)
+    const pcx = rx0 + W * 0.030;
+    ctx.fillStyle = rgba('#26314A', 0.62);
+    roundRect(ctx, pcx, rTop - 12, 26, 24, 5);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.4);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(pcx + 8, rTop - 12);
+    ctx.lineTo(pcx + 5, rTop - 30);
+    ctx.moveTo(pcx + 17, rTop - 12);
+    ctx.lineTo(pcx + 21, rTop - 27);
+    ctx.stroke();
+  }
+
   // ── 2. THE ARCHITECTURE BAND ──────────────────────────────────────────
   // the office wall behind every scene: tall panel silhouettes with a lit
   // champagne edge. Deterministic placement, sub-contention alphas.

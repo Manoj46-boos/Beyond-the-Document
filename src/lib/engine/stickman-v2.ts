@@ -198,9 +198,31 @@ function armIk(
   const cosA = Math.max(-1, Math.min(1, (lenU * lenU + d * d - lenL * lenL) / (2 * lenU * d)));
   const A = Math.acos(cosA);
   const aU = base + bend * A;
-  const ex = sx + Math.sin(aU) * lenU;
-  const ey = sy + Math.cos(aU) * lenU;
-  const aL = Math.atan2(tx - ex, ty - ey);
+  let ex = sx + Math.sin(aU) * lenU;
+  let ey = sy + Math.cos(aU) * lenU;
+  let aL = Math.atan2(tx - ex, ty - ey);
+  // RG-1 (visual review — THE ACROSS-THE-CHEST WING): for targets at or
+  // below shoulder height the upper arm clamps to the natural presenter
+  // band (-50°..55° from vertical) and the forearm re-aims at the target —
+  // the elbow stays beside the torso instead of sweeping horizontal across
+  // the chest, while the hand still LANDS on the object. The forearm never
+  // stretches: if the clamped elbow pushes the wrist out of forearm reach,
+  // the wrist pulls back along the aim line. Above-shoulder targets keep
+  // the existing elbow-down bend law. Pure function of (s, t, lengths).
+  if (ty > sy - 6) {
+    const aUc = Math.max(-50, Math.min(55, aU));
+    const ex2 = sx + Math.sin(aUc) * lenU;
+    const ey2 = sy + Math.cos(aUc) * lenU;
+    let dxAim = tx - ex2, dyAim = ty - ey2;
+    const reach = Math.hypot(dxAim, dyAim) || 1;
+    if (reach > lenL * 0.98) {
+      dxAim *= (lenL * 0.98) / reach;
+      dyAim *= (lenL * 0.98) / reach;
+    }
+    ex = ex2; ey = ey2;
+    aL = Math.atan2(dxAim, dyAim);
+    return { aU: (aUc * 180) / Math.PI, aL: (aL * 180) / Math.PI };
+  }
   return { aU: (aU * 180) / Math.PI, aL: (aL * 180) / Math.PI };
 }
 
@@ -2364,16 +2386,18 @@ export function drawStickmanV2(
   // late-phase solve leaned a torso that had already been drawn.
   if (r.pointAt && !r.contact) {
     const shXp = neckX + 4 + Math.sin(shT) * 4;
-    const shYp = neckY + 3 - Math.sin(shT) * 9 + shDrop;
+    const shYp = neckY + 20 - Math.sin(shT) * 9 + shDrop;
     const flipP = r.flip ? -1 : 1;
     const pt = r.pointAt;
-    // P2 (Verdict report — TOUCH MUST BE LEGIBLE): the verb decides the
-    // band. point-at-TEXT keeps the 40-60px clearance (the pad never crowds
-    // the letters); a TOUCH/BRACKET verb flips the sign — the fingertip
-    // lands 4-8px INSIDE the target rect's edge.
+    // P2 (Verdict report — TOUCH MUST BE LEGIBLE) + BUG-FIG-TEXT (review
+    // user report — THE HAND ON THE WORDS): the verb decides the band.
+    // point-at-TEXT keeps a 56-76px clearance (raised from 40-60 — the
+    // rendered sheets showed the mitten glyph's pad crowding headline
+    // words at the 40px floor); a TOUCH/BRACKET verb flips the sign — the
+    // fingertip lands 4-8px INSIDE the target rect's edge.
     const cl = pt.touch
       ? -(4 + hash01(seed * 3.7 + 2.1) * 4)
-      : 40 + hash01(seed * 7.31 + 1.7) * 20;
+      : 56 + hash01(seed * 7.31 + 1.7) * 20;
     // the figure's shoulder in SCENE space (the same mapping the contact
     // block inverts — rig → scene with flip)
     const shSceneX = cx + flipP * shXp * scale;
@@ -2507,7 +2531,7 @@ export function drawStickmanV2(
     const counterSmear = (r.smear ?? 0) * 0.40;
     const farAU = pose.lAU + counterSmear * 8;   // small upward counter
     const farAL = pose.lAL - counterSmear * 12;  // small outward counter
-    const farHand = limb2(ctx, neckX - 10 + Math.sin(shT) * -4, neckY + 13 + Math.sin(shT) * 5 - (pose.shoulderDrop ?? 0) * 0.6, farAU, farAL, U_ARM, L_ARM, IKr.armFar[0], IKr.armFar[1], IKr.armFar[2], farInk, 0, 0.92); // REVIEW PATCH: shoulder anchor (was neck +3 → arms grew from the jaw) · iter-3: elbow mass
+    const farHand = limb2(ctx, neckX - 10 + Math.sin(shT) * -4, neckY + 26 + Math.sin(shT) * 5 - (pose.shoulderDrop ?? 0) * 0.6, farAU, farAL, U_ARM, L_ARM, IKr.armFar[0], IKr.armFar[1], IKr.armFar[2], farInk, 0, 0.92); // REVIEW PATCH: shoulder anchor (was neck +3 → arms grew from the jaw) · iter-3: elbow mass · RG-1: anchor below the chin (was +13)
     farHandRef = farHand;
     bbTouch(farHand.ex, farHand.ey, 18); // PHASE 3 bbox: far hand glyph
     // 100-JUDGE PANEL REPORT (fix A3 — THE ROLLED SLEEVE, far arm): the
@@ -3110,7 +3134,7 @@ export function drawStickmanV2(
   // alternating arm leads. Planted poses (no walkPhase) keep the IK.
   if (r.contact && r.walkPhase === undefined) {
     const shX2 = neckX + 4 + Math.sin(shT) * 4;
-    const shY2 = neckY + 3 - Math.sin(shT) * 9 + shDrop;
+    const shY2 = neckY + 20 - Math.sin(shT) * 9 + shDrop;
     const flipS = r.flip ? -1 : 1;
     const tLx = ((r.contact.x - cx) / scale) * flipS;
     const tLy = (r.contact.y - groundY) / scale;
@@ -3305,7 +3329,7 @@ export function drawStickmanV2(
   // line at every rig), forearm fold ≥ -64° (never doubling back over the
   // skull). Pure f(pose) — scrub-safe. Benchmark: F-H2/U-KIT2 chest-height
   // law — "the forearm passed under the chin at <1 head-width".
-  const rAUd = walkArm ? Math.min(pose.rAU, 96) : Math.min(pose.rAU, 74);
+  const rAUd = walkArm ? Math.max(-30, Math.min(pose.rAU, 80)) : Math.max(-30, Math.min(pose.rAU, 74));
   const rALd = walkArm ? Math.min(pose.rAL, 112) : Math.max(-64, Math.min(pose.rAL, 112));
   // PHASE 3 (audit §8 — RESTORED ARM SMEAR): the three-speedline trail on
   // the strike arc, drawn BEFORE the arm so the ink limb stays on top.
@@ -3321,7 +3345,7 @@ export function drawStickmanV2(
     const aU5 = (pose.rAU - 24 * asm) * D2R;
     const aL5 = (pose.rAL - 26 * asm) * D2R;
     const shX3 = neckX + 4 + Math.sin(shT) * 4;
-    const shY3 = neckY + 3 - Math.sin(shT) * 9 + shDrop;
+    const shY3 = neckY + 20 - Math.sin(shT) * 9 + shDrop;
     // the hand NOW
     const hex = shX3 + Math.sin(pose.rAU * D2R) * U_ARM + Math.sin((pose.rAU + pose.rAL) * D2R) * L_ARM;
     const hey = shY3 + Math.cos(pose.rAU * D2R) * U_ARM + Math.cos((pose.rAU + pose.rAL) * D2R) * L_ARM;
@@ -3356,7 +3380,7 @@ export function drawStickmanV2(
     headRx: 35 * fsE * HEAD_SHRINK_E,
     headRy: 42 * fsE * HEAD_SHRINK_E,
     shX: neckX + 4 + Math.sin(shT) * 4,
-    shY: neckY + 3 - Math.sin(shT) * 9 + shDrop,
+    shY: neckY + 20 - Math.sin(shT) * 9 + shDrop,
     uArm: U_ARM,
     lArm: L_ARM,
     preserveTarget: r.contact !== undefined || r.prop !== undefined,
@@ -3365,7 +3389,7 @@ export function drawStickmanV2(
   pose.rAU = clearedPose.rAU;
   pose.rAL = clearedPose.rAL;
   const zArmFront = nearArmInFrontOfHead(pose, armGeom);
-  const hand = limb2(ctx, neckX + 10 + Math.sin(shT) * 4, neckY + 13 - Math.sin(shT) * 5 + shDrop, rAUd, rALd, U_ARM, L_ARM, IKr.armNear[0], IKr.armNear[1], IKr.armNear[2], nearArmCol, 0, 0.92, INK_RIM.rim, INK_RIM.near); // REVIEW PATCH: shoulder anchor (was neck +3) · F-12: clamped during walk-in · iter-3: elbow mass · P1: rim separates the ivory arm from the ivory shirt
+  const hand = limb2(ctx, neckX + 10 + Math.sin(shT) * 4, neckY + 26 - Math.sin(shT) * 5 + shDrop, rAUd, rALd, U_ARM, L_ARM, IKr.armNear[0], IKr.armNear[1], IKr.armNear[2], nearArmCol, 0, 0.92, INK_RIM.rim, INK_RIM.near); // REVIEW PATCH: shoulder anchor (was neck +3) · F-12: clamped during walk-in · iter-3: elbow mass · P1: rim separates the ivory arm from the ivory shirt · RG-1: anchor below the chin (was +13, inside the head footprint)
   bbTouch(hand.ex, hand.ey, 18); // PHASE 3 bbox: near hand glyph
   // C3 FIX (near arm): the bronze cuff band is retired with the far one —
   // two tones, one silhouette (see the far-arm note above).

@@ -468,14 +468,16 @@ export class Stickman {
         const list = opts.verbOwned ? list0.filter((g5) => !g5.startsWith('count')) : list0;
         const pick = (id: string): Pose =>
           POSES[list[Math.min(list.length - 1, Math.floor(hashStr(id) * list.length))]];
-        // F20 (retention pacing — THE 4.5S GESTURE CLOCK): a long sentence
-        // must not park one gesture (the market law: a visible change every
-        // ~4.5s on holds). Every 4.5s of sentence time the gesture advances
-        // one vocabulary slot — guaranteed different, no hash collision —
-        // and the SAME spring replays the strike from the previous slot's
-        // settled pose, so anticipation → overshoot → settle replays on the
-        // rotation with continuity exact at each boundary. Pure f(t).
-        const ROTATE_MS = 4500;
+        // F20 (retention pacing — THE CLAUSE GESTURE CLOCK, review AN-1/U2):
+        // the 4.5s rotation parked one silhouette across a 3-4s sentence —
+        // the measured 0.3-0.5s dead holds in the 11s/321s strips. The clock
+        // drops to the clause band (1500ms, the review's 1.1-1.6s benchmark):
+        // every 1.5s of sentence time the gesture advances one vocabulary
+        // slot — guaranteed different, no hash collision — and the SAME
+        // spring replays the strike from the previous slot's settled pose,
+        // so anticipation → overshoot → settle replays on the rotation with
+        // continuity exact at each boundary. Pure f(t).
+        const ROTATE_MS = 1500;
         const stRaw = opts.sentenceT ?? 1e9;
         const gSlot = Math.floor(Math.max(0, stRaw) / ROTATE_MS);
         const idx0 = Math.min(list.length - 1, Math.floor(hashStr(String(opts.sentenceId)) * list.length));

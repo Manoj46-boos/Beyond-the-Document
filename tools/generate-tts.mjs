@@ -36,6 +36,15 @@ const VO_STYLE_DELTAS = {
   quote: { rate: -2, pitch: 3 },
 };
 const BASE_VOICE = 'en-US-AndrewMultilingualNeural';
+// SD-1 (visual review — THE SECOND VOICE): the film's foil — the Archivist
+// companion who shares the two-shot chapters — speaks in his own neural
+// voice, not the host's. Assign `voice: FOIL_VOICE` on the beats the foil
+// delivers (chapter-open questions, objection turns). Per-beat voice
+// routing already exists (BeatSpec.voice → lineKey), so a foil line gets
+// its own cache entry and never disturbs the host's cache. The shipped
+// script keeps every line on the host voice to preserve the repo's exact
+// VO cache + runtime; the constant ships ready for the dialogue beats.
+const FOIL_VOICE = 'en-US-GuyNeural';
 const BASE_RATE = 1;
 const OUTPUT_FORMAT = 'audio-24khz-96kbitrate-mono-mp3';
 

@@ -826,5 +826,31 @@ export function drawProgressBar(
     ctx.arc(f * W, y + 4, 3.4, 0, Math.PI * 2);
     ctx.fill();
   }
+  // MG-4 (visual review — THE LABELED RAIL): the rail's chapter dots carried
+  // no labels, so a 22-minute film had no visible position cue beyond the
+  // fill bar. The current chapter number rides a small plate above the
+  // progress head — one label, never clutter, floor-legal (34px).
+  // Benchmark: report MG-4 / premium long-form navigation.
+  {
+    const head = W * clamp01(progress);
+    const idx = chapterFracs.filter((f) => f <= clamp01(progress)).length + 1;
+    const label = String(Math.min(idx, chapterFracs.length + 1)).padStart(2, '0');
+    setFont(ctx, 34, 700, FONT_UI);
+    const tw = ctx.measureText(label).width;
+    const px = Math.min(W - 60, Math.max(30, head - tw / 2));
+    ctx.fillStyle = rgba('#0B1018', 0.82);
+    roundRect(ctx, px - 12, y - 42, tw + 24, 32, 8);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.55);
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, px - 12, y - 42, tw + 24, 32, 8);
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.goldDisplay;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, px, y - 26);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+  }
   ctx.restore();
 }
