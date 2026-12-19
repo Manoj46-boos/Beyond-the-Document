@@ -136,13 +136,18 @@ export function drawStageWorld(
     // Benchmark: "the chapter reset must be visible at phone brightness"
     // (review Part 2 F11; art-direction role law).
     const shelfA = family === 'statement' ? 0.28 : 0.34;
-    // the shelf line
-    ctx.strokeStyle = rgba(PALETTE.gold, shelfA);
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(shelfX0, shelfY);
-    ctx.lineTo(shelfX0 + shelfW, shelfY);
-    ctx.stroke();
+    // REVIEW U9 residual (independent panel): the top shelf hairline drew in
+    // EVERY room, so the boardroom still shared the library's shelf-wall
+    // shell (ch1 vs ch6 read as one set re-graded). The hairline now belongs
+    // to the shelved rooms only; the boardroom stands on table + chairs.
+    if (roomKind !== 'boardroom') {
+      ctx.strokeStyle = rgba(PALETTE.gold, shelfA);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(shelfX0, shelfY);
+      ctx.lineTo(shelfX0 + shelfW, shelfY);
+      ctx.stroke();
+    }
     // five book masses — heights/colors from the family hash, leaning one
     ctx.fillStyle = 'rgba(70, 84, 122, 0.44)';
     const bh2 = H * 0.052;
@@ -244,24 +249,39 @@ export function drawStageWorld(
   if (family === 'statement') {
     const dx0 = W * 0.635, dy0 = H * 0.845, dw = W * 0.30, dh = H * 0.115;
     // the desk slab — a gold-rimmed edge like the frame-foot rail
-    ctx.fillStyle = rgba('#26314A', 0.52);
+    // REVIEW FIX (independent-review residual): the slab's gold rim at 0.30
+    // read as an EMPTY UI CARD at the caption row (174s pair). Furniture
+    // register: quieter rim, lighter fill.
+    ctx.fillStyle = rgba('#26314A', 0.40);
     roundRect(ctx, dx0, dy0, dw, dh, 10);
     ctx.fill();
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.30);
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.16);
     ctx.lineWidth = 2.4;
     roundRect(ctx, dx0, dy0, dw, dh, 10);
     ctx.stroke();
     // the closed ledger — navy cover, ivory page block, gold ribbon
     const lx = dx0 + dw * 0.16, ly = dy0 - H * 0.052, lw2 = dw * 0.30, lh2 = H * 0.058;
-    ctx.fillStyle = rgba('#1A2334', 0.94);
+    // REVIEW FIX: the ledger shipped cover-on-slab dark-on-dark — at feed
+    // scale it read as an EMPTY plate. One value step up on the cover, a
+    // visible page block and two gold title rules: the prop reads as the
+    // document it is (props match the finance idea).
+    ctx.fillStyle = rgba('#33415F', 0.96);
     roundRect(ctx, lx, ly, lw2, lh2, 6);
     ctx.fill();
-    ctx.fillStyle = rgba('#EFE8D8', 0.55); // the page block peeking at the fore-edge
-    ctx.fillRect(lx + lw2 - 5, ly + 3, 4, lh2 - 6);
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.42);
+    ctx.fillStyle = rgba('#EFE8D8', 0.72); // the page block peeking at the fore-edge
+    ctx.fillRect(lx + lw2 - 6, ly + 3, 5, lh2 - 6);
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.55);
     ctx.lineWidth = 2;
     roundRect(ctx, lx, ly, lw2, lh2, 6);
     ctx.stroke();
+    ctx.strokeStyle = rgba(PALETTE.goldInk, 0.5); // the cover's title rules
+    ctx.lineWidth = 3;
+    for (const tr of [0.32, 0.55]) {
+      ctx.beginPath();
+      ctx.moveTo(lx + 12, ly + lh2 * tr);
+      ctx.lineTo(lx + lw2 * 0.62, ly + lh2 * tr);
+      ctx.stroke();
+    }
     // the ribbon marker
     ctx.fillStyle = rgba(PALETTE.down, 0.5);
     ctx.fillRect(lx + lw2 * 0.62, ly + lh2, 7, lh2 * 0.34);

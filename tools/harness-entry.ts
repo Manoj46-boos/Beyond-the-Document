@@ -16,5 +16,6 @@ export { POSES } from '../src/lib/engine/stickman';
 export { labelDebug, resetLabelDebug } from '../src/lib/engine/scenes-host';
 export type { AudioManifest } from '../src/lib/engine/timeline';
 export { drainEventLog, resetEventLog } from '../src/lib/engine/effects';
+export { floorViolationCount, resetFloorViolations } from '../src/lib/engine/theme'; // REVIEW U2/QC-1: the build-breaking gate reads the floor-violation counter
 export { drainPoseLawViolations, drainDupValueViolations, resetQcViolations } from '../src/lib/engine/qc'; // U-10: the final QC gates read the render-time law violations
 export { areaRegistry, resetOccupancy } from '../src/lib/engine/composition'; // MARKET-REVIEW QC-F1: the head-clearance gate reads the figure bboxes

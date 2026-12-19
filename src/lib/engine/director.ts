@@ -12,7 +12,7 @@ import { drawParticles, emitterKindFor } from './particles';
 import { drawCaptions, drawChapterCard, drawChapterLabel, drawProgressBar, drawWatermark } from './textfx';
 import { Timeline, beatAt } from './timeline';
 import { SceneCtx, SceneDrawer, REACTIONS, reactionAt, resetHeadlineDedup } from './scene-context';
-import { collisionGuard, collisionGuard as guardRef, resetGuard, setGuardOverlay, setGuardCamera, collectViolations, registeredAreaFraction } from './collision';
+import { collisionGuard, collisionGuard as guardRef, resetGuard, clearAnchors, setGuardOverlay, setGuardCamera, collectViolations, registeredAreaFraction } from './collision';
 import { qcFrameBegin, qcFrameEnd } from './qc';
 import { AMP, HERO } from './perception';
 // PHASE 1 (100-Judge audit Table 6): per-frame registry resets for the
@@ -780,6 +780,7 @@ export function drawFrame(
   // build above threshold, so a regression cannot ship silently again.
   collisionGuard.enabled = true;
   resetGuard(`t=${Math.round(t)}ms`);
+  clearAnchors(); // REVIEW U4: anchors are per-frame state
   // PHASE 1 (100-Judge audit Table 6): the scale-law figure registry and
   // the prop-ledger usage registry reset per frame alongside the guard —
   // the harness asserts THIS frame's stagings and props, never stale ones.

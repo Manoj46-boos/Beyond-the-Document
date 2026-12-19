@@ -2234,7 +2234,7 @@ export function drawStickmanV2(
   // (the INK register's far/near taper difference) plus overlap and the
   // knuckle joints — ONE silhouette value per character, the Alan
   // Becker rule the panel set as the reference standard.
-  const farInk = limbInk;
+  const farInk = '#D8CDB0'; // REVIEW PATCH: restores §10.1/0.1 — a same-hue VALUE step (not the retired two-tone): far limbs separate from the ivory face and near limbs at feed scale
   // AUDIT-3 / Walk 3.0 (§2.6): the shoe PITCHES with the stride (lToe/rToe
   // from walkPose) — heel-strike (toe up) through toe-off (toe down).
   // BLUEPRINT Phase 2 (report §11): the 18x8.5 ELLIPSE becomes a DRAWN
@@ -2507,7 +2507,7 @@ export function drawStickmanV2(
     const counterSmear = (r.smear ?? 0) * 0.40;
     const farAU = pose.lAU + counterSmear * 8;   // small upward counter
     const farAL = pose.lAL - counterSmear * 12;  // small outward counter
-    const farHand = limb2(ctx, neckX - 4 + Math.sin(shT) * -4, neckY + 3 + Math.sin(shT) * 9 - (pose.shoulderDrop ?? 0) * 0.6, farAU, farAL, U_ARM, L_ARM, IKr.armFar[0], IKr.armFar[1], IKr.armFar[2], farInk, 0, 0.92); // iter-3: elbow mass
+    const farHand = limb2(ctx, neckX - 10 + Math.sin(shT) * -4, neckY + 13 + Math.sin(shT) * 5 - (pose.shoulderDrop ?? 0) * 0.6, farAU, farAL, U_ARM, L_ARM, IKr.armFar[0], IKr.armFar[1], IKr.armFar[2], farInk, 0, 0.92); // REVIEW PATCH: shoulder anchor (was neck +3 → arms grew from the jaw) · iter-3: elbow mass
     farHandRef = farHand;
     bbTouch(farHand.ex, farHand.ey, 18); // PHASE 3 bbox: far hand glyph
     // 100-JUDGE PANEL REPORT (fix A3 — THE ROLLED SLEEVE, far arm): the
@@ -3365,7 +3365,7 @@ export function drawStickmanV2(
   pose.rAU = clearedPose.rAU;
   pose.rAL = clearedPose.rAL;
   const zArmFront = nearArmInFrontOfHead(pose, armGeom);
-  const hand = limb2(ctx, neckX + 4 + Math.sin(shT) * 4, neckY + 3 - Math.sin(shT) * 9 + shDrop, rAUd, rALd, U_ARM, L_ARM, IKr.armNear[0], IKr.armNear[1], IKr.armNear[2], nearArmCol, 0, 0.92, INK_RIM.rim, INK_RIM.near); // F-12: clamped during walk-in // iter-3: elbow mass · P1: rim separates the ivory arm from the ivory shirt
+  const hand = limb2(ctx, neckX + 10 + Math.sin(shT) * 4, neckY + 13 - Math.sin(shT) * 5 + shDrop, rAUd, rALd, U_ARM, L_ARM, IKr.armNear[0], IKr.armNear[1], IKr.armNear[2], nearArmCol, 0, 0.92, INK_RIM.rim, INK_RIM.near); // REVIEW PATCH: shoulder anchor (was neck +3) · F-12: clamped during walk-in · iter-3: elbow mass · P1: rim separates the ivory arm from the ivory shirt
   bbTouch(hand.ex, hand.ey, 18); // PHASE 3 bbox: near hand glyph
   // C3 FIX (near arm): the bronze cuff band is retired with the far one —
   // two tones, one silhouette (see the far-arm note above).

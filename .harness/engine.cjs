@@ -36,6 +36,7 @@ __export(harness_entry_exports, {
   drawIdleFrame: () => drawIdleFrame,
   drawShortFrame: () => drawShortFrame,
   drawStickmanV2: () => drawStickmanV2,
+  floorViolationCount: () => floorViolationCount,
   gapAfter: () => gapAfter,
   handGlyph: () => handGlyph,
   labelDebug: () => labelDebug,
@@ -46,6 +47,7 @@ __export(harness_entry_exports, {
   registerText: () => registerText,
   renderMix: () => renderMix,
   resetEventLog: () => resetEventLog,
+  resetFloorViolations: () => resetFloorViolations,
   resetLabelDebug: () => resetLabelDebug,
   resetLawViolations: () => resetLawViolations,
   resetOccupancy: () => resetOccupancy,
@@ -196,6 +198,28 @@ var collisionGuard = {
   camera: null,
   contactIds: /* @__PURE__ */ new Set()
 };
+var ANCHORS = /* @__PURE__ */ new Map();
+function registerAnchor(id, x, y, w, h) {
+  if (w <= 0 || h <= 0) return;
+  if (x > 1920 || y > 1080 || x + w < 0 || y + h < 0) return;
+  ANCHORS.set(id, { id, x, y, w, h });
+}
+function nearestAnchor(x, y, prefix) {
+  let best = null;
+  let bd = Infinity;
+  for (const a of ANCHORS.values()) {
+    if (prefix && !a.id.startsWith(prefix)) continue;
+    const d = Math.hypot(a.x + a.w / 2 - x, a.y + a.h / 2 - y);
+    if (d < bd) {
+      bd = d;
+      best = a;
+    }
+  }
+  return best;
+}
+function clearAnchors() {
+  ANCHORS.clear();
+}
 function resetGuard(frame) {
   if (!collisionGuard.enabled) return;
   collisionGuard.frame = frame;
@@ -227,6 +251,7 @@ function registerRect(id, x, y, w, h, cls = "content", opts = {}) {
   g.content.push({ id, x, y, w, h, cls, noEdge: opts.edge === false });
 }
 function registerText(id, x, y, w, h, screen = false) {
+  registerAnchor(id, x, y, w, h);
   const g = collisionGuard;
   if (!g.enabled || w <= 0 || h <= 0) return;
   if (x > 1920 || y > 1080 || x + w < 0 || y + h < 0) return;
@@ -598,12 +623,14 @@ function drawStageWorld(ctx, W, H, t) {
     const shelfY = H * 0.205;
     const shelfX0 = W * 0.052, shelfW = W * 0.155;
     const shelfA = family === "statement" ? 0.28 : 0.34;
-    ctx.strokeStyle = rgba(PALETTE.gold, shelfA);
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(shelfX0, shelfY);
-    ctx.lineTo(shelfX0 + shelfW, shelfY);
-    ctx.stroke();
+    if (roomKind !== "boardroom") {
+      ctx.strokeStyle = rgba(PALETTE.gold, shelfA);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(shelfX0, shelfY);
+      ctx.lineTo(shelfX0 + shelfW, shelfY);
+      ctx.stroke();
+    }
     ctx.fillStyle = "rgba(70, 84, 122, 0.44)";
     const bh2 = H * 0.052;
     if (roomKind === "boardroom") {
@@ -685,23 +712,31 @@ function drawStageWorld(ctx, W, H, t) {
   }
   if (family === "statement") {
     const dx0 = W * 0.635, dy0 = H * 0.845, dw = W * 0.3, dh = H * 0.115;
-    ctx.fillStyle = rgba("#26314A", 0.52);
+    ctx.fillStyle = rgba("#26314A", 0.4);
     roundRect(ctx, dx0, dy0, dw, dh, 10);
     ctx.fill();
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.3);
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.16);
     ctx.lineWidth = 2.4;
     roundRect(ctx, dx0, dy0, dw, dh, 10);
     ctx.stroke();
     const lx = dx0 + dw * 0.16, ly = dy0 - H * 0.052, lw2 = dw * 0.3, lh2 = H * 0.058;
-    ctx.fillStyle = rgba("#1A2334", 0.94);
+    ctx.fillStyle = rgba("#33415F", 0.96);
     roundRect(ctx, lx, ly, lw2, lh2, 6);
     ctx.fill();
-    ctx.fillStyle = rgba("#EFE8D8", 0.55);
-    ctx.fillRect(lx + lw2 - 5, ly + 3, 4, lh2 - 6);
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.42);
+    ctx.fillStyle = rgba("#EFE8D8", 0.72);
+    ctx.fillRect(lx + lw2 - 6, ly + 3, 5, lh2 - 6);
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.55);
     ctx.lineWidth = 2;
     roundRect(ctx, lx, ly, lw2, lh2, 6);
     ctx.stroke();
+    ctx.strokeStyle = rgba(PALETTE.goldInk, 0.5);
+    ctx.lineWidth = 3;
+    for (const tr of [0.32, 0.55]) {
+      ctx.beginPath();
+      ctx.moveTo(lx + 12, ly + lh2 * tr);
+      ctx.lineTo(lx + lw2 * 0.62, ly + lh2 * tr);
+      ctx.stroke();
+    }
     ctx.fillStyle = rgba(PALETTE.down, 0.5);
     ctx.fillRect(lx + lw2 * 0.62, ly + lh2, 7, lh2 * 0.34);
     const px0 = dx0 + dw * 0.56, py0 = dy0 + dh * 0.3;
@@ -796,10 +831,10 @@ var PALETTE = {
   chipBg: "#222C3F",
   white: "#F6F3EA"
 };
-PALETTE.down = ensureContrast(PALETTE.down, PALETTE.bgBottom, 4.5);
-PALETTE.downVivid = ensureContrast(PALETTE.downVivid, PALETTE.bgBottom, 4.5);
+PALETTE.down = ensureContrast(PALETTE.down, PALETTE.bgBottom, 5.4);
+PALETTE.downVivid = ensureContrast(PALETTE.downVivid, PALETTE.bgBottom, 6.4);
 var TYPE_FLOOR = 40;
-var LABEL_FLOOR = 34;
+var LABEL_FLOOR = 38;
 function readableNote(ctx, text, x, y, size = 30, align = "left") {
   ctx.save();
   ctx.font = `600 ${size}px Inter, sans-serif`;
@@ -814,7 +849,15 @@ function readableNote(ctx, text, x, y, size = 30, align = "left") {
   ctx.restore();
 }
 var FLOOR_WARNED = /* @__PURE__ */ new Set();
+var FLOOR_VIOLATIONS = 0;
+function floorViolationCount() {
+  return FLOOR_VIOLATIONS;
+}
+function resetFloorViolations() {
+  FLOOR_VIOLATIONS = 0;
+}
 function typeFloorWarn(site, size) {
+  FLOOR_VIOLATIONS += 1;
   if (process.env.NODE_ENV !== "production" && typeof console !== "undefined") {
     const key = `${site}:${size}`;
     if (FLOOR_WARNED.has(key)) return;
@@ -7114,7 +7157,7 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
   const ink = PALETTE.ink;
   const limbInk = "#E8DFC8";
   const inkDark = "#20262F";
-  const farInk = limbInk;
+  const farInk = "#D8CDB0";
   const shoeWedge = (f, col, rotDeg = 0) => {
     ctx.save();
     ctx.translate(f.ex, f.ey - 4);
@@ -7280,7 +7323,7 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
     const counterSmear = (r.smear ?? 0) * 0.4;
     const farAU = pose.lAU + counterSmear * 8;
     const farAL = pose.lAL - counterSmear * 12;
-    const farHand = limb2(ctx, neckX - 4 + Math.sin(shT) * -4, neckY + 3 + Math.sin(shT) * 9 - (pose.shoulderDrop ?? 0) * 0.6, farAU, farAL, U_ARM, L_ARM, IKr.armFar[0], IKr.armFar[1], IKr.armFar[2], farInk, 0, 0.92);
+    const farHand = limb2(ctx, neckX - 10 + Math.sin(shT) * -4, neckY + 13 + Math.sin(shT) * 5 - (pose.shoulderDrop ?? 0) * 0.6, farAU, farAL, U_ARM, L_ARM, IKr.armFar[0], IKr.armFar[1], IKr.armFar[2], farInk, 0, 0.92);
     farHandRef = farHand;
     bbTouch(farHand.ex, farHand.ey, 18);
     handGlyph(
@@ -7811,7 +7854,7 @@ function drawStickmanV2(ctx, cx0, groundY0, scale, t, r, seed = 0) {
   pose.rAU = clearedPose.rAU;
   pose.rAL = clearedPose.rAL;
   const zArmFront = nearArmInFrontOfHead(pose, armGeom);
-  const hand = limb2(ctx, neckX + 4 + Math.sin(shT) * 4, neckY + 3 - Math.sin(shT) * 9 + shDrop, rAUd, rALd, U_ARM, L_ARM, IKr.armNear[0], IKr.armNear[1], IKr.armNear[2], nearArmCol, 0, 0.92, INK_RIM.rim, INK_RIM.near);
+  const hand = limb2(ctx, neckX + 10 + Math.sin(shT) * 4, neckY + 13 - Math.sin(shT) * 5 + shDrop, rAUd, rALd, U_ARM, L_ARM, IKr.armNear[0], IKr.armNear[1], IKr.armNear[2], nearArmCol, 0, 0.92, INK_RIM.rim, INK_RIM.near);
   bbTouch(hand.ex, hand.ey, 18);
   if (r.kContact || r.contact) {
     if (scale >= 1.2) {
@@ -9179,7 +9222,7 @@ function scorecardScene(g) {
   ctx.fillStyle = PALETTE.goldInk;
   ctx.textAlign = "left";
   ctx.fillText("THE FIVE-LAYER TEST", W * 0.285, H * 0.135);
-  if (focus >= 0) {
+  if (focus >= 0 && focus !== 4) {
     const chipA = clamp01((ct - 500) / 380);
     if (chipA > 0) {
       ctx.save();
@@ -9293,9 +9336,9 @@ function scorecardScene(g) {
       setFont(ctx, 34, 700, FONT_DISPLAY);
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.textAlign = "right";
-      ctx.fillText("A plan is finished when all five are true.", W * 0.62 - 48, footerY);
+      ctx.fillText("A plan is finished when all five are true.", W * 0.955 - 140, footerY);
       ctx.restore();
-      registerText("scorecard-footer", W * 0.62 - 48 - 760, footerY - 34, 760, 46, true);
+      registerText("scorecard-footer", W * 0.955 - 140 - 760, footerY - 34, 760, 46, true);
       declareOnScreenHeadline("a plan is finished when all five are true");
     }
   } else if (focus < 0) {
@@ -9313,9 +9356,9 @@ function scorecardScene(g) {
     }
   }
   if (focus >= 0) {
-    stewardText(g, lx - 140, {
+    stewardText(g, lx - 155, {
       // S14a: the ledger holds one anchor — the steward's mark no longer compensates a shift that no longer exists
-      scale: 1.7,
+      scale: 1.66,
       groundY: H * 0.74,
       look: 0.72,
       // U3 design note: the perch reads on the INTRO beat only — combined
@@ -9445,35 +9488,6 @@ function drawSteward(g, side, opts = {}) {
     walkPhase = (walkPhase ?? 0) + exitP * 2.4;
     pose = Stickman.walkPose((walkPhase ?? 0) % 1, 1);
     exitFade = exitP > 0.82 ? clamp01(1 - (exitP - 0.82) / 0.18) : 1;
-  }
-  if (walkPhase === void 0 && exitP === 0) {
-    const seed6 = ((g.chapterIdx ?? 0) * 131 + (g.beatIndex ?? 0) * 17 + (g.sentenceIdx ?? 0) * 7) % 6;
-    const bank6 = [
-      { rAU: 0, rAL: 0, lAU: 0, lAL: 0, lean: 0, headTilt: 0 },
-      // neutral stand
-      { rAU: -14, rAL: 22, lAU: 4, lAL: -8, lean: 1.5, headTilt: 1.2 },
-      // low open palm
-      { rAU: 10, rAL: -18, lAU: -6, lAL: 10, lean: -1.5, headTilt: -1 },
-      // shoulder-wide
-      { rAU: -8, rAL: 12, lAU: 8, lAL: -6, lean: 2.5, headTilt: 0.8 },
-      // counter-lean
-      { rAU: 6, rAL: 8, lAU: -3, lAL: 5, lean: 0, headTilt: -1.6 },
-      // level think
-      { rAU: -4, rAL: -10, lAU: 2, lAL: -4, lean: -2, headTilt: 1.4 }
-      // settle
-    ][seed6];
-    const raiseBand = Math.max(Math.abs(pose.rAU ?? 0), Math.abs(pose.lAU ?? 0));
-    if (raiseBand < 55) {
-      pose = {
-        ...pose,
-        rAU: (pose.rAU ?? 0) + bank6.rAU,
-        rAL: (pose.rAL ?? 0) + bank6.rAL,
-        lAU: (pose.lAU ?? 0) + bank6.lAU,
-        lAL: (pose.lAL ?? 0) + bank6.lAL,
-        lean: (pose.lean ?? 0) + bank6.lean,
-        headTilt: (pose.headTilt ?? 0) + bank6.headTilt
-      };
-    }
   }
   if (walkPhase === void 0 && exitP === 0 && g.sentenceT !== void 0) {
     const st5 = g.sentenceT;
@@ -9840,7 +9854,7 @@ function twinNumbersScene(g) {
     ax = W * 0.44;
     bx = W * 0.72;
     aAt = -400;
-    bAt = 30;
+    bAt = 450;
   }
   if (phase === "beside") {
     aAt = 200;
@@ -9995,7 +10009,11 @@ function twinNumbersScene(g) {
       subject: true,
       figureTag: "steward-twin",
       subjectGroup: g.beat.scene.sceneKey,
-      ...aAt !== -1 && (phase !== "collide" || collideBt >= 1600) ? { pointAt: phase === "collide" ? { x: (ax + bx) / 2 - 150, y: cy - 96, w: 300, h: 180, touch: true, hand: "point" } : { x: ax - 214, y: cy - 96, w: 300, h: 180, touch: true, hand: "point" } } : {}
+      ...aAt !== -1 && (phase !== "collide" || collideBt >= 1600) ? { pointAt: (() => {
+        const a = nearestAnchor(ax, cy, "twin:");
+        const r = a ?? { x: ax - 109, y: cy - 44, w: 218, h: 196 };
+        return phase === "collide" ? { x: (ax + bx) / 2 - 150, y: cy - 96, w: 300, h: 180, touch: true, hand: "point" } : { x: r.x - 60, y: r.y - 30, w: r.w + 90, h: r.h + 60, touch: true, hand: "point" };
+      })() } : {}
     }, 5);
   }
   if (phase === "collide" || phase === "verdict") {
@@ -10357,7 +10375,12 @@ function commentPromptScene(g) {
     // was tried (enforce, strength, pointR base) and every reachable fold
     // dangled the arm across the chest at this staging — the wall-adjacent
     // present is the honest pose (body + eyeline own the presentation).
-    gesture: "present",
+    // REVIEW FIX MG-4 (1145s): the 'present' arm still crossed the gap and
+    // landed ON the reply wall's second bubble chip. The pose swaps to the
+    // crossed hold: the presenter owns the frame edge-side of the wall,
+    // eyeline carries the presentation, and no arm enters the wall zone
+    // (benchmark: no element plates reading text).
+    gesture: "crossed",
     xShift: W * 0.012
   });
 }
@@ -10412,16 +10435,12 @@ function endScreenScene(g) {
     let tfs = 64;
     setFont(ctx, tfs, 700, FONT_DISPLAY);
     let nls = wrapText(ctx, nx, cw - 200, tfs, 700);
-    while (tfs > 30 && nls.length > 3) {
+    while (tfs > 44 && nls.length > 2) {
       tfs -= 4;
       setFont(ctx, tfs, 700, FONT_DISPLAY);
       nls = wrapText(ctx, nx, cw - 200, tfs, 700);
     }
-    if (nls.length > 3) {
-      nls = nls.slice(0, 3);
-      nls[2] = nls[2].replace(/\s*\S{0,3}$/, "\u2026");
-    }
-    nls.forEach((ln, i) => ctx.fillText(ln, cx + 48, cy + chh * 0.62 + 76 + i * (tfs + 6)));
+    nls.slice(0, 2).forEach((ln, i) => ctx.fillText(ln, cx + 48, cy + chh * 0.62 + 76 + i * (tfs + 6)));
     const bounce = Math.sin(t / 320) * 6;
     ctx.strokeStyle = PALETTE.gold;
     ctx.lineWidth = 5;
@@ -11194,6 +11213,10 @@ function barsCompareScene(g) {
         break;
       }
     }
+    const lastRowIdx = bars.length - 1;
+    const lastCy = topY + lastRowIdx * rowH + 34;
+    const punchReach = lastCy <= shoulderY + 60;
+    if (punchReach) touchRow = lastRowIdx;
     const touchY = touchRow >= 0 ? topY + touchRow * rowH + 34 : lastY + 17;
     steward(g, W * 0.205, {
       scale: 1.8,
@@ -11201,7 +11224,7 @@ function barsCompareScene(g) {
       look: 0.72,
       walkFrom: g.sceneT < 1400 ? W * 0.06 : void 0,
       walkMs: 900,
-      contact: { x: x0 + 12, y: touchY, hand: "point", ...touchRow < 0 ? { bend: -1 } : {} }
+      contact: { x: x0 + 12, y: touchY, hand: "point", ...touchRow < 0 || punchReach ? { bend: -1 } : {} }
     });
   }
   {
@@ -11559,19 +11582,23 @@ var STACK_TIERS = [
     tag: "WHY",
     name: "The family constitution",
     tone: "gold",
-    desc: "a moral instrument \u2014 why the wealth exists, the family\u2019s history, its values, the rights and responsibilities of members"
+    // REVIEW FIX SB-2: the shipped 118-char desc wrapped to 3 lines — its
+    // third baseline (y+188) landed past the 182px slab bottom, printing
+    // the last line into the HOW slab's seam (497s). Descs now fit TWO
+    // lines inside the slab (plate carries the spine; the VO the rest).
+    desc: "a moral instrument \u2014 why the wealth exists, the members\u2019 rights and duties"
   },
   {
     tag: "HOW",
     name: "The governance charter",
     tone: "up",
-    desc: "the operating layer \u2014 the family council, trustee selection and replacement, the investment committee, mediation before litigation"
+    desc: "the operating layer \u2014 family council, trustees, the investment committee"
   },
   {
     tag: "WHAT",
     name: "The trusts & entities",
     tone: "neutral",
-    desc: "the legal instruments \u2014 the will, the trusts, the entities. The layer most families stop at."
+    desc: "the legal instruments \u2014 the will, the trusts, the entities"
   }
 ];
 function stackDiagramScene(g) {
@@ -11730,13 +11757,16 @@ function stackDiagramScene(g) {
       ctx.stroke();
       let qFs = 40;
       setFont(ctx, qFs, 700, FONT_DISPLAY);
-      while (qFs > 34 && ctx.measureText("\u201CWhat is this money for?\u201D").width > apw - 30) {
+      let qLines = wrapText(ctx, "\u201CWhat is this money for?\u201D", apw - 30, qFs, 700);
+      while (qFs > 34 && qLines.length > 2) {
         qFs -= 2;
         setFont(ctx, qFs, 700, FONT_DISPLAY);
+        qLines = wrapText(ctx, "\u201CWhat is this money for?\u201D", apw - 30, qFs, 700);
       }
+      qLines = qLines.slice(0, 2);
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.textAlign = "center";
-      ctx.fillText("\u201CWhat is this money for?\u201D", apx + apw / 2, apy + 62);
+      qLines.forEach((ln, li) => ctx.fillText(ln, apx + apw / 2, apy + 52 + li * (qFs + 8)));
       setFont(ctx, 34, 600, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
       ctx.textAlign = "left";
@@ -12171,7 +12201,12 @@ function trioColumnsScene(g) {
         scale: 1.7,
         groundY: H * 0.74,
         look: 0.72,
-        pointAt: { x: x0, y: topY, w: cw * 3 + gap * 2, h: chh, hand: "point" }
+        // REVIEW FIX CA-1 (summary aim): the shipped target covered the
+        // WHOLE board (w: cw*3+gap*2) — the solved arm crossed the SLAT
+        // card's chip stack in the summary frame (916s). The aim is the
+        // header band of the first column, the same zone the per-column
+        // beats use: the fingertip lands beside the title, never on text.
+        pointAt: { x: x0, y: topY, w: 120, h: 60, hand: "point", touch: true }
       });
     }
   };
@@ -12803,6 +12838,7 @@ function drawFrame(ctx, tl, tMs, opts) {
   ctx.fillRect(0, 0, W, H);
   collisionGuard.enabled = true;
   resetGuard(`t=${Math.round(t)}ms`);
+  clearAnchors();
   resetFigureRegistry();
   resetOccupancy();
   resetPropLedger();
@@ -16996,6 +17032,7 @@ function drawShortFrame(ctx, offscreen, tl, spec, tMs, opts) {
   drawIdleFrame,
   drawShortFrame,
   drawStickmanV2,
+  floorViolationCount,
   gapAfter,
   handGlyph,
   labelDebug,
@@ -17006,6 +17043,7 @@ function drawShortFrame(ctx, offscreen, tl, spec, tMs, opts) {
   registerText,
   renderMix,
   resetEventLog,
+  resetFloorViolations,
   resetLabelDebug,
   resetLawViolations,
   resetOccupancy,

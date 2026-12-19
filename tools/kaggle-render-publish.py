@@ -27,6 +27,16 @@ from pathlib import Path
 WORK = Path('/kaggle/working') if Path('/kaggle/working').exists() else Path('.').resolve()
 REPO = Path(os.environ.get('BTD_REPO', WORK / 'Beyond-the-Document'))
 HF_TOKEN = os.environ.get('HF_TOKEN', '')
+# REVIEW UPGRADE U10 (THE TOKEN NEVER RIDES IN CELL TEXT): when HF_TOKEN is
+# not exported, read it from Kaggle Secrets (UserSecretsClient) — the secret
+# store, not the notebook source, is the only place the write token lives.
+if not HF_TOKEN:
+    try:
+        from kaggle_secrets import UserSecretsClient
+        HF_TOKEN = UserSecretsClient().get_secret('HF_TOKEN')
+        print('HF token: read from Kaggle Secrets (HF_TOKEN)')
+    except Exception:
+        print('HF token: not set — set the HF_TOKEN Kaggle Secret or export HF_TOKEN')
 HF_REPO = os.environ.get('HF_REPO', '')
 SKIP_TTS = os.environ.get('SKIP_TTS', '0') == '1'
 CHUNKS = os.environ.get('CHUNKS', '4')

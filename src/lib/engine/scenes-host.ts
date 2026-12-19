@@ -18,7 +18,7 @@ import { payoffLock } from './upgrade/character'; // F-04: the payoff gesture ba
 import { aimAt } from './upgrades'; // U-01 (VFX review): the eyeline grammar wired at the point choke point
 import { drawStickmanV2, talkAt } from './stickman-v2';
 import { stageStartIdx, stageMoves } from './pivots';
-import { registerText } from './collision';
+import { nearestAnchor, registerText } from './collision';
 import { registerFigure } from './scale-law';
 import { fitTitleBlock } from './scenes-text';
 import { declareOnScreenHeadline, reactionAt, type SceneCtx } from './scene-context';
@@ -790,7 +790,11 @@ export function twinNumbersScene(g: SceneCtx): void {
   // The shipped intro seated A alone and let the brand plate ghost over it
   // (frame zero was a doubled composition — review J-1). The later phases
   // keep the VO-driven re-treatment untouched.
-  if (phase === 'intro') { ax = W * 0.44; bx = W * 0.72; aAt = -400; bAt = 30; }
+  // REVIEW UPGRADE U3 (AD-1): the shipped intro slammed BOTH numerals inside
+  // the same 500ms window (aAt=-400, bAt=30) — two impact events overlapped
+  // in the film's first second. B now lands at 450ms: A seats alone, B's
+  // slam + ripple arrive as their own beat (arrival stagger >= 300ms).
+  if (phase === 'intro') { ax = W * 0.44; bx = W * 0.72; aAt = -400; bAt = 450; }
   if (phase === 'beside') { aAt = 200; bAt = -1; }
   // MARKET-REVIEW FIX (AD-F1/SB-F1/U1 — THE HOOK'S 4 ESCALATING
   // COMPOSITIONS): the hook research benchmark — the first 30s must carry
@@ -1030,9 +1034,17 @@ export function twinNumbersScene(g: SceneCtx): void {
         // F4: the touch rect shifts left of the glyph box so the fingertip
         // lands BESIDE the serif (the old rect put the finger ON the '6').
         // F-TW1: on the collide, the post-contact point targets the SEAM.
-        ? { pointAt: (phase === 'collide'
-            ? { x: (ax + bx) / 2 - 150, y: cy - 96, w: 300, h: 180, touch: true, hand: 'point' as const }
-            : { x: ax - 214, y: cy - 96, w: 300, h: 180, touch: true, hand: 'point' as const }) }
+        ? { pointAt: (() => {
+            // REVIEW UPGRADE U4: the aim derives from the REGISTERED numeral
+            // anchor (twin:67% rect) instead of hand-tuned offsets — the
+            // fingertip lands on the live glyph box whatever phase geometry
+            // does (the honest-reach law: touch what exists).
+            const a = nearestAnchor(ax, cy, 'twin:');
+            const r = a ?? { x: ax - 109, y: cy - 44, w: 218, h: 196 };
+            return phase === 'collide'
+              ? { x: (ax + bx) / 2 - 150, y: cy - 96, w: 300, h: 180, touch: true, hand: 'point' as const }
+              : { x: r.x - 60, y: r.y - 30, w: r.w + 90, h: r.h + 60, touch: true, hand: 'point' as const };
+          })() }
         : {}),
     }, 5);
   }
@@ -1533,7 +1545,12 @@ export function commentPromptScene(g: SceneCtx): void {
     // was tried (enforce, strength, pointR base) and every reachable fold
     // dangled the arm across the chest at this staging — the wall-adjacent
     // present is the honest pose (body + eyeline own the presentation).
-    gesture: 'present',
+    // REVIEW FIX MG-4 (1145s): the 'present' arm still crossed the gap and
+    // landed ON the reply wall's second bubble chip. The pose swaps to the
+    // crossed hold: the presenter owns the frame edge-side of the wall,
+    // eyeline carries the presentation, and no arm enters the wall zone
+    // (benchmark: no element plates reading text).
+    gesture: 'crossed',
     xShift: W * 0.012,
   }); // U-01: head dome clears the reply wall (guard: 57px graze at 0.075)
 }

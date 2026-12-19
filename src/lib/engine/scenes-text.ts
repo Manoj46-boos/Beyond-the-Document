@@ -901,7 +901,13 @@ export function scorecardScene(g: SceneCtx): void {
   ctx.fillText('THE FIVE-LAYER TEST', W * 0.285, H * 0.135);
   // the "screenshot this" chip — F-ST1 (market review): gated fade-in, no
   // full-alpha pop at t=0 (the chip used to land before the frame did).
-  if (focus >= 0) {
+  // REVIEW FIX MG-1 (round 2): on the focus-4 beat the verdict line owns
+  // the header row alone — the measured truth (1062s) was the verdict
+  // overprinting BOTH the brand chip and the SAVE chip no matter which
+  // gutter it right-aligned to (760px + 520px cannot share 1780px with
+  // the brand block). The verdict takes the row; the chip stands down
+  // (its counsel message IS the verdict's copy on this beat).
+  if (focus >= 0 && focus !== 4) {
     const chipA = clamp01((ct - 500) / 380); // U-KIT3
     if (chipA > 0) {
       ctx.save();
@@ -1113,9 +1119,13 @@ export function scorecardScene(g: SceneCtx): void {
       setFont(ctx, 34, 700, FONT_DISPLAY);
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.textAlign = 'right';
-      ctx.fillText('A plan is finished when all five are true.', W * 0.62 - 48, footerY);
+      // REVIEW FIX MG-1: the verdict right-aligned to W*0.62-48 while the
+      // SAVE THIS chip sits at W*0.545 — the two printed over each other on
+      // the save frame (1050s). The verdict right edge = chip.x - 48, the
+      // row's own documented gutter.
+      ctx.fillText('A plan is finished when all five are true.', W * 0.955 - 140, footerY);
       ctx.restore();
-      registerText('scorecard-footer', W * 0.62 - 48 - 760, footerY - 34, 760, 46, true);
+      registerText('scorecard-footer', W * 0.955 - 140 - 760, footerY - 34, 760, 46, true);
       declareOnScreenHeadline('a plan is finished when all five are true');
     }
   } else if (focus < 0) {
@@ -1142,8 +1152,12 @@ export function scorecardScene(g: SceneCtx): void {
   // row — the engine's documented grammar); before the layers build, a
   // cleared point at the ledger.
   if (focus >= 0) {
-    stewardText(g, lx - 140, { // S14a: the ledger holds one anchor — the steward's mark no longer compensates a shift that no longer exists
-      scale: 1.7,
+    // REVIEW QC residual (feed-gate strict probe): the hip ENVELOPE grazed
+    // the ledger rows' left padding by 20px on every focused beat. Mark
+    // lx-155 + rig 1.66 keeps the medallion reach inside the 92% clamp
+    // (between the working 140 and the broken 205) and clears the rows.
+    stewardText(g, lx - 155, { // S14a: the ledger holds one anchor — the steward's mark no longer compensates a shift that no longer exists
+      scale: 1.66,
       groundY: H * 0.74,
       look: 0.72,
       // U3 design note: the perch reads on the INTRO beat only — combined

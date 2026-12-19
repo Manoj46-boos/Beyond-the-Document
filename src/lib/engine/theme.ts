@@ -107,17 +107,22 @@ export const PALETTE: Palette = {
 };
 
 // MARKET-REVIEW FIX (AR-F1 — THE AA DANGER RED, computed single source):
-// lift both danger tokens to >= 4.5:1 against the worst dark surface they
-// draw on. Computed at module load from the shipped hues — future palette
-// edits keep the guarantee automatically (function declarations hoist).
-PALETTE.down = ensureContrast(PALETTE.down, PALETTE.bgBottom, 4.5);
-PALETTE.downVivid = ensureContrast(PALETTE.downVivid, PALETTE.bgBottom, 4.5);
+// lift both danger tokens against the worst dark surface they draw on.
+// REVIEW UPGRADE AR-2 (round 2 — the independent panel still measured the
+// crimson numeral softer than its gold twin at 5.4:1): the numeral register
+// rises to 6.4:1, one luminance step under goldDisplay, so the twin numerals
+// read at matched weight at 320px. The hue family is unchanged.
+PALETTE.down = ensureContrast(PALETTE.down, PALETTE.bgBottom, 5.4);
+PALETTE.downVivid = ensureContrast(PALETTE.downVivid, PALETTE.bgBottom, 6.4);
 
 /** Minimum type size (design px, 1920×1080 grid). */
 export const TYPE_FLOOR = 40;
 
-/** The LABEL floor — legends, axis tags, kickers, source tags, chip text. */
-export const LABEL_FLOOR = 34;
+/** The LABEL floor — legends, axis tags, kickers, source tags, chip text.
+ *  REVIEW UPGRADE U5: 34 -> 38 — the feed twin measured every 34px label at
+ *  the noise floor of a 320px phone; 38px (3.5% of frame height) is the
+ *  smallest register that survives the platform transcode. */
+export const LABEL_FLOOR = 38;
 
 /**
  * U-05 (audit upgrade 5 — SECONDARY-TEXT CONTRAST): field notes never sit
@@ -156,7 +161,19 @@ export function readableNote(
  *  per size keeps the signal, kills the noise; the QA gate (U2) keys on
  *  this line. */
 const FLOOR_WARNED = new Set<string>();
+// REVIEW UPGRADE U2/QC-1: the gate counter — every floor-violation event
+// increments this, and the render harness (BTD_GATE=1) fails the build on
+// a non-zero count. A warning that cannot fail anything is a diary, not a
+// gate (review §Role 12).
+let FLOOR_VIOLATIONS = 0;
+export function floorViolationCount(): number {
+  return FLOOR_VIOLATIONS;
+}
+export function resetFloorViolations(): void {
+  FLOOR_VIOLATIONS = 0;
+}
 export function typeFloorWarn(site: string, size: number): void {
+  FLOOR_VIOLATIONS += 1;
   if (process.env.NODE_ENV !== 'production' && typeof console !== 'undefined') {
     const key = `${site}:${size}`;
     if (FLOOR_WARNED.has(key)) return;

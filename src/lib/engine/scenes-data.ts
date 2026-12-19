@@ -1046,6 +1046,14 @@ export function barsCompareScene(g: SceneCtx): void {
       const cy2 = topY + ri * rowH + 34;
       if (cy2 > shoulderY + 60) { touchRow = ri; break; }
     }
+    // REVIEW U4 residual (independent panel, 109s): the shoulder rule
+    // skipped the PUNCHLINE row and the fingertip parked on a lower row.
+    // The contact now always targets the LAST row — the down-reach when it
+    // clears the shoulder line, the from-below solve (bend -1) when not.
+    const lastRowIdx = bars.length - 1;
+    const lastCy = topY + lastRowIdx * rowH + 34;
+    const punchReach = lastCy <= shoulderY + 60;
+    if (punchReach) touchRow = lastRowIdx;
     const touchY = touchRow >= 0 ? topY + touchRow * rowH + 34 : lastY + 17;
     // A1 + U1 STAGE LAW (audit): the mark is the lane centre — his body
     // envelope (half-body ~110px at rig 1.8) ends ≈ 504px, and the label
@@ -1058,7 +1066,7 @@ export function barsCompareScene(g: SceneCtx): void {
       look: 0.72,
       walkFrom: g.sceneT < 1400 ? W * 0.06 : undefined,
       walkMs: 900,
-      contact: { x: x0 + 12, y: touchY, hand: 'point', ...(touchRow < 0 ? { bend: -1 as const } : {}) },
+      contact: { x: x0 + 12, y: touchY, hand: 'point', ...((touchRow < 0 || punchReach) ? { bend: -1 as const } : {}) },
     });
   }
 
@@ -1607,15 +1615,19 @@ export function dotGridScene(g: SceneCtx): void {
 const STACK_TIERS = [
   {
     tag: 'WHY', name: 'The family constitution', tone: 'gold' as const,
-    desc: 'a moral instrument — why the wealth exists, the family\u2019s history, its values, the rights and responsibilities of members',
+        // REVIEW FIX SB-2: the shipped 118-char desc wrapped to 3 lines — its
+    // third baseline (y+188) landed past the 182px slab bottom, printing
+    // the last line into the HOW slab's seam (497s). Descs now fit TWO
+    // lines inside the slab (plate carries the spine; the VO the rest).
+    desc: 'a moral instrument — why the wealth exists, the members\u2019 rights and duties',
   },
   {
     tag: 'HOW', name: 'The governance charter', tone: 'up' as const,
-    desc: 'the operating layer — the family council, trustee selection and replacement, the investment committee, mediation before litigation',
+    desc: 'the operating layer — family council, trustees, the investment committee',
   },
   {
     tag: 'WHAT', name: 'The trusts & entities', tone: 'neutral' as const,
-    desc: 'the legal instruments — the will, the trusts, the entities. The layer most families stop at.',
+    desc: 'the legal instruments — the will, the trusts, the entities',
   },
 ];
 
@@ -1838,15 +1850,22 @@ export function stackDiagramScene(g: SceneCtx): void {
       ctx.moveTo(apx, apy + aph * 0.55);
       ctx.lineTo(W * 0.82, H * 0.42);
       ctx.stroke();
+      // REVIEW FIX SB-2b: the quote shrank to its 34px floor and STILL
+      // overflowed the 240px plate as one line, and the plate read as a
+      // one-word-per-line column. The quote now wraps to two lines at the
+      // floor inside the plate width.
       let qFs = 40;
       setFont(ctx, qFs, 700, FONT_DISPLAY);
-      while (qFs > 34 && ctx.measureText('\u201cWhat is this money for?\u201d').width > apw - 30) { // S15: the quote floors at 34
+      let qLines = wrapText(ctx, '\u201cWhat is this money for?\u201d', apw - 30, qFs, 700);
+      while (qFs > 34 && qLines.length > 2) { // S15: the quote floors at 34
         qFs -= 2;
         setFont(ctx, qFs, 700, FONT_DISPLAY);
+        qLines = wrapText(ctx, '\u201cWhat is this money for?\u201d', apw - 30, qFs, 700);
       }
+      qLines = qLines.slice(0, 2);
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.textAlign = 'center';
-      ctx.fillText('\u201cWhat is this money for?\u201d', apx + apw / 2, apy + 62);
+      qLines.forEach((ln, li) => ctx.fillText(ln, apx + apw / 2, apy + 52 + li * (qFs + 8)));
       // A4: the note wraps INSIDE the plate (the old free-centered draw ran
       // past the frame edge); the plate height adapts to the wrapped lines.
       setFont(ctx, 34, 600, FONT_UI);
@@ -2640,7 +2659,12 @@ export function trioColumnsScene(g: SceneCtx): void {
         scale: 1.7,
         groundY: H * 0.74,
         look: 0.72,
-        pointAt: { x: x0, y: topY, w: cw * 3 + gap * 2, h: chh, hand: 'point' },
+        // REVIEW FIX CA-1 (summary aim): the shipped target covered the
+        // WHOLE board (w: cw*3+gap*2) — the solved arm crossed the SLAT
+        // card's chip stack in the summary frame (916s). The aim is the
+        // header band of the first column, the same zone the per-column
+        // beats use: the fingertip lands beside the title, never on text.
+        pointAt: { x: x0, y: topY, w: 120, h: 60, hand: 'point', touch: true },
       });
     }
   };

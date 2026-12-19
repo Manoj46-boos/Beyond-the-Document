@@ -118,6 +118,35 @@ export const collisionGuard: State = {
 };
 
 /** Reset per-frame state. Call at the top of drawFrame when enabled. */
+
+// ═══ REVIEW UPGRADE U4 — THE DATA-ANCHOR REGISTRY ══════════════════════════
+// Every registered text rect doubles as a CONTACT ANCHOR. Scenes stage the
+// steward's pointAt targets by querying the nearest anchor instead of
+// hand-tuned coordinates, so the figure always aims at content that actually
+// exists on the frame (benchmark: contact beats trust — the R5/C3
+// honest-reach law; the touch grammar already shipped on twin/statCards/
+// stack/scale now derives its targets from the registry).
+export interface AnchorRect { id: string; x: number; y: number; w: number; h: number; }
+const ANCHORS = new Map<string, AnchorRect>();
+export function registerAnchor(id: string, x: number, y: number, w: number, h: number): void {
+  if (w <= 0 || h <= 0) return;
+  if (x > 1920 || y > 1080 || x + w < 0 || y + h < 0) return;
+  ANCHORS.set(id, { id, x, y, w, h });
+}
+export function nearestAnchor(x: number, y: number, prefix?: string): AnchorRect | null {
+  let best: AnchorRect | null = null;
+  let bd = Infinity;
+  for (const a of ANCHORS.values()) {
+    if (prefix && !a.id.startsWith(prefix)) continue;
+    const d = Math.hypot(a.x + a.w / 2 - x, a.y + a.h / 2 - y);
+    if (d < bd) { bd = d; best = a; }
+  }
+  return best;
+}
+export function clearAnchors(): void {
+  ANCHORS.clear();
+}
+
 export function resetGuard(frame: string): void {
   if (!collisionGuard.enabled) return;
   collisionGuard.frame = frame;
@@ -187,6 +216,9 @@ export function registerRect(
  *  never rides the camera — e.g. the source tag): it joins the text-text
  *  check untransformed and is NOT treated as camera-riding content. */
 export function registerText(id: string, x: number, y: number, w: number, h: number, screen = false): void {
+  // U4: every text rect is also an anchor, even when the collision sweep is
+  // not enabled — the steward's aim reads the registry on normal renders.
+  registerAnchor(id, x, y, w, h);
   const g = collisionGuard;
   if (!g.enabled || w <= 0 || h <= 0) return;
   if (x > 1920 || y > 1080 || x + w < 0 || y + h < 0) return;

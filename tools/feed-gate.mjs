@@ -54,6 +54,7 @@ execSync(
   { cwd: ROOT, stdio: 'inherit' },
 );
 const engine = require(BUNDLE);
+const STRICT = process.env.BTD_GATE === '1' || process.argv.includes('--strict');
 const { SCRIPT } = engine;
 
 // ── synthetic manifest (same grammar as render-harness.mjs) ──────────────────
@@ -142,6 +143,12 @@ for (let t = 500; t < tl.durationMs; t += STRIDE) {
 engine.collisionGuard.enabled = false;
 
 const collisionTotal = perFrame.reduce((a, f) => a + f.collisions, 0);
+// STRICT fatal rule = hard-gate's semantics: PERSISTENT text collisions
+// (2+ collision samples of the same beat). The raw total counts designed
+// contacts (chips on cards, captions on plates) and can never be zero.
+const perBeatCollisions = new Map();
+for (const f of perFrame) if (f.collisions > 0) perBeatCollisions.set(f.key, (perBeatCollisions.get(f.key) ?? 0) + 1);
+const persistentCollisionBeats = [...perBeatCollisions.entries()].filter(([, c]) => c >= 2);
 const worst = perFrame.filter((f) => f.law > 0 || f.edgeInk > 10);
 for (const w of worst) console.log(`  FAIL t=${(w.t / 1000).toFixed(1)}s ${w.key} law=${w.law} edgeInk=${w.edgeInk} ${w.lawDetail.join(' | ')}`);
 const report = {
@@ -149,7 +156,11 @@ const report = {
   lawViolationFrames: lawFrames,
   edgeInkFrames: edgeFrames,
   collisionViolationTotal: collisionTotal,
-  verdict: lawFrames === 0 && edgeFrames === 0 ? 'PASS' : 'FAIL',
+  persistentCollisionBeats: STRICT ? persistentCollisionBeats.map(([k, c]) => `${k} x${c}`) : [],
+  // REVIEW FIX QC-2: the shipped verdict passed while reporting 252 text
+  // collisions ("informational"). BTD_GATE=1 / --strict makes the TEXT
+  // collision class fatal: the feed twin must ship with zero overlaps.
+  verdict: (lawFrames === 0 && edgeFrames === 0 && (!STRICT || persistentCollisionBeats.length === 0)) ? 'PASS' : 'FAIL',
 };
 fs.writeFileSync(path.join(ROOT, '.harness', 'feed-gate-report.json'), JSON.stringify({ report, perFrame: worst.length ? worst : perFrame.slice(0, 8) }, null, 2));
 console.log(JSON.stringify(report));

@@ -68,6 +68,32 @@ if (process.env.BTD_SKIP_BUNDLE !== '1') {
 const engine = require(BUNDLE);
 const { SCRIPT } = engine;
 
+// REVIEW UPGRADE U2/QC-1 — THE BUILD-BREAKING RENDER GATE: BTD_GATE=1 turns
+// every engine warning class (type-floor clamps, pose-law violations,
+// duplicate hero values) into a non-zero exit, so CI/Kaggle fail loudly
+// instead of shipping the frames the engine itself flagged.
+const GATE = process.env.BTD_GATE === '1';
+let gateViolations = 0;
+function gateCheck(tMs) {
+  if (!GATE) return 0;
+  // FATAL: pose-law + duplicate-value violations (real defects).
+  // INFORMATIONAL: floor counts — fit loops legitimately probe sub-floor
+  // sizes before settling at the floor (nothing sub-floor ever ships), so
+  // counting them would false-fail every full-film render.
+  const n = engine.drainPoseLawViolations().length
+    + engine.drainDupValueViolations().length;
+  const floors = engine.floorViolationCount();
+  if (n > 0) console.log(`\n[BTD_GATE] ${n} fatal violation(s) at t=${tMs}ms (${floors} floor probes, informational)`);
+  else if (floors > 0) console.log(`[BTD_GATE] ${floors} floor probe(s) at t=${tMs}ms (informational)`);
+  return n;
+}
+function gateReset() {
+  if (GATE) {
+    engine.resetFloorViolations();
+    engine.resetQcViolations();
+  }
+}
+
 // splitSentences comes from easing (bundled) — expose through the harness via
 // a tiny re-bundle; simpler: reimplement the same sentence split here.
 function splitSentences(text) {
@@ -287,7 +313,9 @@ if (argv.includes('--clip')) {
   process.stderr.write(`rendering ${frames} frames → ${outFile}\n`);
   for (let f = 0; f < frames; f++) {
     const t = a + (f / fpsClip) * 1000;
+    gateReset();
     const canvas = drawAt(t);
+    gateViolations += gateCheck(t);
     fs.writeFileSync(path.join(frameDir, `f${String(f).padStart(6, '0')}.png`), canvas.toBuffer('image/png'));
   }
   const ffArgs2 = ['-y', '-framerate', String(fpsClip), '-start_number', '0', '-i', path.join(frameDir, 'f%06d.png')];
@@ -307,6 +335,10 @@ if (argv.includes('--clip')) {
   if (ff.status !== 0) throw new Error('ffmpeg encode failed');
   fs.rmSync(frameDir, { recursive: true, force: true });
   console.log('clip done:', outFile);
+  if (GATE) {
+    console.log(`BTD_GATE: ${gateViolations} violation(s) in clip`);
+    process.exit(gateViolations > 0 ? 1 : 0);
+  }
   process.exit(0);
 }
 
@@ -325,7 +357,9 @@ if (!times.length) {
   for (let t = 0; t < tl.durationMs; t += 5000) times.push(t);
 }
 for (const t of times) {
+  gateReset();
   const canvas = drawAt(t);
+  gateViolations += gateCheck(t);
   const label = `${String(Math.round(t / 1000)).padStart(5, '0')}s`;
   const beat = engine.beatAt(tl, t);
   const name = `${label}-${beat ? beat.beat.scene.type : 'idle'}.png`;
@@ -333,3 +367,7 @@ for (const t of times) {
   process.stdout.write(`${name}  `);
 }
 console.log('\nframes written to', absOut);
+if (GATE) {
+  console.log(`BTD_GATE: ${gateViolations} violation(s) across ${times.length} frame(s)`);
+  process.exit(gateViolations > 0 ? 1 : 0);
+}

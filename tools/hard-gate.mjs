@@ -61,7 +61,48 @@ console.warn = (...a) => {
   origWarn(...a);
 };
 
-const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, '.render-assets/tts/manifest.json'), 'utf8'));
+// REVIEW FIX QC-1 (clean-checkout gate): the gate crashed on any checkout
+// without the committed TTS cache — .render-assets/tts/manifest.json is not
+// in git, so the build-breaking gate never ran on CI/Kaggle. It now falls
+// back to the same synthetic word-count manifest the render harness uses,
+// so the gate is runnable from a clean clone. When the real cache exists it
+// is still preferred (entrance transients included).
+function syntheticManifest() {
+  const { SCRIPT } = engine;
+  const lines = {};
+  const splitSentences = (vo) => {
+    const out = [];
+    let cur = '';
+    for (const seg of String(vo ?? '').split(/(?<=[.!?])\s+/)) {
+      cur = cur ? `${cur} ${seg}` : seg;
+      if (/—\s|\u2014\s/.test(cur) && cur.length > 90) { out.push(cur.trim()); cur = ''; }
+    }
+    if (cur.trim()) out.push(cur.trim());
+    return out.filter(Boolean);
+  };
+  SCRIPT.forEach((ch, ci) => {
+    ch.beats.forEach((beat, bi) => {
+      splitSentences(beat.vo).forEach((txt, si) => {
+        const words = txt.split(/\s+/).filter(Boolean);
+        const dur = Math.max(900, Math.round(words.length * 340 + (/[.!?]$/.test(txt) ? 320 : 0)));
+        lines[`${ci}-${bi}-${si}`] = {
+          key: `${ci}-${bi}-${si}`,
+          durationMs: dur,
+          words: words.map((w, wi) => ({
+            t: Math.round((wi / words.length) * dur * 0.96),
+            d: Math.max(120, Math.round(dur / words.length)),
+            w,
+          })),
+        };
+      });
+    });
+  });
+  return { lines };
+}
+const manifestPath = path.join(ROOT, '.render-assets/tts/manifest.json');
+const manifest = fs.existsSync(manifestPath)
+  ? JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
+  : (() => { console.log('hard-gate: no TTS cache — synthetic word-count manifest'); return syntheticManifest(); })();
 const tl = engine.buildTimeline(manifest, 30);
 const canvas = createCanvas(1920, 1080);
 const ctx = canvas.getContext('2d');
