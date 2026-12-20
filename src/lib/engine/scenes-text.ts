@@ -1123,7 +1123,7 @@ export function scorecardScene(g: SceneCtx): void {
       // SAVE THIS chip sits at W*0.545 — the two printed over each other on
       // the save frame (1050s). The verdict right edge = chip.x - 48, the
       // row's own documented gutter.
-      ctx.fillText('A plan is finished when all five are true.', W * 0.955 - 140, footerY);
+      ctx.fillText('A plan is finished when all five are true.', W * 0.955 - 140, Math.max(footerY, 64));
       ctx.restore();
       registerText('scorecard-footer', W * 0.955 - 140 - 760, footerY - 34, 760, 46, true);
       declareOnScreenHeadline('a plan is finished when all five are true');

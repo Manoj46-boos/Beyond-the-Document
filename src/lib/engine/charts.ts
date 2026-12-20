@@ -65,6 +65,12 @@ export interface LineChartOpts {
   band?: { from: number; to: number; label: string };
   peakBand?: { from: number; to: number; label: string };
   showYAxis?: boolean;
+  /** R6 (frame review F-404 — THE FIGURE ON THE AXIS): draw the y labels
+   *  INSIDE the plot's left edge on quiet chips instead of outside it.
+   *  Scenes that stage the presenter in the left third (curveScene) had
+   *  his body and arm crossing the outside label band; inside labels keep
+   *  the axis readable and the figure corridor clean. */
+  axisInside?: boolean;
   gridLines?: number;
   lineWidth?: number;
   /** 100-JUDGE AUDIT (fix 5.7 — FEED-SCALE AXIS, report: chartTwin "axis
@@ -291,7 +297,22 @@ export function lineChart(ctx: CanvasRenderingContext2D, opts: LineChartOpts): v
       const axScale = opts.axisScale ?? 1;
       setFont(ctx, Math.round(TYPE_FLOOR * axScale), opts.axisWeight ?? 400);
       ctx.fillStyle = opts.axisColor ?? roomInk().inkFaint;
-      ctx.fillText(label(v), x - 14 * axScale, gy);
+      if (opts.axisInside) {
+        // R6 (F-404): labels live inside the plot on quiet chips — the
+        // figure corridor outside the plot stays clear, the axis reads.
+        const lw = ctx.measureText(label(v)).width;
+        const iy = gy;
+        ctx.save();
+        ctx.fillStyle = 'rgba(10, 14, 22, 0.55)';
+        roundRect(ctx, x + 8, iy - Math.round(TYPE_FLOOR * axScale) - 6, lw + 20, Math.round(TYPE_FLOOR * axScale) + 14, 8);
+        ctx.fill();
+        ctx.restore();
+        registerText(`lineChart:ylabel-in-${Math.round(v)}`, x + 8, iy - Math.round(TYPE_FLOOR * axScale) - 6, lw + 20, Math.round(TYPE_FLOOR * axScale) + 14);
+        ctx.textAlign = 'left';
+        ctx.fillText(label(v), x + 18, iy);
+      } else {
+        ctx.fillText(label(v), x - 14 * axScale, gy);
+      }
     }
   }
   void gridLines;

@@ -5,7 +5,7 @@
  * grain, vignette, and the global light fades.
  */
 
-import { clamp01, easeInQuad, easeInOutSine, easeOutCubic } from './easing';
+import { clamp01, easeInQuad, easeInOutSine, easeOutCubic, hashStr } from './easing';
 import { PALETTE, paintBg, rgba, FONT_DISPLAY, FONT_UI, drawRoomRail, drawChapterRoom, getRoomFamily, setRoomFamily, setWashChapter, setRoomLook, setNeutralTint } from './theme';
 import { drawGrain, lightVignette, bokehField, scalePunch, camState, guardCamState, kWipe, fgBokeh, dofPass, chapterAccent, drawK3D, logEvent, setEventClock } from './effects';
 import { drawParticles, emitterKindFor } from './particles';
@@ -324,7 +324,9 @@ function cameraV2(
   /** E1 (Frame Audit — SEAM DAMPENER): mid-beat re-split groups run their
    *  entry amplitudes at 30% — a 300ms camera re-settle mid-sentence was
    *  motion with no narrative event attached. */
-  resplit = false
+  resplit = false,
+  /** R13 (X2): the beat's index — the drift phase seeds per beat. */
+  beatIdx = 0
 ): void {
   const p = clamp01(gt / Math.max(1, groupDur));
   // scenes that present a single subject push in; comparison scenes pull out
@@ -415,8 +417,15 @@ function cameraV2(
   // arbitration sweep measured the wider 68 crossing it by exactly 16px),
   // camY eases 32 → 30, and the perceptible-motion duty rides the trucks,
   // the guaranteed walks, the mid-scene reframe and the scene events.
-  let camX = Math.sin(gt / 6100) * 52 * driftK;
-  let camY = Math.cos(gt / 7600) * 30 * driftK;
+  // R13 (X2 — THE PER-BEAT CAMERA SEED): the drift's PHASE was global —
+  // every scene breathed from the same sine, so consecutive beats opened on
+  // near-identical camera paths (the repetition read the user measured at
+  // 60-80% similar frames). Each beat now seeds the drift phase from
+  // (sceneKey, beatIndex): same certified amplitudes and periods (the
+  // guard envelope is untouched), a different path per beat.
+  const beatVarSeed = hashStr(String(sceneKey) + ':' + beatIdx) * Math.PI * 2;
+  let camX = Math.sin(gt / 6100 + beatVarSeed) * 52 * driftK;
+  let camY = Math.cos(gt / 7600 + beatVarSeed * 1.7) * 30 * driftK;
   // AUDIT-2 / §10.3 (report Phase 2): THE WHIP-TRUCK — every scene-group
   // entry lands with a fast 300ms camera settle from a displaced start
   // (~40px horizontal + a 3px drop), direction alternating by group
@@ -651,10 +660,11 @@ function cameraV2(
       // (perched side hosts, the close-up outro) still get a visible exit,
       // never a dead hold; walkable hosts compound the walk on top.
       if (exitStyle === 3) {
-        // U7: mirrored editorial groups hold their exit — the walk-out would
-        // carry a right-side host back THROUGH the left reading column (the
-        // guard's host-vs-content class). The chapterEntry iris covers the cut.
-        charExit = sceneType === 'host' && hostGroupMirrored(sceneKey, chapterIdx) ? 0 : e;
+        // R15 (F-1003): mirrored editorial groups now WALK OUT through the
+        // host's own edge (scenes-host walks a right-side mirrored host to
+        // the right, clear of the left reading column) — the suppression
+        // is retired and the exit rotation covers every group again.
+        charExit = e;
         camX -= 26 * easeInQuad(exitP);
         camScale *= 1 - 0.012 * exitP;
       }
@@ -826,6 +836,7 @@ export function drawFrame(
       family: familyOf(sceneType),
       t,
       chapter: beat.chapter,
+      beatIndex: beat.beatIndex,
     });
   }
   // v8: this chapter's ambient tone rides the background wash
@@ -955,7 +966,7 @@ export function drawFrame(
   const allGroups = groupsFor(tl);
   const groupIdx = allGroups.indexOf(group);
   cameraV2(ctx, gt, groupDur, beat.beat.scene.type, beat.chapter, groupIdx, beat.beat.scene.sceneKey,
-    groupIdx === allGroups.length - 1, group.resplit === true);
+    groupIdx === allGroups.length - 1, group.resplit === true, beat.beatIndex);
   // 1-2% scale punch that decays over 160ms right after each hard cut
   // PANEL-12 / P2-3 (report §14.3): bigText and stampCard land the film's
   // loudest words — their punch amplifies 0.035 → 0.05 so the cut itself
@@ -989,12 +1000,25 @@ export function drawFrame(
     (beat.beat.scene.type === 'bigText' || beat.beat.scene.type === 'stampCard') && gt < 66
       ? Math.sin((gt / 66) * Math.PI)
       : 0;
-  if (slamGhost > 0.02) {
+  // R31 (F-1401 — THE SMEAR EXTENDS TO THE WHIP): the 2-frame ghost lived
+  // only on statement slams; every whip-truck entry (90px / 240-380ms)
+  // stepped across frames with no in-between — the OLED strobe class the
+  // render role flagged. The ghost now rides the whole whip settle: alpha
+  // decays on the whip curve, offset follows the whip's own direction at
+  // a fraction of its travel. Cost: one extra scene draw on ~3 frames per
+  // group entry (~+3% on entries, nothing on holds).
+  const whipDurL = beat.chapter % 2 === 0 ? 240 : 380;
+  const whipGhost = gt < whipDurL && !group.resplit && groupDur > 1400
+    ? Math.sin(Math.PI * clamp01(gt / whipDurL))
+    : 0;
+  const ghostP = Math.max(slamGhost, whipGhost * 0.5);
+  if (ghostP > 0.02) {
     const gEnabled = guardRef.enabled;
     guardRef.enabled = false;
     ctx.save();
-    ctx.globalAlpha = 0.45 * slamGhost;
-    const gx = (groupIdx % 2 === 0 ? 1 : -1) * 10 * slamGhost;
+    ctx.globalAlpha = 0.45 * ghostP;
+    const whipDir = (groupIdx % 2 === 0 ? 1 : -1) * AMP.whipPx;
+    const gx = (groupIdx % 2 === 0 ? 1 : -1) * 10 * slamGhost + whipDir * 0.35 * whipGhost;
     ctx.translate(gx, 0);
     try {
       g.chapterTone = chapterTone;
@@ -1094,7 +1118,14 @@ export function drawFrame(
   }
   {
     const rf = getRoomFamily();
-    if (rf) {
+    // R23 (U7/F-102 — THE CHROME DIET): the rail chips rode EVERY family —
+    // on data frames they duplicated the chart's own kicker line (the
+    // sweep counted 4-6 fixed text blocks per data frame). The rail now
+    // draws on host/statement rooms only; data rooms carry their kicker
+    // inside the chart block, and the fixed-chrome count per frame drops
+    // to the watermark + source tag + caption pill.
+    const sceneFamily = familyOf(beat.beat.scene.type);
+    if (rf && sceneFamily !== 'data') {
       ctx.save();
       if (chromeA < 1) ctx.globalAlpha = chromeA;
       drawRoomRail(ctx, 1920, 1080, rf, opts.channelName);
@@ -1231,17 +1262,13 @@ export function drawFrame(
       }
     }
       const enterP = clamp01(gt / 140);
-      // UPGRADE KIT R8 (audit S9 — THE CUT THAT DIPS): the 140ms arrival
-      // breath sat at 0.10 ink-navy over every hard cut — a visible dip on
-      // cuts meant to punch (the Kurzgesagt cut-rhythm benchmark keeps
-      // transition frames at full value). Halve it: still softens jaggies,
-      // no longer reads as a flicker. Same for the chapter-boundary data
-      // veil: 0.22 -> 0.12 (the exit truck carries the transition).
-      // F19 (visual review — NO BUFFERING READ): the dip halves again
-      // (0.045 -> 0.022) — combined with the 280ms statement release the
-      // cut into a statement no longer opens as a dark near-empty frame.
-      white = Math.max(white, 0.022 * (1 - enterP));
-    if (white > 0.004) {
+      // R17 (F-1502 — THE CUT DIP RETIRES): the arrival breath sat at 0.022
+      // ink-navy on every hard cut — a 1-frame flicker class on OLED the
+      // compositor role flagged. Zero-dip cuts are the premium default: the
+      // whip-truck settle carries the transition; the veil layer keeps its
+      // chapter-boundary and exit caps (those are composed exits, not dips).
+      void enterP;
+      if (white > 0.004) {
       ctx.save();
       ctx.globalAlpha = white;
       ctx.fillStyle = '#0E1420'; // ink-navy dip (kept minimal by the R8 caps)
@@ -1284,7 +1311,13 @@ export function drawFrame(
       // under the card: the scene dims to a hint instead of showing type
       // through glass. Benchmark: chapter cards are the film's pause —
       // zero competing type (review Part 1 role 10).
-      const veilA = clamp01(cct / 260) * clamp01((cc.endMs - t) / 380);
+      // R18 (F-1603 — THE ENTRANCE UNDER THE CARD): the arriving scene's
+      // first ~900ms played under the dark veil, so its designed entrance
+      // (walks, chart draw-ons) read as a tail after the cut. The veil now
+      // releases over the card's last 700ms — the arriving content is
+      // already at ~70% ink as the card clears, and the entrance's first
+      // half is visible through the clearing plate instead of hidden.
+      const veilA = clamp01(cct / 260) * clamp01((cc.endMs - t) / 700);
       if (veilA > 0.01) {
         ctx.save();
         ctx.globalAlpha = veilA;

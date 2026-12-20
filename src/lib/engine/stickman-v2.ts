@@ -414,8 +414,13 @@ function drawMouthV2(
       case 'C': // wide-open register (EH)
       case 'H': // wide-open register (AH) — full jaw drop
         {
-          const rw = w * (viseme === 'H' ? 0.9 : 1.0);
-          const rh = h * (viseme === 'H' ? 1.05 : 0.8) * jawX;
+          // R8 (F-902 — THE GASP READ): at the hero face boost the C/H
+          // register reached ~17×11.5 local (≈43×29 screen px) — a wide
+          // dark oval that stills read as shouting. The register caps at
+          // 13×7.2 local: speech stays the face's third mass at every
+          // faceScale, articulation intact.
+          const rw = Math.min(w * (viseme === 'H' ? 0.9 : 1.0), 13);
+          const rh = Math.min(h * (viseme === 'H' ? 1.05 : 0.8), 7.2) * jawX;
           ctx.fillStyle = col;
           ctx.beginPath();
           ctx.ellipse(mx, MY, rw, rh, 0, 0, Math.PI * 2);
@@ -475,7 +480,9 @@ function drawMouthV2(
   if (talk > 0.85) {
     // the round "O" — peak openness: C1 caps it (width floor 13, aspect
     // 0.85) so even the peak open mouth stays the face's SECOND mass.
-    const w = Math.min(wFloor + 1, 7 + (talk - 0.85) * 6);
+    // R8 (F-902): width caps at 14 — the hero face boost no longer
+    // scales the round-O past the third-mass law.
+    const w = Math.min(14, wFloor + 1, 7 + (talk - 0.85) * 6);
     ctx.fillStyle = col;
     ctx.beginPath();
     // C10 (creative audit): the round-O register flattens (aspect 0.85 → 0.6)
@@ -490,9 +497,11 @@ function drawMouthV2(
     ctx.fill();
   } else if (talk > 0.55) {
     // wide-open articulate jaw — C1: height formula 5+20Δ → 4.5+9Δ (the
-    // peak open mouth drops from ~14 to ~8 rig units).
-    const w = Math.max(wFloor, 7.5 + talk * 3);
-    const h = (4.5 + (talk - 0.55) * 9) * jawX;
+    // peak open mouth drops from ~14 to ~8 rig units). R8 (F-902): the
+    // wide-open register caps at 7.4 local height × 15 width so the
+    // 1.28 face boost cannot print the gasp oval.
+    const w = Math.min(15, Math.max(wFloor, 7.5 + talk * 3));
+    const h = Math.min(7.4, (4.5 + (talk - 0.55) * 9) * jawX);
     ctx.fillStyle = col;
     ctx.beginPath();
     ctx.ellipse(mx, MY, w, h, 0, 0, Math.PI * 2);
@@ -1607,13 +1616,19 @@ export function groundShadowV2(
   if (rot !== 0) ctx.rotate(rot);
   // the ambient ring — the soft outer claim on the floor (kept, smaller)
   // 100-JUDGE REPORT fix C2: shadow mass deepens (ambient 0.45 → 0.52).
-  const g = ctx.createRadialGradient(-4 + skewX, 4, 6, -4 + skewX, 4, 88);
+  // R19 (F-1301 — THE SHADOW FOLLOWS THE KEY): the ambient ring's offset
+  // was a nominal -4 — visually centered, reading as a pasted decal under
+  // a key that sits upper-RIGHT. The ring now offsets -14 local (~36px
+  // screen at the hero rig): the soft mass clearly falls lower-left, the
+  // crisp contact line stays under the feet — one consistent light logic
+  // with the caption pill's own re-vectorized shadow (§7-D4).
+  const g = ctx.createRadialGradient(-14 + skewX, 4, 6, -14 + skewX, 4, 88);
   g.addColorStop(0, rgba(PALETTE.shadow, 0.52));
   g.addColorStop(0.5, rgba(PALETTE.shadow, 0.17));
   g.addColorStop(1, rgba(PALETTE.shadow, 0));
   ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.ellipse(-4 + skewX, 7, 86, 17, 0, 0, Math.PI * 2);
+  ctx.ellipse(-14 + skewX, 7, 86, 17, 0, 0, Math.PI * 2);
   ctx.fill();
   // the CRISP contact line — the tight dark line the K's shadow already
   // has, right under the feet (±40px): the anchor that kills the float.
@@ -3507,16 +3522,19 @@ export function drawStickmanV2(
       // F-9.2 (visual review — THE UNLABELED SECOND NUMBER): the held card
       // showed a bare value beside the hero's active number — two numbers,
       // no hierarchy (the pe-methods frame read "35% + 37%" with no
-      // relationship). The held card is the DECK'S NEXT stat, so it now
-      // says so: a gold 'NEXT' kicker above the value, at the label floor
-      // in screen terms (20 rig units ≈ 34px at the 1.7 working rig).
-      ctx.font = '800 20px Inter, sans-serif';
-      ctx.fillStyle = rgba(PALETTE.gold, 0.9);
+      // relationship). The held card is the DECK'S NEXT stat, so it says so.
+      // UPGRADE R3 (independent review fix, tested): the value first, the
+      // kicker in the gold band ABOVE it — the shipped stack printed the
+      // value under the empty gold band and 'NEXT' under the value, so the
+      // plate read bottom-up ("$10M NEXT" as one garbled string, verified
+      // at 101s). Read order is now band-kicker → value.
+      ctx.font = '800 14px Inter, sans-serif';
+      ctx.fillStyle = 'rgba(35, 28, 16, 0.9)';
       ctx.textAlign = 'left';
-      ctx.fillText('NEXT', 6, 42);
+      ctx.fillText('NEXT', 9, -12);
       ctx.font = '800 24px Inter, sans-serif';
       let vSize = 24;
-      while (vSize > 14 && ctx.measureText(r.holdCardData.value).width > 52) {
+      while (vSize > 14 && ctx.measureText(r.holdCardData.value).width > 56) {
         vSize -= 1;
         ctx.font = `800 ${vSize}px Inter, sans-serif`;
       }

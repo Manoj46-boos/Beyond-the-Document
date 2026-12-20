@@ -273,8 +273,11 @@ export const INK_WORKING = {
  *  Benchmark: After Skool — drawn-line consistency at every camera
  *  distance; the outfit's own 3.2px ink-contour language. */
 export const INK_RIM = {
-  near: 'rgba(32,38,47,0.85)',
-  rim: 1.5,
+  near: 'rgba(32,38,47,0.92)',
+  // R11 (F-301/F-703): 1.5 -> 1.9 local — at the 2.55 hero rig the rim now
+  // measures ~4.8px screen, matching the head's own ink contour; the
+  // forearm-over-shirt seam finally reads as drawn linework at every rig.
+  rim: 1.9,
   far: 'rgba(32,38,47,0.45)',
 } as const;
 

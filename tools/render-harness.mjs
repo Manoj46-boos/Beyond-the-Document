@@ -80,8 +80,13 @@ function gateCheck(tMs) {
   // INFORMATIONAL: floor counts — fit loops legitimately probe sub-floor
   // sizes before settling at the floor (nothing sub-floor ever ships), so
   // counting them would false-fail every full-film render.
+  // R30 (U9): the gate now also counts dropped-text truncations (F-1702)
+  // and camera-edge crossings (F-1701, the collision guard's 'edge' class)
+  // as fatal — the shipped-defect classes become unshippable.
   const n = engine.drainPoseLawViolations().length
-    + engine.drainDupValueViolations().length;
+    + engine.drainDupValueViolations().length
+    + (engine.drainTruncations ? engine.drainTruncations().length : 0)
+    + (engine.collectViolations ? engine.collectViolations().filter((v) => v.kind === 'edge').length : 0);
   const floors = engine.floorViolationCount();
   if (n > 0) console.log(`\n[BTD_GATE] ${n} fatal violation(s) at t=${tMs}ms (${floors} floor probes, informational)`);
   else if (floors > 0) console.log(`[BTD_GATE] ${floors} floor probe(s) at t=${tMs}ms (informational)`);
@@ -326,6 +331,9 @@ if (argv.includes('--clip')) {
   }
   ffArgs2.push(
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
+    // R32 (F-1402): grain at encode — dither for the dark navy fields
+    // (banding insurance) so the codec's bits go to readability, not noise.
+    '-vf', 'noise=alls=6:allf=t',
     ...(mixWav ? ['-c:a', 'aac', '-b:a', '256k', '-shortest'] : []),
     // H1: the frame-directory encode path carries +faststart too
     '-movflags', '+faststart',

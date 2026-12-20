@@ -17,7 +17,8 @@ import { Stickman, walkIn, POSES, blendPose, type Pose } from './stickman';
 import { drawStickmanV2, talkAt } from './stickman-v2';
 import { qcDrawValue } from './qc';
 import { tracePoint } from './upgrade/contact'; // U-03: the chart-follow verb
-import { registerRect as registerRectSafe, registerText, declareHostContact } from './collision';
+import { registerRect as registerRectSafe, registerText, declareHostContact, resolveFigureClash } from './collision';
+import { noteTruncation } from './theme';
 import { registerFigure } from './scale-law';
 import { declareOnScreenHeadline, type SceneCtx } from './scene-context';
 import { paintBg, scenePlate, chapterFamily, setRoomLook } from './theme';
@@ -120,7 +121,7 @@ function fitShrink(
  */
 function steward(
   g: SceneCtx,
-  x: number,
+  xIn: number,
   opts: {
     gesture?: string;
     scale?: number;
@@ -165,6 +166,13 @@ function steward(
   // The MARK moves up, never the figure down: the wrapper clamps every data
   // room's ground to 0.705H — inside the floor plane, feet clear of captions.
   const groundY = Math.min(opts.groundY ?? H * 0.68, H * 0.705);
+  // R7 (X-1 — THE FIGURE ON THE TEXT LAW): the data rooms resolve the mark
+  // against every reading-text rect already registered this frame, so the
+  // steward can never ship standing on axis labels, chip rows or card text.
+  const x = resolveFigureClash(
+    xIn, 105 * (scale / 1.9), groundY - 340 * scale, groundY,
+    { dir: xIn < W * 0.5 ? 'left' : 'right' }
+  );
   const look = opts.look ?? 0.72;
   // A2/U6 (STAGING VERB ROTATION — market review §2.2): the side steward
   // shipped ONE verb (stand left, present) across ~25 data beats — the
@@ -600,6 +608,34 @@ export function statCardsScene(g: SceneCtx): void {
         roundRect(ctx, sx2 + 8, sy2 + 10, heroW - 16, 64, 24);
         ctx.fill();
         ctx.restore();
+        // UPGRADE R2 (independent review fix, tested): the bare niche still
+        // read as an EMPTY CARD at feed scale (the 101s render verified the
+        // "layout not finished loading" read survived the recess). The slot
+        // now carries the held card's LABEL in a dim marginal register —
+        // the value stays exclusive to the held card (A10 kept), the slot
+        // reads as an intentional demoted annotation, never as dead glass.
+        const nlA = clamp01((ct - 700) / 500) * 0.8;
+        if (nlA > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = nlA;
+          ctx.textAlign = 'left';
+          ctx.strokeStyle = rgba(PALETTE.gold, 0.4);
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(sx2 + 44, sy2 + 74);
+          ctx.lineTo(sx2 + 108, sy2 + 74);
+          ctx.stroke();
+          setFont(ctx, 38, 500, FONT_UI);
+          ctx.fillStyle = rgba(PALETTE.inkSoft, 0.85);
+          const nls = wrapText(ctx, String(cards[1]?.label ?? ''), heroW - 96, 38, 500);
+          nls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, sx2 + 44, sy2 + 128 + li * 50));
+          if (nls.length > 3) {
+            setFont(ctx, 30, 600, FONT_UI);
+            ctx.fillStyle = rgba(PALETTE.goldInk, 0.75);
+            ctx.fillText('— presented on stage', sx2 + 44, sy2 + 128 + 3 * 50);
+          }
+          ctx.restore();
+        }
       }
       return;
     } // U-KIT5: slot replaces the bare return (A10 rule kept — no duplicated facts)
@@ -856,13 +892,19 @@ export function barsCompareScene(g: SceneCtx): void {
   // quarter and left ~60% of the frame empty (the one-bright-mass law
   // needs a bright mass WORTH owning the frame).
   const midBars = !fewBars && bars.length <= 5;
+  // R13b (X2/F-1002 — THE RUN VARIANT): consecutive barsCompare runs keyed
+  // the same layout twice (the 100-125s strip read as one held scene). Each
+  // RUN now flips its vertical anchor (chart band ±0.05H on 3+-row charts)
+  // and its stagger direction by the run's own hash — consecutive runs of
+  // the same scene type open on visibly different compositions.
+  const runFlip = hashStr(String(g.beat.scene.sceneKey ?? '')) < 0.5;
   const barTrack = fewBars ? 46 : midBars ? 38 : 34;
   // FLAW-5 (visual audit — THE 7-ROW CRAM): the 0.44H band gave a 7-row
   // chart a 67.9px pitch against ~76px of per-row content (38px label band +
   // 34px track) — every label sat inside the row above's fill. The band
   // widens (0.215H top / 0.525H span → 81px pitch at 7 rows) so label and
   // track clear each other with air; source tag and caption zone untouched.
-  const topY = fewBars ? H * 0.40 : H * 0.235; // F14: air under the title
+  const topY = fewBars ? H * 0.40 : H * (0.235 + (runFlip && !midBars ? 0.05 : runFlip ? 0.03 : 0)); // F14: air under the title · R13b: per-run anchor flip
   // F-11: mid-bars widen the chart block and shift it center-right
   if (midBars) {
     x0 = W * 0.30;
@@ -890,7 +932,9 @@ export function barsCompareScene(g: SceneCtx): void {
   // top-down. The shipped grammar always dealt row 0 first with the same
   // 320ms pitch, so the two chart chapters read as the same animation
   // twice (review §Role 4). Same durations, opposite direction.
-  const barDir = (g.chapterIdx ?? 0) % 2 === 1 ? -1 : 1;
+  // R13b: the direction keys to (chapter + run hash) so two runs inside one
+  // chapter still alternate.
+  const barDir = ((g.chapterIdx ?? 0) + (runFlip ? 1 : 0)) % 2 === 1 ? -1 : 1;
 
   bars.forEach((b, i) => {
     // B9/U12b (LABELS NEVER FLOAT ALONE): the TRACK now leads the fill by
@@ -1237,23 +1281,41 @@ export function splitNumbersScene(g: SceneCtx): void {
   if (isPunch) {
     const a = clamp01((t - 200) / 450);
     if (a > 0) {
-      // a quiet plate behind the thesis so it reads over the dimmed panels
+      // R4 FIX (frame review F-402 — THE PLATE NARROWER THAN ITS TEXT): the
+      // shipped plate was a fixed W*0.37 while the 88px serif measured
+      // ~810px — both plate edges cut through the thesis glyphs (216s).
+      // The plate now MEASURES the text and wraps it: serif shrinks to the
+      // camera-safe center span, the plate follows the measured width, and
+      // the gold sub fits under the same roof.
+      setFont(ctx, 88, 800, FONT_DISPLAY);
+      let thSize = 88;
+      const maxSpan = W * 0.52;
+      while (thSize > 56 && ctx.measureText('The gap is the thesis.').width > maxSpan) {
+        thSize -= 2;
+        setFont(ctx, thSize, 800, FONT_DISPLAY);
+      }
+      const thW = ctx.measureText('The gap is the thesis.').width;
+      setFont(ctx, 44, 600, FONT_UI);
+      const subW = Math.min(ctx.measureText('who receives is solved — who runs is not').width, maxSpan);
+      const plateW = Math.max(thW, subW) + 130;
+      const plateH = 232;
       ctx.save();
       ctx.globalAlpha = a * 0.30; // R3: panels are numeral-only now — the quiet plate drops one register
       ctx.fillStyle = 'rgba(10,14,22,0.72)';
-      roundRect(ctx, W * 0.315, H * 0.40, W * 0.37, 170, 22);
+      roundRect(ctx, W / 2 - plateW / 2, H * 0.40 - 34, plateW, plateH, 22);
       ctx.fill();
       ctx.restore();
       ctx.save();
       ctx.globalAlpha = a;
       ctx.textAlign = 'center';
-      setFont(ctx, 88, 800, FONT_DISPLAY);
+      setFont(ctx, thSize, 800, FONT_DISPLAY);
       ctx.fillStyle = PALETTE.inkDeep;
       ctx.fillText('The gap is the thesis.', W / 2, H * 0.475);
       setFont(ctx, 44, 600, FONT_UI);
       ctx.fillStyle = PALETTE.goldInk;
       ctx.fillText('who receives is solved — who runs is not', W / 2, H * 0.555);
       ctx.restore();
+      registerText('vs-punch-thesis', W / 2 - plateW / 2, H * 0.40 - 34, plateW, plateH);
       declareOnScreenHeadline('the gap is the thesis');
       if (t < 700) microShake(t, 200);
     }
@@ -1286,6 +1348,7 @@ export function curveScene(g: SceneCtx): void {
     x: xL, y: yT, w: cw, h: chh,
     series: [{ name: '% complete', points: pts, tone: 'down', area: true }],
     p, t, yFormat: 'pct', showYAxis: true, gridLines: 6, // F15: committed grid
+    axisInside: true, // R6 (F-404): labels inside the plot — the steward's left-third corridor stays clear of the axis band
     axisScale: 1.15, axisWeight: 600, axisColor: 'rgba(195,201,212,0.95)',
     xLabels: [ // F15: the x-axis the chart never had (the completion arc the VO narrates)
       { at: 0, label: 'documents', anchor: 'start' as const },
@@ -1335,14 +1398,14 @@ export function curveScene(g: SceneCtx): void {
     ctx.save();
     ctx.globalAlpha = stA;
     ctx.textAlign = 'center';
-    const size = lines.length >= 3 ? 52 : 60;
+    const size = lines.length >= 3 ? 52 : 54;
     lines.forEach((ln, i) => {
       setFont(ctx, size, 800, FONT_DISPLAY);
       ctx.fillStyle = i === lines.length - 1 ? PALETTE.goldDisplay : PALETTE.inkDeep;
       // U5 iterate: baselines 0.585/0.645/0.705H — every line clears the
       // chart above AND the caption pill band below (the shipped 0.76H+
       // stack printed the text over the chart fill and under the pill).
-      ctx.fillText(ln, W * 0.60, H * 0.585 + i * size * 1.18);
+      ctx.fillText(ln, W * 0.60, H * 0.625 + i * size * 1.18);
     });
     // BUG-TEXT: the underline IS the entrance — one 460ms gold sweep under
     // the settled line (motion without a second text layer at any alpha).
@@ -1355,8 +1418,8 @@ export function curveScene(g: SceneCtx): void {
         ctx.lineWidth = 4;
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(W * 0.60 - uw3 / 2, H * 0.585 + (lines.length - 1) * size * 1.18 + 46);
-        ctx.lineTo(W * 0.60 + uw3 / 2, H * 0.585 + (lines.length - 1) * size * 1.18 + 46);
+        ctx.moveTo(W * 0.60 - uw3 / 2, H * 0.625 + (lines.length - 1) * size * 1.18 + 46);
+        ctx.lineTo(W * 0.60 + uw3 / 2, H * 0.625 + (lines.length - 1) * size * 1.18 + 46);
         ctx.stroke();
       }
     }
@@ -1434,21 +1497,37 @@ export function pieChartScene(g: SceneCtx): void {
   // to the donut's outer rim at 8 o'clock (the steward's side) — the
   // fingertip kisses the ring's edge without the forearm crossing the
   // chart mass (the 4:05 defect).
-  steward(g, W * 0.15, {
+  // R12 (U3/F-802 — THE REACH LAW AT THE DONUT): the shipped staging put
+  // the touch target 308px from the shoulder while the 1.8 rig's arm reach
+  // is ~194px — the fingertip physically could not land (the 255s frame:
+  // hand floating in space below the ring). The steward closes to the
+  // ring's 9 o'clock rim: x 0.15W -> 0.22W, ground 0.70H -> 0.665H, and
+  // the touch target moves to the nearest rim point (shoulder->target
+  // ~146px, inside reach with margin). The fingertip now lands ON the
+  // wedge edge; the body column stays clear of the donut mass.
+  steward(g, W * 0.22, {
     scale: 1.8,
-    groundY: H * 0.70,
+    groundY: H * 0.665,
     look: 0.72,
     walkFrom: g.sceneT < 1400 ? W * 0.02 : undefined, // F-S5: one walk per RUN — beats 2..n open on his mark
     walkMs: 1100,
-    pointAt: { x: cx - r * 0.94, y: cy + r * 0.34, w: r * 0.20, h: r * 0.20, touch: true, hand: 'point' },
+    pointAt: { x: cx - r, y: cy + 6, w: r * 0.20, h: r * 0.20, touch: true, hand: 'point' },
   });
 
   // U-06 + F17 (visual review): the novelty ring fires in the empty upper-
   // left field beside the donut — never centered on the chart.
   heroRing(g, cx - r * 1.12, cy - r * 0.62, r * 0.42);
   // the legend — value-forward rows on the right
-  const lx = W * 0.60;
+  // UPGRADE R1 (independent review fix, tested): the legend wrapped to the
+  // DESIGN bound (x ≤ 1880) but this scene rides the ch2 hero push (+10%)
+  // and the ±52px drift — at the push's peak the widest line printed past
+  // the frame edge and clipped mid-word ("trus|", "prepare|", verified on
+  // the 255s render). The legend now wraps to the CAMERA-SAFE right edge:
+  // the widest line's screen x stays inside the frame at the worst camera.
+  const lx = W * 0.56;
   const total = slices.reduce((n, x) => n + x.value, 0);
+  // CAM_SAFE_R: 960 + (x−960)·1.12 + 52 ≤ 1920 ⇒ x ≤ 1757 — round down.
+  const CAM_SAFE_R = W - 170;
   slices.forEach((sl, i) => {
     const la = clamp01((t - 600 - i * 340) / 420);
     if (la <= 0) return;
@@ -1474,13 +1553,19 @@ export function pieChartScene(g: SceneCtx): void {
     ctx.fillStyle = PALETTE.inkDeep;
     ctx.textAlign = 'left';
     ctx.fillText(`${sl.value}%`, lx + 52, ly + 10);
-    // the label — S15: the 42/38px read-band attempts clipped the widest
-    // line at the frame edge in the round-2 panel review; reverted to the
-    // shipped 36px with its proven bound (stride keeps the S15 breathing).
+    // the label — R1: the bound is the camera-safe edge, not the frame edge
     setFont(ctx, 36, 500, FONT_UI);
     ctx.fillStyle = PALETTE.inkSoft;
-    const ls = wrapText(ctx, sl.label, W - 40 - (lx + 262), 36, 500);
-    ls.slice(0, 3).forEach((ln, li) => ctx.fillText(ln, lx + 262, ly - 6 + li * 42));
+    const ls = wrapText(ctx, sl.label, CAM_SAFE_R - (lx + 262), 36, 500);
+    if (ls.length > 3) noteTruncation('pie:' + sl.label);
+    ls.slice(0, 3).forEach((ln, li) => {
+      ctx.fillText(ln, lx + 262, ly - 6 + li * 42);
+      // R28 (U9/F-1701 — THE LEGEND REGISTERS): the clipped-legend defect
+      // shipped because the guard never saw these rects — they were drawn,
+      // never registered. Registration makes the camera-edge gate enforce
+      // the camera-safe bound forever (a future bound regression fails CI).
+      registerText(`pie:legend-${i}-${li}`, lx + 262, ly - 30 + li * 42, Math.min(ctx.measureText(ln).width, CAM_SAFE_R - (lx + 262)), 42);
+    });
     ctx.restore();
   });
 
@@ -2370,6 +2455,62 @@ export function stateMapScene(g: SceneCtx): void {
   // sits behind the chips — the analyst's map table the VO narrates. Text
   // legibility unchanged: the band never crosses reading text (the plates
   // draw over it at their own fill).
+  // R25 (F-1103/F-202 — THE MAP DRAWS A MAP): the board shipped as cards on
+  // a desk plane — the narration promises geography ("state law does not
+  // follow federal law", Manhattan vs Miami) and the scene name says map.
+  // A simplified contiguous-US silhouette now sits BEHIND the desk plane,
+  // with numbered position dots for the four hero states at their true
+  // relative geography (WA/OR northwest, NY/MA northeast) — the plates stay
+  // in a readable row, the landmass carries the geography. Sub-contention
+  // register; no leader lines to misparse.
+  {
+    const usA = clamp01((t - 260) / 600);
+    if (usA > 0) {
+      ctx.save();
+      ctx.globalAlpha = usA;
+      const ux = W * 0.255, uy = H * 0.215, uw = W * 0.70, uh = H * 0.42;
+      const P = (px: number, py2: number): [number, number] => [ux + px * uw, uy + py2 * uh];
+      const outline: [number, number][] = [
+        [0.02, 0.18], [0.10, 0.14], [0.55, 0.10], [0.60, 0.16], [0.66, 0.10],
+        [0.72, 0.14], [0.88, 0.04], [0.92, 0.10], [0.88, 0.22], [0.84, 0.32],
+        [0.80, 0.52], [0.76, 0.55], [0.74, 0.46], [0.62, 0.44], [0.52, 0.46],
+        [0.46, 0.58], [0.40, 0.60], [0.38, 0.48], [0.28, 0.42], [0.16, 0.38],
+        [0.06, 0.30], [0.0, 0.22],
+      ];
+      ctx.fillStyle = rgba('#31405F', 0.52);
+      ctx.beginPath();
+      outline.forEach(([px, py2], i) => {
+        const [ax, ay] = P(px, py2);
+        if (i === 0) ctx.moveTo(ax, ay); else ctx.lineTo(ax, ay);
+      });
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.52);
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      // the four hero states at their true relative geography, numbered to
+      // match the plate row order (OR=1, MA=2, NY=3, WA=4 as shipped)
+      const dots: Array<[number, number, string]> = [
+        [0.06, 0.24, '1'], [0.84, 0.10, '2'], [0.74, 0.14, '3'], [0.08, 0.16, '4'],
+      ];
+      for (const [px, py2, n] of dots) {
+        const [ax, ay] = P(px, py2);
+        ctx.beginPath();
+        ctx.arc(ax, ay, 18, 0, Math.PI * 2);
+        ctx.fillStyle = rgba(PALETTE.gold, 0.78);
+        ctx.fill();
+        ctx.strokeStyle = rgba(PALETTE.goldDisplay, 0.8);
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        setFont(ctx, 26, 800, FONT_UI);
+        ctx.fillStyle = '#20262F';
+        ctx.textAlign = 'center';
+        ctx.fillText(n, ax, ay + 9);
+      }
+      ctx.restore();
+      registerRectSafe('stateMap:us', ux, uy, uw, uh);
+    }
+  }
   {
     const deskA = clamp01((t - 200) / 500);
     if (deskA > 0) {

@@ -480,8 +480,20 @@ export class Stickman {
         const ROTATE_MS = 1500;
         const stRaw = opts.sentenceT ?? 1e9;
         const gSlot = Math.floor(Math.max(0, stRaw) / ROTATE_MS);
-        const idx0 = Math.min(list.length - 1, Math.floor(hashStr(String(opts.sentenceId)) * list.length));
-        const poseForSlot = (k: number): Pose => POSES[list[(idx0 + k) % list.length]];
+        // R9 (F-903 — THE NO-REPEAT LAW): the sentence seed could hash two
+        // consecutive sentences to the same list slot — the same gesture
+        // sequence twice in a row (the panel's metronome read, in
+        // miniature). The start slot now defers to the previous sentence's
+        // slot: a hash collision steps one slot forward. Still a pure
+        // function of (sentenceId, prevSentenceId) — scrub-safe.
+        const len5 = Math.max(1, list.length);
+        let idx0 = Math.floor(hashStr(String(opts.sentenceId)) * len5) % len5;
+        if (opts.prevSentenceId && opts.prevSentenceId !== opts.sentenceId) {
+          const idxPrev = Math.floor(hashStr(String(opts.prevSentenceId)) * len5) % len5;
+          if (idx0 === idxPrev) idx0 = (idx0 + 1) % len5;
+        }
+        idx0 = Math.min(len5 - 1, idx0);
+        const poseForSlot = (k: number): Pose => POSES[list[(idx0 + k) % len5]];
         const cyc = poseForSlot(gSlot);
         const prevPose = gSlot > 0 ? poseForSlot(gSlot - 1) : pick(opts.prevSentenceId ?? opts.sentenceId);
         // AUDIT-2 / 1.6 (report §10.2, M1/M2 + §10.3): ARCS, CASCADE and
@@ -992,7 +1004,15 @@ export class Stickman {
     // down or slightly out" at the rendered rig — the swing amplitude
     // rises to ±47° (armAmp 1.42 -> 1.7 on the ±27° leg extremes) so the
     // fists pass the hip line and the swing reads at 1080p.
-    const armAmp = 1.7;
+    // R10 (U2/F-901 — THE WALK-ARM CLARITY LAW): the ±47° swing (armAmp
+    // 1.7) drove the forward fist across the vest/shirt mass every stride —
+    // ivory-on-ivory fusion, the strip-verified broken-arm read on every
+    // walk-in. The amplitude caps at ±31° (armAmp 1.15): the fists still
+    // pass the hip line and the counter-swing reads at 1080p, but the
+    // forearm stays OUTSIDE the torso silhouette; the elbow fold softens
+    // with it (flexion gain 30 -> 22) so the hand never reaches the
+    // sternum center.
+    const armAmp = 1.15;
     const lAUw = -lLU * armAmp - 7;
     const rAUw = -rLU * armAmp + 7;
     const swingL = liftL / (17 * Math.max(0.3, S) || 1); // 0..1 within the stride
@@ -1009,9 +1029,9 @@ export class Stickman {
       // the back arm keeps a drawn ~14° bend instead of snapping straight
       // (the old Math.max(0, lAUw) gate left the trailing arm a straight
       // stick — the audit's "the elbows never bend").
-      lAL: lAUw + 14 + 30 * clamp01(lAUw / 40) * (0.7 + 0.3 * swingL) - 4,
+      lAL: lAUw + 14 + 22 * clamp01(lAUw / 40) * (0.7 + 0.3 * swingL) - 4,
       rAU: rAUw,
-      rAL: rAUw + 14 + 30 * clamp01(rAUw / 40) * (0.7 + 0.3 * swingR) + 4,
+      rAL: rAUw + 14 + 22 * clamp01(rAUw / 40) * (0.7 + 0.3 * swingR) + 4,
       smile: 0.35,
       browRaise: 0.1,
       lLift: liftL,

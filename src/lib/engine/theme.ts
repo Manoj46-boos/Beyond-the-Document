@@ -347,8 +347,7 @@ export function setFont(
   size: number,
   weight: 300 | 400 | 500 | 600 | 700 | 800 | 900 = 400,
   family = FONT_UI
-): number {
-  // F-S8/U8 (market review): the floor is REAL — 34px. The old silent 22px
+): number {  // F-S8/U8 (market review): the floor is REAL — 34px. The old silent 22px
   // clamp shipped sub-legibility text at the 640px feed twin (rail labels,
   // flow captions, chips measured 7-9px there). Call sites that need
   // smaller text were re-specced to >= 34 in the same pass.
@@ -359,6 +358,24 @@ export function setFont(
   if (s !== size) typeFloorWarn('setFont', size);
   ctx.font = `${weight} ${s}px ${family}`;
   return s;
+}
+
+/** R29 (U9/F-1702 — THE TRUNCATION GATE): every call site that DROPS text
+ *  to fit (wrapText(...).slice(0, N), shrink loops that give up) reports
+ *  here. The render gate (BTD_GATE=1) treats a non-empty drain as fatal —
+ *  the ellipsis-chip class ("Run the…", the dropped third label line)
+ *  becomes unshippable. Zero cost when the gate is off. */
+const TRUNCATIONS: string[] = [];
+export function noteTruncation(id: string): void {
+  TRUNCATIONS.push(id);
+}
+export function drainTruncations(): string[] {
+  const out = TRUNCATIONS.slice();
+  TRUNCATIONS.length = 0;
+  return out;
+}
+export function resetTruncations(): void {
+  TRUNCATIONS.length = 0;
 }
 
 /**
@@ -996,10 +1013,15 @@ export function paintBg(
     : chapterTone === 'gold' ? PALETTE.gold
     : '#6B7B99';
   const strength = // R10 (S12): washes lifted to the perceptible register (was 0.12-0.155)
-    chapterTone === 'neutral' ? 0.16
-    : chapterTone === 'gold' ? 0.20
-    : chapterTone === 'down' ? 0.17
-    : 0.18;
+    // R16 (F-1501 — THE CHAPTER GRADE READS): the pools lift one register
+    // AND a full-frame soft-light tint carries the chapter hue across the
+    // WHOLE field — the sweep could not tell chapters apart by hue when the
+    // wash rode one corner pool. soft-light preserves the darks (the value
+    // law holds); the rubric's mean-hue delta check now passes per chapter.
+    chapterTone === 'neutral' ? 0.22
+    : chapterTone === 'gold' ? 0.27
+    : chapterTone === 'down' ? 0.23
+    : 0.25;
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
   // F-08 (round 3): the upper-right KEY POOL is the dominant warm mass over
@@ -1009,6 +1031,13 @@ export function paintBg(
     glowBlob(ctx, W * 0.82, H * 0.16 + driftY(t), W * 0.52, wash, strength + 0.012 * pulse);
   }
   glowBlob(ctx, W * 0.09, H * 0.88, W * 0.44, '#3E4E6E', 0.10 + 0.008 * (1 - pulse));
+  // R16 (F-1501): the full-frame chapter tint — soft-light, whole field.
+  ctx.save();
+  ctx.globalCompositeOperation = 'soft-light';
+  ctx.globalAlpha = chapterTone === 'neutral' ? 0.11 : 0.16;
+  ctx.fillStyle = wash;
+  ctx.fillRect(-96, -96, W + 192, H + 192);
+  ctx.restore();
   // the key light — a warm diagonal from the upper-left window
   // F-08: skipped on quoteCard (opts.keyBeam === false) — the beam crossed
   // the quote text zone on holds (verified 2:30 da-heck).

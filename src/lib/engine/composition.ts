@@ -104,6 +104,11 @@ export interface FrameContext {
    *  rotates rooms per act (office / library / boardroom) from the SAME
    *  palette, so a 22-minute film travels visually without a new color. */
   chapter?: number;
+  /** R13 (X2 — THE PER-BEAT VARIANT SEED): the beat's index inside the
+   *  timeline. The stage world and the camera drift seed their per-beat
+   *  arrangement/phase from (sceneKey, beatIndex) so consecutive beats
+   *  open on visibly different frames — the repetition fix. */
+  beatIndex?: number;
 }
 
 let FRAME_CTX: FrameContext = {

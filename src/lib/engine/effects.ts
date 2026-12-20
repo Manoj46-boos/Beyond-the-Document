@@ -1126,6 +1126,28 @@ export function kWipe(
     ctx.closePath();
     ctx.fill();
   }
+  // R14 (F-1001 — THE BRAND MARK MUST READ AS ITS LETTER): the silk swept
+  // the frame as a light streak — the strip evidence called it "the K
+  // nobody could see". The mark now RIDES the ribbon: a solid champagne K
+  // (serif 800, 0.34H) with an ink contour pass, alpha peaking mid-sweep —
+  // legible for ~260ms, gone with the silk. Same rotation as the ribbon,
+  // so the letter falls with the silk.
+  if (a > 0.25) {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = Math.min(1, (a - 0.25) / 0.45) * 0.94;
+    ctx.save();
+    ctx.translate(W / 2, H / 2);
+    ctx.rotate(0.244);
+    const ks = H * 0.34;
+    ctx.font = `800 ${ks}px "Playfair Display", Georgia, serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#20262F';
+    ctx.fillText('K', cx + 7, 7);
+    ctx.fillStyle = PALETTE.goldDisplay;
+    ctx.fillText('K', cx, 0);
+    ctx.restore();
+  }
   ctx.restore();
 }
 

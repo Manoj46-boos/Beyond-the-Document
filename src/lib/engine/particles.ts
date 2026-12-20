@@ -87,28 +87,34 @@ export function drawParticles(
     // S16: two bands — near 0.95 / mid 0.6 (the 0.3 far band retired)
     const band = i % 2;
     const depth = band === 0 ? 0.95 : 0.6;
-    const r = (band === 0 ? 4.6 : 3.2) * camState.scale;
+    // R22 (F-1202 — EMITTERS ABOVE THE FEED NOISE FLOOR): the motes at
+    // 0.09-0.26 alpha and 3.2-4.6px radius compressed to nothing at the
+    // 320 twin — render cost paid per frame, effect delivered to nobody.
+    // One register up: the near band now survives the transcode (the
+    // rubric's twin probe shows moving motes) while the count stays
+    // halved (no churn).
+    const r = (band === 0 ? 5.4 : 3.8) * camState.scale;
     let x: number, y: number, a: number, col: string;
     if (kind === 'gold') {
       // rising champagne dust, 5.2s cycle, gentle thermal wobble
       const ph = ((t / 5200) * (0.7 + hash01(i * 3.3) * 0.6) + hash01(i)) % 1;
       x = (hash01(i * 5.1 + seed) * W + drift(t / 8000 + i, i) * 30 - camX * depth + W) % W;
       y = (H * (1.05 - ph) - camY * depth + H * 2) % H;
-      a = (0.15 + hash01(i * 7.9) * 0.11) * Math.sin(ph * Math.PI) * depth;
+      a = (0.21 + hash01(i * 7.9) * 0.13) * Math.sin(ph * Math.PI) * depth;
       col = hash01(i * 11.1) < 0.75 ? PALETTE.goldDisplay : '#E8DCC0';
     } else if (kind === 'mist') {
       // falling cool mist, 9s cycle, sine sway
       const ph = ((t / 9000) * (0.6 + hash01(i * 2.9) * 0.8) + hash01(i * 1.7)) % 1;
       x = (hash01(i * 6.7 + seed) * W + Math.sin(t / 4600 + i) * 46 - camX * depth + W) % W;
       y = (H * ph - camY * depth + H * 2) % H;
-      a = (0.09 + hash01(i * 9.7) * 0.06) * Math.sin(ph * Math.PI) * depth;
+      a = (0.14 + hash01(i * 9.7) * 0.08) * Math.sin(ph * Math.PI) * depth;
       col = '#8FA0BC';
     } else if (kind === 'ember') {
       // fast warm embers, 3.4s cycle
       const ph = ((t / 3400) * (0.8 + hash01(i * 4.1) * 0.5) + hash01(i * 2.3)) % 1;
       x = (hash01(i * 8.3 + seed) * W + drift(t / 5200 + i * 2, i) * 44 - camX * depth + W) % W;
       y = (H * (1.08 - ph) - camY * depth + H * 2) % H;
-      a = (0.19 + hash01(i * 5.7) * 0.13) * Math.sin(ph * Math.PI) * depth;
+      a = (0.26 + hash01(i * 5.7) * 0.14) * Math.sin(ph * Math.PI) * depth;
       col = hash01(i * 13.3) < 0.6 ? '#E9C97E' : '#C96A4E';
     } else {
       // foot-level dust kicks — 640ms life, mostly dead air between

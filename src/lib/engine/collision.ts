@@ -254,6 +254,55 @@ export function registerFixed(id: string, x: number, y: number, w: number, h: nu
   g.fixed.push({ id, x, y, w, h });
 }
 
+/** R7 (frame review X-1 — THE FIGURE ON THE TEXT LAW): resolve a presenter
+ *  mark against every READING-text rect already registered this frame.
+ *  Returns the input x when the body column is clear; otherwise the
+ *  nearest clash-free shift (corridor-side first), or the least-overlap
+ *  shift when nothing inside the corridor is fully clear. Scenes call it
+ *  with the steward's planned x BEFORE drawing him, so a figure standing
+ *  on axis labels, chip rows or card text cannot ship. Screen-space chrome
+ *  (watermark, source tag) is exempt — it never sits under the camera
+ *  figure's design-space column. */
+export function resolveFigureClash(
+  x: number,
+  bodyHalfW: number,
+  topY: number,
+  groundY: number,
+  opts: { minGap?: number; search?: number; dir?: 'left' | 'right' } = {}
+): number {
+  const g = collisionGuard;
+  if (!g.enabled || !g.texts.length) return x;
+  const gap = opts.minGap ?? 24;
+  const search = opts.search ?? 240;
+  const dir = opts.dir ?? 'left';
+  const overlap = (cx: number): number => {
+    const bx0 = cx - bodyHalfW - gap, bx1 = cx + bodyHalfW + gap;
+    let area = 0;
+    for (const t of g.texts) {
+      if (t.screen) continue;
+      const ox = Math.min(bx1, t.x + t.w) - Math.max(bx0, t.x);
+      const oy = Math.min(groundY, t.y + t.h) - Math.max(topY, t.y);
+      if (ox > 0 && oy > 0) area += ox * oy;
+    }
+    return area;
+  };
+  if (overlap(x) === 0) return x;
+  const first = dir === 'left' ? -1 : 1;
+  for (let d = gap; d <= search; d += gap) {
+    const xl = x + first * d, xr = x - first * d;
+    if (xl - bodyHalfW > 40 && overlap(xl) === 0) return xl;
+    if (xr + bodyHalfW < 1880 && overlap(xr) === 0) return xr;
+  }
+  let best = x, bestA = overlap(x);
+  for (let d = gap; d <= search; d += gap) {
+    for (const c of [x - d, x + d]) {
+      const a = overlap(c);
+      if (a < bestA) { bestA = a; best = c; }
+    }
+  }
+  return best;
+}
+
 const CAMERA_ENVELOPE = 20; // director camera: ±22px drift × ≤1.052 scale ≈ 20px
 const MIN_DEPTH = 10; // shallower overlaps = camera-worst-case, not shipped
 /** PANEL-10: content must stay this far inside the 1920×1080 frame after

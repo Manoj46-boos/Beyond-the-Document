@@ -93,6 +93,7 @@ const frames = Math.round((bMs - aMs) / 1000 * fps);
 const ff = spawn('ffmpeg', [
   '-y', '-f', 'image2pipe', '-framerate', String(fps), '-i', '-',
   '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
+    '-vf', 'noise=alls=6:allf=t',
   '-movflags', '+faststart', outFile,
 ], { stdio: ['pipe', 'ignore', 'inherit'] });
 const t0 = Date.now();

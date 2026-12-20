@@ -18,7 +18,8 @@ import { payoffLock } from './upgrade/character'; // F-04: the payoff gesture ba
 import { aimAt } from './upgrades'; // U-01 (VFX review): the eyeline grammar wired at the point choke point
 import { drawStickmanV2, talkAt } from './stickman-v2';
 import { stageStartIdx, stageMoves } from './pivots';
-import { nearestAnchor, registerText } from './collision';
+import { nearestAnchor, registerText, registerRect, resolveFigureClash } from './collision';
+import { noteTruncation } from './theme';
 import { registerFigure } from './scale-law';
 import { fitTitleBlock } from './scenes-text';
 import { declareOnScreenHeadline, reactionAt, type SceneCtx } from './scene-context';
@@ -112,6 +113,11 @@ function drawSteward(
   // envelope keeps >=90px of air from both frame edges — no more
   // half-cropped stewards on the scorecard / statCards stagings.
   let x = clampFigureX(HOST_X(W, side) + (opts.xShift ?? 0), 80);
+  // R7 (X-1 — THE FIGURE ON THE TEXT LAW, host path): editorial host frames
+  // resolve the mark against registered reading text (headlines, note
+  // plates) exactly like the data rooms — the presenter never ships
+  // standing on words.
+  x = resolveFigureClash(x, 105 * (scale / 1.9), groundY - 340 * scale, groundY, { dir: side === 'left' ? 'left' : 'right' });
   // U6: the sentence's assigned stage block — blocks sit at base ±5%W
   // (0.165W / 0.215W / 0.265W for a left host), from pivots.ts's plan.
   const blkIdx = opts.blockWalk ? stageStartIdx(g.sentenceId) : -1;
@@ -218,7 +224,14 @@ function drawSteward(
   let exitFade = 1;
   if (exitP > 0) {
     const halfBody = 78 * scale;
-    const rawX = x + exitP * (side === 'left' ? 460 : -460); // U7: mirrored groups suppress the character exit (see director.exitStyle 3)
+    // R15 (F-1003 — THE MIRRORED WALK-OUT): mirrored groups suppressed the
+    // character exit entirely (the right-side host would have walked back
+    // THROUGH the left reading column). The walk now exits through the
+    // host's OWN edge — a mirrored right-side host walks RIGHT into the
+    // frame edge band and fades there; the exit variety returns to every
+    // group rotation.
+    const mirrored = hostGroupMirrored(String((g.beat.scene as { sceneKey?: string }).sceneKey ?? ''), g.chapterIdx);
+    const rawX = x + exitP * (side === 'left' ? 460 : mirrored ? 460 : -460);
     const minX = halfBody + 6, maxX = W - halfBody - 6;
     x = Math.max(minX, Math.min(maxX, rawX));
     walkPhase = (walkPhase ?? 0) + exitP * 2.4;
@@ -264,7 +277,12 @@ function drawSteward(
   // the lit halo — the figure reads as lit in a room, not pasted on the field
   // B5 (THE STAGE IS A VOID): the key-light pool widens and warms with the
   // raised room registers — the halo is the figure's light IN the office.
-  subjectHalo(ctx, x, groundY - 130 * scale * 0.6, 300 * scale * 0.62, 0.38); // E1: the halo drops one register - the figure, not its glow, carries the contrast
+  // R21 (F-1302 — THE HALO IS MOTIVATED): the halo centered ON the figure
+  // read as a spotlight on nothing (which lamp?). The center now offsets
+  // toward the film's one key — the upper-right window (stage.ts's arched
+  // window sits directly above the floor pool) — so the halo reads as that
+  // light falling on the presenter. Same register, motivated position.
+  subjectHalo(ctx, x + 70 * scale * 0.5, groundY - 130 * scale * 0.6 - 46 * scale * 0.5, 300 * scale * 0.62, 0.38); // E1: the halo drops one register - the figure, not its glow, carries the contrast
 
   // U-01 (VFX review — LOOK-AT TARGETING): the head and torso COMMIT to the
   // point/contact target — the eyeline grammar (upgrades.ts aimAt) wired at
@@ -420,6 +438,50 @@ function serifHeadline(
 export function hostScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   bg(g);
+  // R24 (F-201 — THE NARRATION'S MISSING NOUNS): the family-bank beats say
+  // "heirs pitch real proposals" to a board while the frame showed the
+  // steward presenting to nobody. When the beat's VO names the board/heirs
+  // world, a small boardroom set piece — round table, three seated heirs,
+  // gold rim — draws in the free lower-right at furniture register. The
+  // narration's noun exists on screen; the presenter finally has an
+  // audience. Pure function of the beat's own VO (scrub-safe).
+  {
+    const voTxt = String(g.beat?.vo ?? '') + ' ' + String(s.headline ?? '') + ' ' + String(s.title ?? '') + ' ' + String(s.kicker ?? '');
+    if (/heirs?\b|family bank|pitch|board\b/i.test(voTxt)) {
+      const bA = clamp01((t - 500) / 600) * 0.6;
+      if (bA > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = bA;
+        const bcy = H * 0.66, bcx = W * 0.745;
+        // the table — a perspective ellipse with a gold rim
+        ctx.fillStyle = 'rgba(38, 49, 74, 0.66)';
+        ctx.beginPath();
+        ctx.ellipse(bcx, bcy, W * 0.105, H * 0.032, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = rgba(PALETTE.gold, 0.4);
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+        // the heirs — three seated silhouettes behind the table
+        for (let hi = 0; hi < 3; hi++) {
+          const hx = bcx + (hi - 1) * W * 0.052;
+          const hy = bcy - H * 0.048;
+          ctx.fillStyle = 'rgba(70, 84, 122, 0.5)';
+          ctx.beginPath();
+          ctx.arc(hx, hy, 13, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.ellipse(hx, hy + 24, 17, 13, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // the pitch — one document plate on the table facing the steward
+        ctx.fillStyle = rgba('#EFE8D8', 0.5);
+        roundRect(ctx, bcx - 26, bcy - 8, 52, 14, 3);
+        ctx.fill();
+        ctx.restore();
+        registerRect('host:board', bcx - W * 0.115, bcy - H * 0.075, W * 0.23, H * 0.105);
+      }
+    }
+  }
   // U7 (mirrored variant): standard editorial groups rotate to the mirrored
   // composition by sceneKey hash (~1/3) — the host stages on the right
   // lane, the reading column moves left. Benchmark: report U7.
@@ -746,6 +808,7 @@ export function twinNumbersScene(g: SceneCtx): void {
       setFont(ctx, fs, 600, FONT_UI);
       labelLines = wrapText(ctx, n.label, labelCap, fs, 600);
     }
+    if (labelLines.length > 2) noteTruncation('twin:' + n.big);
     labelLines.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, 0, big * 0.34 + 66 + li * (fs + 10)));
     labelDebug.push({ key: n.label, lines: labelLines.slice(0, 2).map(String), size: fs });
     ctx.restore();
@@ -905,6 +968,51 @@ export function twinNumbersScene(g: SceneCtx): void {
     consumeRetentionEvents(g, { 'accent-swap': () => { pulseA = true; }, 'verb-swap': () => { pulseA = true; } });
     numeral(noteA, ax, aAt, heroBig, labelBound);
     if (bAt !== -1) numeral(noteB, bx, bAt, heroBig, labelBound);
+    // R27 (F-203 — THE REPRISE PAYS OFF THE JOURNEY): the cl-reprise frame
+    // re-drew the opening composition unchanged — the callback carried no
+    // "what changed". The reprise now seats THREE gap chips on the seam
+    // between the numerals (the film's own three gaps, staggered), with a
+    // gold hairline tying 67% to 53% through them — the same numbers, now
+    // carrying the film's argument. The opening frame has no seam chips;
+    // the callback reads as a conclusion, not a replay.
+    if (phase === 'reprise') {
+      const GAPS = ['the people gap', 'no operating system', 'the architecture'];
+      const seamX = (ax + bx) / 2;
+      ctx.save();
+      ctx.textAlign = 'center';
+      GAPS.forEach((gname, gi) => {
+        const ga = clamp01((t - 600 - gi * 340) / 420);
+        if (ga <= 0) return;
+        ctx.save();
+        ctx.globalAlpha = ga;
+        const gy = cy + 258 + gi * 62;
+        setFont(ctx, 30, 700, FONT_UI);
+        const gw3 = ctx.measureText(gname).width + 44;
+        ctx.fillStyle = 'rgba(26, 35, 52, 0.85)';
+        roundRect(ctx, seamX - gw3 / 2, gy - 24, gw3, 48, 24);
+        ctx.fill();
+        ctx.strokeStyle = rgba(PALETTE.gold, 0.55);
+        ctx.lineWidth = 2;
+        roundRect(ctx, seamX - gw3 / 2, gy - 24, gw3, 48, 24);
+        ctx.stroke();
+        ctx.fillStyle = PALETTE.goldInk;
+        ctx.fillText(gname, seamX, gy + 10);
+        ctx.restore();
+        registerText(`reprise:gap${gi}`, seamX - gw3 / 2, gy - 24, gw3, 48);
+      });
+      // the hairline tying the numerals through the chips
+      ctx.globalAlpha = clamp01((t - 400) / 500) * 0.55;
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([3, 9]);
+      ctx.beginPath();
+      ctx.moveTo(ax + 60, cy + 90);
+      ctx.lineTo(seamX, cy + 118);
+      ctx.lineTo(bx - 60, cy + 90);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
     if (pulseA && (bAt === -1 || phase === 'intro' || phase === 'beside')) {
       impactRing(ctx, ax, cy - 14, t, t - 60, 78, 1, PALETTE.gold); // FL-11: ring fully inside the cap (78 < the 109-unit cap half-height — never touches the glyph strokes)
       sparkles(ctx, ax, cy - 40, t, t - 60, { count: 8, radius: 80 }); // FL-11
@@ -1164,6 +1272,16 @@ const TAKE_TITLES = [
   'Tell me your weakest layer',
   'Send it to the family with the binder',
 ];
+// R5 (frame review F-403 — THE DOCK CHIPS TRUNCATED THEMSELVES): the dock
+// chips ellipsified the long titles into "Run the…", "Tell me…" — the CTA
+// beat truncated its own call to action. The docks now carry COMPLETE
+// short labels (full words, no ellipsis), widened plates, and a
+// shrink-to-fit fallback that never drops a word.
+const TAKE_DOCK_LABELS = [
+  'Run the scorecard',
+  'Tell your layer',
+  'Send the binder',
+];
 
 export function takeawaysScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
@@ -1244,12 +1362,13 @@ export function takeawaysScene(g: SceneCtx): void {
   TAKE_TITLES.forEach((ttl, j) => {
     if (j === focus) return;
     const slot = dockSlot++; // F-TK1 iterate 2: a running slot counter — both docks used slot 1 and stacked
-    const dockX = W * (0.50 + slot * 0.155), dockY = H * 0.208;
+    const dockX = W * (0.44 + slot * 0.215), dockY = H * 0.208;
+    const dockW = W * 0.20;
     const da = clamp01((t - 500 - j * 140) / 420);
     if (da <= 0) return;
     ctx.save();
     ctx.globalAlpha = da; // S9: the docks stop whispering (full plate alpha)
-    card(ctx, dockX, dockY, W * 0.135, 84, { r: 14 });
+    card(ctx, dockX, dockY, dockW, 84, { r: 14 });
     ctx.beginPath();
     ctx.arc(dockX + 36, dockY + 42, 20, 0, Math.PI * 2);
     ctx.fillStyle = rgba(PALETTE.gold, 0.14);
@@ -1261,26 +1380,20 @@ export function takeawaysScene(g: SceneCtx): void {
     ctx.fillStyle = rgba(PALETTE.goldDisplay, 0.85);
     ctx.textAlign = 'center';
     ctx.fillText(String(j + 1), dockX + 36, dockY + 54);
-    setFont(ctx, 34, 600, FONT_UI);
     ctx.fillStyle = PALETTE.ink; // S9: dock labels read at full ink
     ctx.textAlign = 'left';
-    // S15 (creative audit): the dock label ellipsifies — the shipped
-    // slice(0,1) printed truncated mid-phrase labels ("Run the", "Tell me")
-    // that read as render bugs. A measured one-line label with a real
-    // ellipsis reads as design.
-    const dockBound = W * 0.135 - 78;
-    let dLabel = ttl;
-    if (ctx.measureText(dLabel).width > dockBound) {
-      const dWords = ttl.split(/\s+/);
-      let dAcc = dWords[0];
-      for (let dw = 1; dw < dWords.length; dw++) {
-        const dTest = `${dAcc} ${dWords[dw]}`;
-        if (ctx.measureText(`${dTest}…`).width > dockBound) break;
-        dAcc = dTest;
-      }
-      dLabel = `${dAcc}…`;
+    // R5 (F-403): complete short labels, shrink-to-fit — never an ellipsis.
+    // The label shrinks 34 -> 24px to fit the plate bound; a full word set
+    // always ships (the CTA chips are read text, not decoration).
+    const dockBound = dockW - 78;
+    let dLabel = TAKE_DOCK_LABELS[j] ?? ttl;
+    let dSize = 34;
+    setFont(ctx, dSize, 600, FONT_UI);
+    while (dSize > 24 && ctx.measureText(dLabel).width > dockBound) {
+      dSize -= 2;
+      setFont(ctx, dSize, 600, FONT_UI);
     }
-    ctx.fillText(dLabel, dockX + 66, dockY + 52);
+    ctx.fillText(dLabel, dockX + 66, dockY + 52 - (34 - dSize) * 0.2);
     ctx.restore();
   });
 
@@ -1462,6 +1575,43 @@ export function commentPromptScene(g: SceneCtx): void {
       ctx.restore();
       cxp += rw + 14;
     });
+  }
+
+  // R26 (F-103 — THE DEAD LEFT QUADRANT): below the chip row the left half
+  // sat empty until the reply wall's bubbles arrived (the 1140s frame: a
+  // whole quadrant of bare navy under the question). A quiet reply-prompt
+  // plate — the ask's own starter text on a glass card with the gold rule —
+  // owns that quadrant from the first second. Furniture register, inside
+  // the question column's width.
+  {
+    const prA = clamp01((t - 700) / 500);
+    if (prA > 0) {
+      const railY2 = H * 0.27 + lines.length * qLh + 30 + 2 * 42 + 26;
+      const px2 = W * 0.115, py2 = railY2 + 2 * 66 + 34, pw2 = W * 0.42, ph2 = 150;
+      ctx.save();
+      ctx.globalAlpha = prA * 0.85;
+      ctx.fillStyle = 'rgba(26, 35, 52, 0.60)';
+      roundRect(ctx, px2, py2, pw2, ph2, 18);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.30);
+      ctx.lineWidth = 1.8;
+      roundRect(ctx, px2, py2, pw2, ph2, 18);
+      ctx.stroke();
+      setFont(ctx, 36, 600, FONT_UI);
+      ctx.fillStyle = PALETTE.inkSoft;
+      ctx.textAlign = 'left';
+      ctx.fillText('Drop your layer below —', px2 + 30, py2 + 62);
+      ctx.fillStyle = PALETTE.goldInk;
+      ctx.fillText('I read every comment.', px2 + 30, py2 + 112);
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.45);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(px2 + 30, py2 + 136);
+      ctx.lineTo(px2 + 30 + 120 * clamp01((t - 900) / 400), py2 + 136);
+      ctx.stroke();
+      ctx.restore();
+      registerText('comment:prompt', px2, py2, pw2, ph2);
+    }
   }
 
   // the floating reply bubbles — the right column

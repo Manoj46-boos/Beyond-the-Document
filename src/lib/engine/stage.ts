@@ -21,7 +21,7 @@
  */
 
 import { rgba, PALETTE, roundRect } from './theme';
-import { hash01 } from './easing';
+import { hash01, hashStr } from './easing';
 import { frameContext, type FrameFamily } from './composition';
 
 /** per-family stage tuning: [horizonY, panelCount, panelAlpha, floorAlpha]
@@ -77,6 +77,11 @@ export function drawStageWorld(
     floorLines: ov.floorLines ?? base.floorLines,
   };
   const horizonY = H * st.horizonY;
+  // R13 (X2): the per-beat variant seed — every arrangement term below
+  // (floor-line feet, book masses, shelf band, chair spacing) re-seeds from
+  // (sceneKey, beatIndex) so consecutive beats render different rooms.
+  const beatSeed = hashStr(String(frameContext().sceneKey) + ':' + (frameContext().beatIndex ?? 0));
+  const beatSeedFloor = beatSeed;
 
   // ── 1. THE FLOOR PLANE ────────────────────────────────────────────────
   // the floor LIGHTENS gently below the horizon (a lit plane in a dark room)
@@ -100,7 +105,7 @@ export function drawStageWorld(
   ctx.strokeStyle = rgba(PALETTE.gold, st.floorAlpha * 0.9);
   ctx.lineWidth = Math.max(3, W * 0.0022);
   for (let i = 0; i < st.floorLines; i++) {
-    const spread = 0.28 + hash01(i * 7.3 + 11) * 0.9;
+    const spread = 0.28 + hash01(i * 7.3 + 11 + beatSeedFloor * 131) * 0.9;
     const footX = W * (0.06 + spread * 0.88);
     ctx.beginPath();
     ctx.moveTo(vpx + (footX - vpx) * 0.18, vpy + H * 0.008);
@@ -122,10 +127,13 @@ export function drawStageWorld(
   // same light law; the brand never drifts.
   {
     const chapter = frameContext().chapter ?? 0;
+    // R13 (X2 — THE PER-BEAT FURNITURE SEED): the room kit re-arranges per
+    // beat from (sceneKey, beatIndex) — beatSeed/beatSeedFloor are defined
+    // above with the floor plane. Same kit, same alphas, same light law.
     const roomKind = chapter === 1 || chapter === 2 ? 'library'
       : chapter === 4 || chapter === 6 ? 'boardroom' : 'office';
     const shelfY = H * 0.205;
-    const shelfX0 = W * 0.052, shelfW = W * 0.155;
+    const shelfX0 = W * (0.052 + beatSeed * 0.035), shelfW = W * 0.155;
     // F11 FIX (visual review — THE INVISIBLE ROOM ROTATION): the three-room
     // kit shipped within a few luminance points of the field (shelf alpha
     // 0.16-0.22, book mass #3A4763 at that alpha) — flipping between act
@@ -169,7 +177,7 @@ export function drawStageWorld(
       ctx.fillStyle = 'rgba(7, 11, 18, 0.35)';
       ctx.fillRect(W * 0.16, tY + H * 0.030, W * 0.80, H * 0.014);
       for (let ci = 0; ci < 3; ci++) {
-        const cx2 = W * (0.30 + ci * 0.22);
+        const cx2 = W * (0.30 + ci * 0.22 + (beatSeed - 0.5) * 0.06);
         const cw2 = W * 0.052, ch2 = H * 0.075;
         ctx.fillStyle = 'rgba(46, 58, 84, 0.58)';
         roundRect(ctx, cx2 - cw2 / 2, tY - ch2, cw2, ch2, 12);
@@ -187,7 +195,7 @@ export function drawStageWorld(
         for (let bi = 0; bi < books; bi++) {
           const bw2 = shelfW / (books + 2.2);
           const bx2 = shelfX0 + shelfW * 0.10 + bi * (bw2 * 1.30);
-          const hMul = 0.78 + hash01(bi * 17.3 + row * 31 + (family === 'host' ? 5 : 9)) * 0.34;
+          const hMul = 0.78 + hash01(bi * 17.3 + row * 31 + beatSeed * 97 + (family === 'host' ? 5 : 9)) * 0.34;
           ctx.fillRect(bx2, sy - bh2 * hMul, bw2, bh2 * hMul);
         }
         // the leaning book — a thin rotated mass at the row's end
@@ -236,6 +244,48 @@ export function drawStageWorld(
     ctx.lineTo(W * 0.655, H * 0.955);
     ctx.closePath();
     ctx.fill();
+    // R20 (F-1203 — THE LIGHT HAS A SOURCE): the floor parallelogram was
+    // unmotivated — a bright trapezoid from nowhere. The window it falls
+    // FROM now exists on the wall above it: a tall arched frame with two
+    // mullions, warm glass at the same whisper register. Alphas live in the
+    // fills (not multiplied into globalAlpha — the shipped double-multiply
+    // rendered the window at ~0.04 effective, invisible on the probe).
+    {
+      const wx0 = W * 0.625, wx1 = W * 0.775, wTop = horizonY - H * 0.175;
+      // the glass
+      ctx.fillStyle = rgba('#D8B577', 0.20);
+      ctx.beginPath();
+      ctx.moveTo(wx0, horizonY - H * 0.02);
+      ctx.lineTo(wx0, wTop + H * 0.045);
+      ctx.quadraticCurveTo((wx0 + wx1) / 2, wTop - H * 0.02, wx1, wTop + H * 0.045);
+      ctx.lineTo(wx1, horizonY - H * 0.02);
+      ctx.closePath();
+      ctx.fill();
+      // the frame + mullions
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.50);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(wx0, horizonY - H * 0.02);
+      ctx.lineTo(wx0, wTop + H * 0.045);
+      ctx.quadraticCurveTo((wx0 + wx1) / 2, wTop - H * 0.02, wx1, wTop + H * 0.045);
+      ctx.lineTo(wx1, horizonY - H * 0.02);
+      ctx.stroke();
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo((wx0 + wx1) / 2, wTop + H * 0.008);
+      ctx.lineTo((wx0 + wx1) / 2, horizonY - H * 0.02);
+      ctx.moveTo(wx0 + (wx1 - wx0) * 0.32, wTop + H * 0.06);
+      ctx.lineTo(wx0 + (wx1 - wx0) * 0.32, horizonY - H * 0.02);
+      ctx.moveTo(wx0 + (wx1 - wx0) * 0.68, wTop + H * 0.06);
+      ctx.lineTo(wx0 + (wx1 - wx0) * 0.68, horizonY - H * 0.02);
+      ctx.stroke();
+      // the sill — one gold hairline the pool falls from
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(wx0 - W * 0.008, horizonY - H * 0.02);
+      ctx.lineTo(wx1 + W * 0.008, horizonY - H * 0.02);
+      ctx.stroke();
+    }
   }
 
   // ── 1c. H1 fix (visual-quality fix pass): THE STATEMENT ROOM'S DESK ────
