@@ -1014,14 +1014,22 @@ export function barsCompareScene(g: SceneCtx): void {
         }
       };
       if (inside) {
-        ctx.fillStyle = PALETTE.inkDeep;
+        // FL-25-fix: an inside value sits ON the bar fill — bright ivory
+        // inkDeep on the gold cap measured ~1.5:1 (the 962s frame read the
+        // 90% bar as "0%"). The contour ink reads on every fill the chart
+        // uses (gold, ivory-soft, crimson).
+        ctx.fillStyle = '#20262F';
         ctx.textAlign = 'right';
         pctPull(label, Math.min(x0 + bw - 18, x0 + chartW - 18), y + barTrack / 2 + 15, 'right');
       } else {
-        ctx.fillStyle = col;
+        // 962/383s-fix (reviewer round 1): the right-edge clamp can push the
+        // outside label INTO the cap on ≥90% bars — ivory ink on gold there
+        // is the "0%" read (the leading digit swallowed). Dark contour ink
+        // whenever the label's box overlaps the fill.
+        const vx = Math.min(Math.max(x0 + bw + 20, x0 + 130), x0 + chartW - 60 - lw);
+        ctx.fillStyle = vx < x0 + bw - 8 ? '#20262F' : col;
         ctx.textAlign = 'left';
-        const vx = Math.max(x0 + bw + 20, x0 + 130);
-        pctPull(label, Math.min(vx, x0 + chartW - 60 - lw), y + barTrack / 2 + 15, 'left');
+        pctPull(label, vx, y + barTrack / 2 + 15, 'left');
       }
       ctx.restore();
     }
@@ -1979,7 +1987,9 @@ export function stackDiagramScene(g: SceneCtx): void {
       setFont(ctx, 34, 600, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
       ctx.textAlign = 'left';
-      noteLines.forEach((ln, li) => ctx.fillText(ln, apx + 14, apy + 108 + li * 44, apw - 24));
+      // 489s-fix (reviewer round 1): the quote's second-line descenders
+      // reached ~apy+112 — the note at apy+108 overprinted it. 24px more air.
+      noteLines.forEach((ln, li) => ctx.fillText(ln, apx + 14, apy + 132 + li * 44, apw - 24));
       ctx.restore();
       declareOnScreenHeadline('what is this money for');
     }
@@ -2343,8 +2353,12 @@ export function balanceScaleScene(g: SceneCtx): void {
     // now stage OUTSIDE the instrument's sweep: left of the left pan, right
     // of the right pan — the body never enters the beam span again.
     const stanceX = side === 'left'
-      ? Math.max(halfBody + 30, panEndX - plateW / 2 - 235)
-      : Math.min(W - halfBody - 30, panEndX + plateW / 2 + 150);
+      ? Math.max(halfBody + 30, panEndX - plateW / 2 - 76)
+      // the right-side clamp is CAMERA-SAFE (band + worst push ≤ frame):
+      // at the beat camera's 1.12 the hip band (≈162px half) crossed the
+      // right edge by 16px (662s) even at halfBody+12 — the bound is
+      // design_right ≤ 1600, i.e. W-320.
+      : Math.min(W - 320, panEndX + plateW / 2 + 70);
     steward(g, stanceX, {
       scale: sScale,
       groundY: H * 0.74,
@@ -2363,7 +2377,13 @@ export function balanceScaleScene(g: SceneCtx): void {
       // (the film's own R5/C3 law), rim contact like After Skool's
       // hand-on-diagram grammar (review Part 3).
       pointAt: {
-        x: panEndX - plateW / 2 + plateW * 0.86,
+        // 650/662s-fix: the target anchored to the plate's FAR side for the
+        // right-hand beat (242px past solved reach — pose law) and floated
+        // short of the rim on the left. The NEAR rim corner is side-aware,
+        // inside reach, and lands on rim metal (the centred label is clear).
+        x: side === 'left'
+          ? panEndX - plateW / 2 + plateW * 0.12
+          : panEndX + plateW / 2 - plateW * 0.12,
         y: plateTopY - 6,
         w: plateW * 0.12,
         h: 18,
@@ -2815,8 +2835,16 @@ export function trioColumnsScene(g: SceneCtx): void {
       // tip lands on the lit card — the referent is unambiguous.
       // Benchmark: contact beats trust (R5/C3 honest-reach law) — the
       // presenter touches what it presents; never mid-air parking.
+      // 800/870s-fix (reviewer round 1): at -74 the torso envelope ran
+      // ~6px into the card's left edge and the shoulder crossed the header
+      // zone ("WHAT IT DOE…"). -118 parks the body fully in the gap.
       const mark = col >= 1
-        ? colX - gap * 0.5 - 74
+        // 870s-fix (reviewer round 2): -118 left the torso ~15px inside the
+        // PREVIOUS card's right edge (the gap is ~150 — the offset must be
+        // ≥ halfBody+clearance from BOTH neighbors). colX-74 centers the
+        // body in the gap: ~16px clear of the previous card, 68px reach to
+        // the active card's header touch.
+        ? colX - 90
         : x0 - 280;
       const walkFrom = g.sceneT < 1400 ? Math.max(120, x0 - 380) : undefined; // F-S5: one walk per RUN
       // R7 (Frame Audit U6 — NOVELTY BEATS): verb-swap at 30% of the group
@@ -2846,7 +2874,10 @@ export function trioColumnsScene(g: SceneCtx): void {
         // title, never on the chip stack or body text (the iterate-1 render
         // parked the fingertip on "asset in"). Benchmark: the grip never
         // plates reading text (the block's own B1/U2 law).
-        pointAt: { x: colX - 6, y: topY + 20, w: 120, h: 60, touch: true, hand: 'point' as const, enforce: true },
+        // 866s-fix (reviewer round 3): the forearm crossed the card edge
+        // at the wrapped states chip's line — the band rides the HEADER
+        // only, higher, so the crossing stays above the chip stack.
+        pointAt: { x: colX - 6, y: topY + 8, w: 120, h: 44, touch: true, hand: 'point' as const, enforce: true },
       });
     } else {
       // ROUND-2 FIX (independent panel — THE HAND OVER THE CHIP TEXT): the

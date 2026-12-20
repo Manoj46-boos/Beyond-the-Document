@@ -53,6 +53,15 @@ function stewardText(
   const scale = opts.scale ?? 1.4;
   const groundY = opts.groundY ?? H * 0.72;
   const look = opts.look ?? 0.72;
+  // 1010s-fix: the same chest-band law drawSteward and the data-scene
+  // steward wrapper run — a point/touch target above the shoulder band
+  // (the scorecard's row-1 medallion sits ~345px above it) folded the arm
+  // across the chest and tripped the pose law. Clamping the target into
+  // the chest band keeps the aim honest (straight arm toward the row);
+  // the row's own accent carries the data event.
+  const yCap = groundY - 205 * scale;
+  if (opts.contact && opts.contact.y < yCap) opts.contact = { ...opts.contact, y: yCap };
+  if (opts.pointAt && opts.pointAt.y < yCap) opts.pointAt = { ...opts.pointAt, y: yCap };
   const pose = Stickman.poseAt(beatT, {
     gesture: opts.gesture ?? 'present',
     speaking,
@@ -292,7 +301,7 @@ export function bigTextScene(g: SceneCtx): void {
     // pixels with the prop. Benchmark: "no overlaps … every frame has one
     // clear focal point" (review Part 1 roles 9/10).
     const maxW = centered
-      ? W * 0.62 - 120 // F18 fix-2: centered statements anchor at 0.5W — the band must clear the emblem's left face (0.845W) the same way the left-anchored band does
+      ? W * 0.60 - 140 // F18 fix-3 (456s, reviewer round 2): the emblem's foot books reach ~1475 — the 0.62-band's right edge (1495) still shared pixels with them. 0.60-140 ends at ~1396, 79px clear.
       : W * 0.46 - 120; // F18: band centers at 0.60W — its right edge now ends ~60px short of the emblem's left face (0.845W)
     while (ctx.measureText(ln).width > maxW && fs > 52) {
       // C2 (Frame Audit): the 3-line fit floor lifts 44 → 52 — long statements
@@ -333,9 +342,16 @@ export function bigTextScene(g: SceneCtx): void {
     // line never rises through the previous line's descenders (the 34px
     // first cut overlapped at the 2-line slams)
     const drop = (1 - easeOutCubic(clamp01((t - i * 240) / 300))) * -22;
+    // 456s-fix (reviewer rounds 2-3): the 52px fit floor stops shrinking
+    // before long statements FIT the band — the overflow ran into the
+    // emblem's foot books ("unfini[shed]"). The line shifts LEFT so its
+    // measured right edge clears the books (~1490); the underline and the
+    // accent re-strike follow the same shifted center.
+    const lw0 = ((): number => { setFont(ctx, sizeI, 800, FONT_DISPLAY); return ctx.measureText(ln).width; })();
+    const cxLine = Math.min(centerX, 1490 - lw0 / 2);
     ctx.save();
     ctx.globalAlpha = la;
-    ctx.translate(centerX + slamShake.dx, yOf(i) + drop + slamShake.dy);
+    ctx.translate(cxLine + slamShake.dx, yOf(i) + drop + slamShake.dy);
     ctx.scale(sc, sc);
     ctx.textAlign = 'center';
     setFont(ctx, sizeI, 800, FONT_DISPLAY);
@@ -346,8 +362,7 @@ export function bigTextScene(g: SceneCtx): void {
     // the steward's cleared point hand registered as overlap. Register the
     // measured line width instead.
     {
-      const lw = ctx.measureText(ln).width;
-      registerText(`bigText:${i}`, centerX - lw / 2, yOf(i) - sizeI, lw, sizeI * 1.3);
+      registerText(`bigText:${i}`, cxLine - lw0 / 2, yOf(i) - sizeI, lw0, sizeI * 1.3);
     }
     ctx.restore();
   });
@@ -362,8 +377,11 @@ export function bigTextScene(g: SceneCtx): void {
     ctx.lineWidth = 5;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(centerX - uw / 2, yOf(n - 1) + 52); // F10: 64 -> 52 — clears the steward's halo on 3-line statements
-    ctx.lineTo(centerX + uw / 2, yOf(n - 1) + 52);
+    // the underline follows the last line's shifted center (456s-fix)
+    const lastLw = ((): number => { setFont(ctx, lineSizes[n - 1], 800, FONT_DISPLAY); return ctx.measureText(lines[n - 1]).width; })();
+    const cxLast = Math.min(centerX, 1490 - lastLw / 2);
+    ctx.moveTo(cxLast - uw / 2, yOf(n - 1) + 52); // F10: 64 -> 52 — clears the steward's halo on 3-line statements
+    ctx.lineTo(cxLast + uw / 2, yOf(n - 1) + 52);
     ctx.stroke();
   }
 
@@ -415,8 +433,14 @@ export function bigTextScene(g: SceneCtx): void {
     gesture: (s.gesture as string) ?? undefined,
     entrance: (s.entrance as string) ?? undefined,
     pointAt: centered ? {
-      x: centerX - Math.min(560, W * 0.3), y: yOf(n - 1) - size * 0.9,
-      w: Math.min(1120, W * 0.6), h: size * 1.3, hand: 'point' as const,
+      // 230/314/1118s-fix: the band-spanning rect contained the steward's
+      // own shoulder (he stands below the statement), so the boundary snap
+      // threw the arm 385px to the band's far edge — the fold-across-the-
+      // chest read + a pose-law fatal on every centered statement. The
+      // target is now a slim band at the last line's left edge, beside his
+      // head: an honest presenting arm, fingertip at the type's opening.
+      x: W * 0.36 + 30, y: yOf(n - 1) - size * 0.9,
+      w: 240, h: size * 1.3, hand: 'point' as const,
     } : {
       // U-01: the fingertip aims beside the LONGEST line's left edge — a
       // fixed 560px offset landed the hand ON the wide statement lines.
@@ -442,14 +466,15 @@ export function bigTextScene(g: SceneCtx): void {
     if (dt <= 0 || dt >= 460) continue;
     const pr = clamp01(dt / 440);
     const lw = ctx.measureText(lines[n - 1]).width;
+    const cxRe = Math.min(centerX, 1490 - lw / 2); // follows the 456s line shift
     ctx.save();
     ctx.globalAlpha = (1 - pr * 0.55) * 0.9;
     ctx.strokeStyle = PALETTE.goldDisplay;
     ctx.lineWidth = 6;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(centerX - lw / 2, yOf(n - 1) + size * 0.62);
-    ctx.lineTo(centerX - lw / 2 + lw * pr, yOf(n - 1) + size * 0.62);
+    ctx.moveTo(cxRe - lw / 2, yOf(n - 1) + size * 0.62);
+    ctx.lineTo(cxRe - lw / 2 + lw * pr, yOf(n - 1) + size * 0.62);
     ctx.stroke();
     ctx.restore();
   }
@@ -513,7 +538,12 @@ export function stampCardScene(g: SceneCtx): void {
       setFont(ctx, 44, 500, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
       ctx.textAlign = 'center';
-      ctx.fillText(sub, W * 0.58, H * 0.585);
+      // 456s-fix (reviewer rounds 2-3): the fitted serif band clears the
+      // emblem books (~1475) but the SUB line rode a fixed 0.58W center and
+      // its tail crossed them. Clamp the center to the same 1396 bound.
+      setFont(ctx, 44, 500, FONT_UI);
+      const subW = ctx.measureText(String(sub)).width;
+      ctx.fillText(String(sub), Math.min(W * 0.58, 1396 - subW / 2), H * 0.585);
       ctx.restore();
     }
   }
@@ -557,7 +587,10 @@ export function stampCardScene(g: SceneCtx): void {
     gesture: (s.gesture as string) ?? undefined,
     walkFrom: g.sceneT < 1400 ? Math.max(W * 0.06, stewardMark - W * 0.16) : undefined, // F-S5: one walk per RUN
     walkMs: 950,
-    pointAt: { x: Math.min(cx - pw / 2 - 74, stewardMark + 320), y: cy + ph / 2 - 40, w: pw - 12, h: ph * 0.6, touch: true, hand: 'point' }, // U-01: fingertip beside the stamp text (28px graze at +6)
+    // 337s-fix (reviewer round 1): the touch band's lower half reached
+    // into the sub line's zone — the mitt parked on its first word. The
+    // target is the plate's mid-left edge, clear of the reading line.
+    pointAt: { x: Math.min(cx - pw / 2 - 74, stewardMark + 320), y: cy - 20, w: 60, h: 40, touch: true, hand: 'point' },
   });
 
   // U4/F-S11 + R7/S6 (creative audit): stamp holds fire the accent events
@@ -1156,7 +1189,7 @@ export function scorecardScene(g: SceneCtx): void {
     // the ledger rows' left padding by 20px on every focused beat. Mark
     // lx-155 + rig 1.66 keeps the medallion reach inside the 92% clamp
     // (between the working 140 and the broken 205) and clears the rows.
-    stewardText(g, lx - 155, { // S14a: the ledger holds one anchor — the steward's mark no longer compensates a shift that no longer exists
+    stewardText(g, lx - 140, { // S14a + 1010s-fix: lx-155 measured 169px past solved reach on row 5 (pose law) — lx-140 is the working mark the QC note records
       scale: 1.66,
       groundY: H * 0.74,
       look: 0.72,
@@ -1172,12 +1205,20 @@ export function scorecardScene(g: SceneCtx): void {
       pointAt: { x: lx + 12, y: topY + focus * (rowH + rowGap) + 20, w: 120, h: rowH - 40, touch: true, hand: 'point' },
     });
   } else {
-    stewardText(g, lx - 170, {
+    // 1010s-fix: the intro mark sat 170px left of the ledger — the cleared
+    // point measured 169px past solved reach after the root step (pose
+    // law). lx-146 keeps the hip envelope off the rows and lands the point.
+    stewardText(g, lx - 155, {
       scale: 1.7,
       groundY: H * 0.74,
       look: 0.72,
       seat: (s.seat as boolean) ?? false,
-      pointAt: { x: lx + 12, y: topY, w: lw - 12, h: 5 * (rowH + rowGap), hand: 'point' },
+      // 1010s-fix: the intro point targeted the ledger's TOP row — 256px
+      // above the shoulder, past honest reach (the arm folded across the
+      // chest, verified on the frame). The block's mid-band is at the
+      // shoulder's own height: the nearest boundary point clamps there and
+      // the presenting arm stays straight.
+      pointAt: { x: lx + 2, y: topY, w: lw - 2, h: 5 * (rowH + rowGap), hand: 'point' },
     });
   }
 }

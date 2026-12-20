@@ -494,7 +494,11 @@ export function hostScene(g: SceneCtx): void {
   const mode = HOST_STAGINGS[g.chapterIdx % HOST_STAGINGS.length];
   const mirror = mode === 'standard' && hostGroupMirrored(String(g.beat.scene.sceneKey ?? ''), g.chapterIdx);
   if (mirror) side = 'right'; // U7: the mirrored editorial group
-  const colX = mirror ? W * 0.055 : W * (mode === 'twoShot' ? 0.44 : 0.42);
+  // 430s-fix: the mirrored column sat at 0.055W — under the host camera's
+  // 1.12 push + negative drift the first glyphs landed off-frame ("The most
+  // / ~nderrated number" cropped mid-letter). 0.135W keeps the whole column
+  // inside the guard envelope at the camera's worst case.
+  const colX = mirror ? W * 0.135 : W * (mode === 'twoShot' ? 0.44 : 0.42);
   const colW = mirror ? W * 0.60 : W * (mode === 'twoShot' ? 0.50 : 0.52);
   const headY = H * 0.30;
   // R3 (S7 — THE ONE-STAGING FILM): 30% of runtime sat on one left-figure /
@@ -521,7 +525,7 @@ export function hostScene(g: SceneCtx): void {
     // the crossed-arms elbow ran past the frame's left edge and the figure
     // read as half-present (322s/362s). The prof stages at the lane's inner
     // edge — his full envelope (crossed elbows included) stays on screen.
-    const p2x = W * 0.14; // A8: room for the taller companion
+    const p2x = W * 0.152; // A8 + 362s-fix: one notch right so the hip band clears the 1.04 two-shot push + drift
     const ground2 = H * 0.665;
     const profRig = 2.15; // A8: adult beside adult (was 1.9 under a 2.4 host)
     const react = reactionAt(g.beat.scene.sceneKey, t, g.d);
@@ -555,7 +559,12 @@ export function hostScene(g: SceneCtx): void {
       // listen pose carries the "second person in the room" read alone.
       prop: undefined,
       beatT: t,
-      hostBody: false,
+      // 940s-fix: hostBody: false registered the legacy ±122-unit feet band
+      // (587px of phantom envelope at rig 2.15) — the camera's 1.12 push
+      // shoved that phantom off the left edge and the gate flagged a crop
+      // the drawn feet never make. The walk-aware band (±48 standing) is
+      // the honest envelope.
+      hostBody: true,
       subject: true,
       figureTag: 'steward-prof',
       subjectGroup: g.beat.scene.sceneKey,
@@ -1473,7 +1482,10 @@ export function takeawaysScene(g: SceneCtx): void {
     // I2 iterate (hard-gate): the fingertip crossed the panel TITLE band
     // (point@1476,427 vs takeTitle) — the verb now aims at the first point
     // row UNDER the title, where the eye actually reads.
-    pointAt: { x: W * 0.70, y: H * 0.52, w: 40, h: 180, hand: 'point' },
+    // 1154s-fix: the point target sat 326px from the steward's shoulder —
+    // 204px past solved reach after the root step (pose law). W*0.76 is
+    // still on the focused card's right column, one honest arm away.
+    pointAt: { x: W * 0.76, y: H * 0.52, w: 40, h: 180, hand: 'point' },
   });
 }
 
@@ -1540,8 +1552,10 @@ export function commentPromptScene(g: SceneCtx): void {
   // the answer options to the question, so they belong in its group. The
   // frame reads as: question block (left), reply wall (right), steward.
   const RAIL = ['Documents', 'People', 'Governance', 'Tax architecture', 'Rhythm'];
+  let railRowsMax = 0; // 1145s-fix (round 2): the plate must anchor BELOW the chips' real wrap
+  let railY = 0; // shared with the reply-plate block below
   {
-    const railY = H * 0.27 + lines.length * qLh + 30 + 2 * 42 + 26;
+    railY = H * 0.27 + lines.length * qLh + 30;
     let cxp = W * 0.115;
     let railRow = 0;
     RAIL.forEach((rname, i) => {
@@ -1562,6 +1576,7 @@ export function commentPromptScene(g: SceneCtx): void {
         cxp = W * 0.115;
       }
       const chipY = railY + railRow * 66;
+      railRowsMax = Math.max(railRowsMax, railRow);
       ctx.fillStyle = 'rgba(26,35,52,0.78)';
       roundRect(ctx, cxp, chipY, rw, 56, 28);
       ctx.fill();
@@ -1586,8 +1601,13 @@ export function commentPromptScene(g: SceneCtx): void {
   {
     const prA = clamp01((t - 700) / 500);
     if (prA > 0) {
-      const railY2 = H * 0.27 + lines.length * qLh + 30 + 2 * 42 + 26;
-      const px2 = W * 0.115, py2 = railY2 + 2 * 66 + 34, pw2 = W * 0.42, ph2 = 150;
+      // 1145s-fix (reviewer round 1): the plate's bottom crossed the
+      // caption band and the karaoke pill printed through it. The top
+      // clamps so the bottom clears 788 (the caption zone opens at 800).
+      // the plate anchors below the chips' MEASURED wrap (the old +2*42
+      // offset assumed 42px chips — the real pills are 56 high on a 66
+      // pitch, so the plate top landed 12px inside the second row).
+      const px2 = W * 0.115, py2 = Math.min(railY + railRowsMax * 66 + 56 + 26, 788 - 150), pw2 = W * 0.42, ph2 = 150;
       ctx.save();
       ctx.globalAlpha = prA * 0.85;
       ctx.fillStyle = 'rgba(26, 35, 52, 0.60)';

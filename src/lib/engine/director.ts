@@ -5,7 +5,7 @@
  * grain, vignette, and the global light fades.
  */
 
-import { clamp01, easeInQuad, easeInOutSine, easeOutCubic, hashStr } from './easing';
+import { clamp01, easeInQuad, easeInOutSine, easeOutCubic, hash01, hashStr } from './easing';
 import { PALETTE, paintBg, rgba, FONT_DISPLAY, FONT_UI, drawRoomRail, drawChapterRoom, getRoomFamily, setRoomFamily, setWashChapter, setRoomLook, setNeutralTint } from './theme';
 import { drawGrain, lightVignette, bokehField, scalePunch, camState, guardCamState, kWipe, fgBokeh, dofPass, chapterAccent, drawK3D, logEvent, setEventClock } from './effects';
 import { drawParticles, emitterKindFor } from './particles';
@@ -382,6 +382,14 @@ function cameraV2(
     // third; the composition has headroom to give").
     const zBase = sceneType === 'bigText' ? 0.90 : isComparison ? 1.0 : 0.93;
     camScale = zBase + target * easeInOutSine(p);
+    // 326/362s-fix: the two-shot chapters (the prof at 0.14W + the host at
+    // 0.30W) stage two body envelopes inside one frame — at the full 1.12
+    // push the outer figure's hip band crossed the frame edge (gate 'edge'
+    // class on ch2/ch5 host beats). Ensemble shots run a gentler push; the
+    // reaction windows keep their own grammar.
+    if (sceneType === 'host' && (chapterIdx === 2 || chapterIdx === 5)) {
+      camScale = Math.min(camScale, 1.04);
+    }
   }
   // P1-2: anticipation pull-back before bigText — recoil up to 3.2% during
   // the first 700ms, releasing straight into the dolly.
@@ -426,6 +434,17 @@ function cameraV2(
   const beatVarSeed = hashStr(String(sceneKey) + ':' + beatIdx) * Math.PI * 2;
   let camX = Math.sin(gt / 6100 + beatVarSeed) * 52 * driftK;
   let camY = Math.cos(gt / 7600 + beatVarSeed * 1.7) * 30 * driftK;
+  // BUG-B (user report — THE 60-80% REPETITIVE-FRAME CLASS): the drift pans
+  // but every beat still FRAMES alike (same zoom, same bias) — consecutive
+  // beats read as the same shot re-seeded. A per-beat framing bias (±20px
+  // pan, ±1.5% zoom, deterministic in (sceneKey, beatIdx)) makes adjacent
+  // beats measurably different compositions; the guard camera publishes the
+  // biased values, so the edge laws keep governing it.
+  const frameBiasX = (hash01(Math.floor(beatVarSeed * 977.13)) - 0.5) * 40;
+  const frameBiasZ = (hash01(Math.floor(beatVarSeed * 613.77) + 17) - 0.5) * 0.03;
+  camX += frameBiasX * driftK;
+  camY += (hash01(Math.floor(beatVarSeed * 331.91) + 5) - 0.5) * 18 * driftK;
+  camScale *= 1 + frameBiasZ * driftK;
   // AUDIT-2 / §10.3 (report Phase 2): THE WHIP-TRUCK — every scene-group
   // entry lands with a fast 300ms camera settle from a displaced start
   // (~40px horizontal + a 3px drop), direction alternating by group

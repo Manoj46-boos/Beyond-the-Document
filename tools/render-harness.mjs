@@ -83,12 +83,24 @@ function gateCheck(tMs) {
   // R30 (U9): the gate now also counts dropped-text truncations (F-1702)
   // and camera-edge crossings (F-1701, the collision guard's 'edge' class)
   // as fatal — the shipped-defect classes become unshippable.
-  const n = engine.drainPoseLawViolations().length
-    + engine.drainDupValueViolations().length
-    + (engine.drainTruncations ? engine.drainTruncations().length : 0)
-    + (engine.collectViolations ? engine.collectViolations().filter((v) => v.kind === 'edge').length : 0);
+  // collectViolations() drains — capture ONCE and reuse for both the count
+  // and the BTD_GATE_DEBUG detail print.
+  const allV = engine.collectViolations ? engine.collectViolations() : [];
+  const edgeV = allV.filter((v) => v.kind === 'edge');
+  const poseV = engine.drainPoseLawViolations();
+  const dupV = engine.drainDupValueViolations();
+  const truncV = engine.drainTruncations ? engine.drainTruncations() : [];
+  const n = poseV.length + dupV.length + truncV.length + edgeV.length;
   const floors = engine.floorViolationCount();
   if (n > 0) console.log(`\n[BTD_GATE] ${n} fatal violation(s) at t=${tMs}ms (${floors} floor probes, informational)`);
+  // BTD_GATE_DEBUG=1: print each fatal violation's class/id/rect so a CI log
+  // points at the defect instead of only counting it.
+  if (GATE && process.env.BTD_GATE_DEBUG === '1') {
+    for (const v of edgeV) console.log(`  [edge] ${v.frame} ${v.id} depth=${v.depth} rect=${JSON.stringify(v.rect)}`);
+    for (const v of poseV) console.log(`  [pose] ${v.kind} ${v.sceneKey} @${v.tMs}ms ${v.detail}`);
+    for (const v of dupV) console.log(`  [dup] "${v.value}" ${v.sceneKey} @${v.tMs}ms sites=${JSON.stringify(v.sites)}`);
+    for (const v of truncV) console.log(`  [trunc] ${JSON.stringify(v)}`);
+  }
   else if (floors > 0) console.log(`[BTD_GATE] ${floors} floor probe(s) at t=${tMs}ms (informational)`);
   return n;
 }
