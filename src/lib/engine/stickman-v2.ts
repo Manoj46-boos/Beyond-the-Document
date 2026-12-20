@@ -2486,7 +2486,7 @@ export function drawStickmanV2(
         // is the fold-up-across-the-face class (the honest-reach band ≤25%
         // reads as a straight arm toward the data; beyond that the IK folds).
         if (distT > natP * 1.5) {
-          qcPoseViolation('unreachable-point', `target ${Math.round(distT)}px vs reach ${Math.round(natP)}px after root step`);
+          qcPoseViolation('unreachable-point', `target ${Math.round(distT)}px vs reach ${Math.round(natP)}px after root step | pt=${JSON.stringify({ x: Math.round(pt.x), y: Math.round(pt.y), w: Math.round(pt.w), h: Math.round(pt.h), t: !!pt.touch })} sh=(${Math.round(shSceneX)},${Math.round(shSceneY)}) tgt=(${Math.round(target.x)},${Math.round(target.y)})`);
         }
       }
       // A2 (market review, defect A2 — TOUCH NEVER PLATES): touch verbs land
