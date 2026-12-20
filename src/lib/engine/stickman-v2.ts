@@ -26,7 +26,7 @@
 
 import { PALETTE, rgba, roundRect, hexLerp } from './theme';
 import { clamp, clamp01, hash01, easeOutCubic, easeInOutSine } from './easing';
-import { registerRect } from './collision';
+import { registerRect, noteFigureRect } from './collision';
 import { camState, drawK } from './effects';
 import { AMP, INK, INK_WORKING, INK_RIM } from './perception';
 import { qcPoseViolation } from './qc';
@@ -37,6 +37,9 @@ import { frameContext, registerFigureArea } from './composition';
 // PHASE 1 PROP LEDGER: the renderer reports every prop that actually fires
 // so the harness gate can catch call sites that bypass resolveProp().
 import { notePropDraw } from './scene-props';
+// U-01: the opt-in 3D host path
+import { host3dEnabled, drawHost3D } from './upgrade/host3d';
+import { POSES } from './stickman';
 // U-01 (market panel): the arm-clarity pass — face-zone re-solve via 2-bone
 // IK, same-side fold law, and the raised-arm z-order flag.
 import { applyArmClarity, nearArmInFrontOfHead } from './arm-clarity';
@@ -1663,6 +1666,15 @@ export function groundShadowV2(
  * v3: `talk` (0..1 mouth openness envelope, panel P0-4) — pass
  * `g.speaking ? talkAt(g.beatT, g.wordTimes) : 0` at host call sites.
  */
+/** U-01: map the authored pose object onto a 3D plate by identity with the
+ *  named POSES library entries (present/point/think/palm). */
+function plateForPose(pose: import('./stickman').Pose): string {
+  if (pose === POSES.pointR || pose === POSES.pointL || pose === POSES.doublePoint) return 'point';
+  if (pose === POSES.think) return 'think';
+  if (pose === POSES.palmOpen) return 'palm';
+  return 'present';
+}
+
 export function drawStickmanV2(
   ctx: CanvasRenderingContext2D,
   cx0: number,
@@ -1896,6 +1908,19 @@ export function drawStickmanV2(
   // decaying pulse at slam/landing times. Applied inside the figure
   // transform stack below, after translate(cx, groundY). Pure function of
   // caller data.
+  // U-01 (the 3D host, opt-in BTD_3D_HOST=1): subject figures in HOLD
+  // poses route through the rigged 3D Steward plates (assets/host3d/,
+  // rendered by the Blender kit). Walk/stride poses keep the 2D figure —
+  // the plates are static and the planted-foot walk must stay 2D. Flag
+  // off = the 2D film, byte for byte.
+  if (process.env.BTD_3D_DEBUG === '1') console.log(`[hook] fig at ${Math.round(cx0)} subject=${!!r.subject} enabled=${host3dEnabled()} lift=${r.pose?.lLift}/${r.pose?.rLift}`);
+  if (host3dEnabled() && r.subject && r.pose
+      && !(r.pose.lLift && r.pose.lLift > 0) && !(r.pose.rLift && r.pose.rLift > 0)
+      && (!r.phase || r.phase === 'all')) {
+    if (drawHost3D(ctx, plateForPose(r.pose), cx0, groundY0, scale, r.alpha ?? 1)) {
+      return;
+    }
+  }
   // D1 FIX (100-Judge report Track D — SQUASH AND STRETCH AT FEED
   // AMPLITUDE): the plant squash and launch stretch were caller-supplied
   // on four call sites only — every other keyed stride shipped
@@ -4485,6 +4510,9 @@ export function drawStickmanV2(
     const fc = frameContext();
     const bbX0 = r.flip ? cx - FIG_BB.maxX * scale : cx + FIG_BB.minX * scale;
     const bbX1 = r.flip ? cx - FIG_BB.minX * scale : cx + FIG_BB.maxX * scale;
+    // B-01: the drawn bbox also feeds the frame-end figure-vs-text QC
+    // (collision.ts) - order-independent, measured when all text is in.
+    noteFigureRect(bbX0, groundY + FIG_BB.minY * scale, bbX1 - bbX0, (FIG_BB.maxY - FIG_BB.minY) * scale);
     registerFigureArea(fc.sceneKey, r.figureTag ?? 'subject',
       bbX0, groundY + FIG_BB.minY * scale, bbX1 - bbX0, (FIG_BB.maxY - FIG_BB.minY) * scale,
       fc.W, fc.H, r.subjectGroup);

@@ -991,7 +991,18 @@ export class Stickman {
     const U = 54, L = 50; // the v2 rig (5.1 heads)
     const reachL = Math.cos(lLU * D2R) * U + Math.cos(lLL * D2R) * L - liftL;
     const reachR = Math.cos(rLU * D2R) * U + Math.cos(rLL * D2R) * L - liftR;
-    const rootY = (U + L) - Math.max(reachL, reachR) + sL.root * S;
+    // MARKET-REVIEW FIX (THE PER-STRIDE LIMP): the keyed root/lean/chin
+    // sampled the LEFT cycle only (sR.root/.lean/.chin were computed and
+    // never read), so the pelvis sank on left contacts and ROSE on right
+    // ones — right contacts land while sL sits on the tall PASS key (-12).
+    // The keys now follow the STANCE leg (the max-reach, zero-lift leg);
+    // at the crossover both legs' keys agree, so the blend is seamless.
+    // Pure f(phase) — scrub-determinism preserved.
+    const stanceL = reachL >= reachR;
+    const stanceRoot = stanceL ? sL.root : sR.root;
+    const stanceLean = stanceL ? sL.lean : sR.lean;
+    const stanceChin = stanceL ? sL.chin : sR.chin;
+    const rootY = (U + L) - Math.max(reachL, reachR) + stanceRoot * S;
     // CONTRALATERAL arms — the same-side arm OPPOSES the same-side leg
     // (the analytic cycle coupled them ipsilaterally: an anatomy bug).
     // P1 (Verdict report — ARMS ANSWER THE LEGS): swing amplitude rises to
@@ -1020,8 +1031,8 @@ export class Stickman {
     return {
       ...base(),
       rootY,
-      lean: sL.lean,
-      headTilt: sL.chin,
+      lean: stanceLean,
+      headTilt: stanceChin,
       lLU, lLL, rLU, rLL,
       lAU: lAUw,
       // B11: the elbow FOLDS on BOTH arms now — the forward arm folds

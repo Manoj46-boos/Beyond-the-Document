@@ -621,9 +621,13 @@ export function chapterAccent(
   const x = Math.min(W - 300, W * 0.84 + Math.sin(t / 7000) * 8
     - camState.dx * (1 - BG_PARALLAX) * 0.6);
   const y = H * 0.72 + Math.cos(t / 6000) * 6;
+  // F-23 (the brand mark appeared 3-4x per minute: watermark + chapter
+  // card + this accent). The accent drops one alpha register - it stays
+  // a per-chapter identity wink without doubling the emblem's voice.
+  const ACCENT_ALPHA = 0.09; // F-23: was 0.16
   if (tone === 'down') {
     // the coral GAUGE — a small dial with a needle at the chapter's mood
-    ctx.globalAlpha = 0.16;
+    ctx.globalAlpha = ACCENT_ALPHA;
     ctx.strokeStyle = PALETTE.down;
     ctx.lineWidth = 4;
     ctx.beginPath();
@@ -637,7 +641,7 @@ export function chapterAccent(
     ctx.stroke();
   } else if (tone === 'up') {
     // the teal RACKS/BARS — three rising bars (the market chapters)
-    ctx.globalAlpha = 0.16;
+    ctx.globalAlpha = ACCENT_ALPHA;
     ctx.fillStyle = PALETTE.up;
     for (let i = 0; i < 3; i++) {
       const bw = 22;

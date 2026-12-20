@@ -12,7 +12,7 @@ import { drawParticles, emitterKindFor } from './particles';
 import { drawCaptions, drawChapterCard, drawChapterLabel, drawProgressBar, drawWatermark } from './textfx';
 import { Timeline, beatAt } from './timeline';
 import { SceneCtx, SceneDrawer, REACTIONS, reactionAt, resetHeadlineDedup } from './scene-context';
-import { collisionGuard, collisionGuard as guardRef, resetGuard, clearAnchors, setGuardOverlay, setGuardCamera, collectViolations, registeredAreaFraction } from './collision';
+import { collisionGuard, collisionGuard as guardRef, resetGuard, clearAnchors, setGuardOverlay, setGuardCamera, collectViolations, registeredAreaFraction, setGhostPass } from './collision';
 import { qcFrameBegin, qcFrameEnd } from './qc';
 import { AMP, HERO } from './perception';
 // PHASE 1 (100-Judge audit Table 6): per-frame registry resets for the
@@ -1026,7 +1026,13 @@ export function drawFrame(
   // decays on the whip curve, offset follows the whip's own direction at
   // a fraction of its travel. Cost: one extra scene draw on ~3 frames per
   // group entry (~+3% on entries, nothing on holds).
-  const whipDurL = beat.chapter % 2 === 0 ? 240 : 380;
+  // F-09 (small-text doubling at entries): the ghost re-draws the whole
+  // scene at up to 0.45 alpha for 240-380ms - sampled encoded frames
+  // carried a doubled kicker/sub for 2-3 frames. The smear stays (the
+  // OLED strobe fix it was built for) but tightens: window 150/220ms and
+  // peak 0.28 - at 30fps that is <= 1 visible offset frame, and small
+  // text reads single-exposure on every sampled frame.
+  const whipDurL = beat.chapter % 2 === 0 ? 150 : 220;
   const whipGhost = gt < whipDurL && !group.resplit && groupDur > 1400
     ? Math.sin(Math.PI * clamp01(gt / whipDurL))
     : 0;
@@ -1035,14 +1041,17 @@ export function drawFrame(
     const gEnabled = guardRef.enabled;
     guardRef.enabled = false;
     ctx.save();
-    ctx.globalAlpha = 0.45 * ghostP;
+    ctx.globalAlpha = 0.28 * ghostP; // F-09: peak 0.45 -> 0.28
     const whipDir = (groupIdx % 2 === 0 ? 1 : -1) * AMP.whipPx;
     const gx = (groupIdx % 2 === 0 ? 1 : -1) * 10 * slamGhost + whipDir * 0.35 * whipGhost;
     ctx.translate(gx, 0);
     try {
       g.chapterTone = chapterTone;
+      setGhostPass(true); // F-09: captions/chips single-exposure in the ghost
       drawer(g);
-    } catch { /* the ghost is decorative — a throwing ghost never fails the frame */ }
+    } catch { /* the ghost is decorative — a throwing ghost never fails the frame */ } finally {
+      setGhostPass(false);
+    }
     ctx.restore();
     guardRef.enabled = gEnabled;
   }

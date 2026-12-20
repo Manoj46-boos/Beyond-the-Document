@@ -147,7 +147,63 @@ export function clearAnchors(): void {
   ANCHORS.clear();
 }
 
+/* B-01 (figure-on-text QC): every drawn figure reports its final screen
+ * bbox here; at frame end the harness evaluates figure-vs-registered-text
+ * and text-vs-text overlaps. Order-independent: text drawn AFTER the
+ * figure is still measured, because evaluation happens at frame end. */
+const FIG_RECTS: Array<{ x: number; y: number; w: number; h: number }> = [];
+
+// F-09 (ghost-pass single exposure): the director's whip/slam ghost re-draws
+// the whole scene at 0.28 alpha — including SMALL TEXT and chips, which
+// doubled for 2-3 frames on every entry. The ghost pass sets this flag so
+// the single-exposure layers (captions, chips) skip their draw while the
+// body/shape draws keep running (the smear survives).
+export let GHOST_PASS = false;
+export function setGhostPass(v: boolean): void {
+  GHOST_PASS = v;
+}
+export function noteFigureRect(x: number, y: number, w: number, h: number): void {
+  FIG_RECTS.push({ x, y, w, h });
+}
+export function resetFigureRects(): void {
+  FIG_RECTS.length = 0;
+}
+export interface FigOverlap { idx: number; id: string; area: number; kind: 'fig-text' | 'text-text'; id2?: string }
+export function figureTextOverlaps(): FigOverlap[] {
+  const out: FigOverlap[] = [];
+  FIG_RECTS.forEach((f, fi) => {
+    for (const t of collisionGuard.texts) {
+      // designed touches (declareHostContact) are the interaction law, not
+      // a defect - the fingertip ON the data is the film's own contact verb
+      if (collisionGuard.contactIds.has(t.id)) continue;
+      const ox = Math.min(f.x + f.w, t.x + t.w) - Math.max(f.x, t.x);
+      const oy = Math.min(f.y + f.h, t.y + t.h) - Math.max(f.y, t.y);
+      if (ox > 8 && oy > 8) out.push({ idx: fi, id: t.id, area: ox * oy, kind: 'fig-text' });
+    }
+  });
+  return out;
+}
+export function textTextOverlaps(): FigOverlap[] {
+  const out: FigOverlap[] = [];
+  const ts = collisionGuard.texts;
+  for (let i = 0; i < ts.length; i++) {
+    for (let j = i + 1; j < ts.length; j++) {
+      const a = ts[i], b = ts[j];
+      if (a.id === b.id) continue;
+      // one rect fully containing the other is a designed container
+      // (chip + its label) - only PARTIAL overlaps are defects
+      const contains = (big: typeof a, small: typeof a) =>
+        big.x <= small.x && big.y <= small.y && big.x + big.w >= small.x + small.w && big.y + big.h >= small.y + small.h;
+      if (contains(a, b) || contains(b, a)) continue;
+      const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+      const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+      if (ox > 8 && oy > 8) out.push({ idx: i, id: a.id, id2: b.id, area: ox * oy, kind: 'text-text' });
+    }
+  }
+  return out;
+}
 export function resetGuard(frame: string): void {
+  FIG_RECTS.length = 0;
   if (!collisionGuard.enabled) return;
   collisionGuard.frame = frame;
   collisionGuard.content = [];

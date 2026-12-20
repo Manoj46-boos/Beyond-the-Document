@@ -18,7 +18,7 @@ import { settleSquash } from './easing';
 
 // v9 (report P0-1): card()/chip()/fitText feed the collision guard when the
 // harness enables it.
-import { registerRect, registerFixed, declareHostContact, registerText } from './collision';
+import { registerRect, registerFixed, declareHostContact, registerText, GHOST_PASS } from './collision';
 // The per-family stage world (floor plane, architecture band, desk edge)
 // paints inside paintBg so EVERY scene inherits the depth system.
 import { drawStageWorld } from './stage';
@@ -513,6 +513,14 @@ export function chip(
   // U-8a: the 24px chip floor — measure ≡ draw at the same clamped register
   // (mirrors chipWidth; the pill can never be measured narrower than its text)
   const size = Math.max(sizeReq, 24);
+  // F-09: the ghost pass skips the chip DRAW (small text single-exposure) but
+  // callers position with the measured width — compute and return it, no draw,
+  // no registry writes (the guard is already muted for the ghost pass).
+  if (GHOST_PASS) {
+    setFont(ctx, size, weight);
+    const twG = ctx.measureText(text).width;
+    return twG + padX * 2 + (iconDot ? size * 0.9 + 10 : 0);
+  }
   ctx.save();
   ctx.globalAlpha = alpha;
   setFont(ctx, size, weight);
@@ -559,6 +567,10 @@ export function chip(
   ctx.fillStyle = fg;
   ctx.fillText(text, x + padX + dotW, y + h / 2 + size * 0.36);
   ctx.restore();
+  // B-01/B-03 (measurement only, no pixel change): every chip joins
+  // the collision registry so the frame-end figure/text overlap QC
+  // can see it - unregistered text was invisible to all gates.
+  registerRect('chip:' + text.slice(0, 18), x, y, w, h);
   return w;
 }
 
@@ -1053,7 +1065,11 @@ export function paintBg(
   // THE MARBLE GRAIN — five deterministic long veins, ivory at 3.5% and two
   // champagne at 3%: texture that makes the field read as a material, not a
   // void. Pure f(W,H,seed).
-  drawMarbleVeins(ctx, W, H, t);
+  // F-22/U-05 (texture): the four stroked sine 'marble veins' read as
+  // surface scratches at 1080p and vanish under YouTube's transcode
+  // anyway - the claim is removed rather than faked with a noise plate.
+  // The film's committed texture layer is the grain register + vignette.
+  // (drawMarbleVeins call removed; review benchmark F-22.)
 
   // THE STAGE WORLD — floor plane, architecture band, desk edge (stage.ts)
   drawStageWorld(ctx, W, H, t);

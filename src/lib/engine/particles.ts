@@ -93,21 +93,24 @@ export function drawParticles(
     // One register up: the near band now survives the transcode (the
     // rubric's twin probe shows moving motes) while the count stays
     // halved (no churn).
-    const r = (band === 0 ? 5.4 : 3.8) * camState.scale;
+    // F-13: one more register up on the NEAR band (radius +15%, alpha
+    // +25% below) - the motes must pixel-diff on a 2s clip without
+    // pulling focus from the data. Far band unchanged.
+    const r = (band === 0 ? 6.2 : 3.8) * camState.scale;
     let x: number, y: number, a: number, col: string;
     if (kind === 'gold') {
       // rising champagne dust, 5.2s cycle, gentle thermal wobble
       const ph = ((t / 5200) * (0.7 + hash01(i * 3.3) * 0.6) + hash01(i)) % 1;
       x = (hash01(i * 5.1 + seed) * W + drift(t / 8000 + i, i) * 30 - camX * depth + W) % W;
       y = (H * (1.05 - ph) - camY * depth + H * 2) % H;
-      a = (0.21 + hash01(i * 7.9) * 0.13) * Math.sin(ph * Math.PI) * depth;
+      a = (0.26 + hash01(i * 7.9) * 0.17) * Math.sin(ph * Math.PI) * depth; // F-13
       col = hash01(i * 11.1) < 0.75 ? PALETTE.goldDisplay : '#E8DCC0';
     } else if (kind === 'mist') {
       // falling cool mist, 9s cycle, sine sway
       const ph = ((t / 9000) * (0.6 + hash01(i * 2.9) * 0.8) + hash01(i * 1.7)) % 1;
       x = (hash01(i * 6.7 + seed) * W + Math.sin(t / 4600 + i) * 46 - camX * depth + W) % W;
       y = (H * ph - camY * depth + H * 2) % H;
-      a = (0.14 + hash01(i * 9.7) * 0.08) * Math.sin(ph * Math.PI) * depth;
+      a = (0.18 + hash01(i * 9.7) * 0.10) * Math.sin(ph * Math.PI) * depth; // F-13
       col = '#8FA0BC';
     } else if (kind === 'ember') {
       // fast warm embers, 3.4s cycle

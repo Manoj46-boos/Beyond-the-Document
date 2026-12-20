@@ -23,6 +23,8 @@ import { registerFigure } from './scale-law';
 import { declareOnScreenHeadline, type SceneCtx } from './scene-context';
 import { paintBg, scenePlate, chapterFamily, setRoomLook } from './theme';
 import { semanticTone, noveltyBeats, consumeRetentionEvents } from './upgrades';
+// U-01: the opt-in 3D host path (BTD_3D_HOST=1)
+import { host3dEnabled, drawHost3D, plateForGesture } from './upgrade/host3d';
 import { SCRIPT } from './script-data';
 import { ZONES, assertLayout } from './layout-law';
 
@@ -154,13 +156,16 @@ function steward(
   const { ctx, W, H, t, beatT, speaking, wordTimes, wordTexts } = g;
   logEvent(g.t - 20, g.t + 1350, speaking ? 'steward-talk' : 'steward-hold'); // U15 presence
   const seed = opts.seed ?? 5;
-  // U2 (visual audit — THE OWNERSHIP FLOOR): the side tier clamps to 1.9 —
-  // a presenter owns his third of the frame; the 1.45-1.8 side rigs read as
-  // a watermark beside big type. Callers that stage LARGER stay larger;
-  // the floor only lifts the small ones. Composition now carries a 10%
-  // figure floor on data beats too (composition.ts), so the harness
-  // measures the result.
-  const scale = Math.max(opts.scale ?? 1.9, 1.9);
+  // U2 (visual audit — THE OWNERSHIP FLOOR), corrected by the market-review
+  // pass (F-S2 ROOT CAUSE — THE SILENT RE-SCALE): the old floor clamped every
+  // explicit caller rig up to 1.9, so each scene's stance/gutter math — which
+  // was computed at the scale the caller PASSED (trioColumns' 1.45 gutter
+  // body ~126px, balanceScale's 1.5 stance bounds) — drew ~30% larger than
+  // assumed, and the figure crossed card edges (870s) and stance bounds. An
+  // explicit caller scale is a designed staging and is honored now, subject
+  // to the scale-law subject floor (1.35 ≈ 8% of frame height); the 1.9
+  // presenter register stays the default when no scale is passed.
+  const scale = opts.scale !== undefined ? Math.max(opts.scale, 1.35) : 1.9;
   // U2 follow-up (guard-verified): the 1.9 rig's feet band grew ~12px past
   // the caption pill band at the old grounds (barsCompare 105s/122.5s).
   // The MARK moves up, never the figure down: the wrapper clamps every data
@@ -173,6 +178,19 @@ function steward(
     xIn, 105 * (scale / 1.9), groundY - 340 * scale, groundY,
     { dir: xIn < W * 0.5 ? 'left' : 'right' }
   );
+  // U-01 (the 3D host, opt-in): with BTD_3D_HOST=1 the HOLD pose draws the
+  // rigged 3D Steward plate (assets/host3d/, rendered by the Blender kit)
+  // at the same mark/ground/scale the 2D figure would take. Walk-ins and
+  // contact/IK beats keep the 2D figure - a static plate cannot walk or
+  // solve a fingertip onto a moving target (honest limitation, review App.B).
+  // Flag off = the 2D film, byte for byte.
+  if (host3dEnabled() && opts.walkFrom === undefined && !opts.contact && !opts.pointAt?.touch) {
+    const h3ok = drawHost3D(ctx, plateForGesture(opts.gesture), x, groundY, scale, 1);
+    if (h3ok) {
+      logEvent(g.t - 20, g.t + 1350, speaking ? 'steward-talk' : 'steward-hold');
+      return;
+    }
+  }
   const look = opts.look ?? 0.72;
   // A2/U6 (STAGING VERB ROTATION — market review §2.2): the side steward
   // shipped ONE verb (stand left, present) across ~25 data beats — the
@@ -270,7 +288,14 @@ function steward(
   {
     const yCap = groundY - 205 * scale;
     if (opts.contact && opts.contact.y < yCap) opts.contact = { ...opts.contact, y: yCap };
-    if (opts.pointAt && opts.pointAt.y < yCap) opts.pointAt = { ...opts.pointAt, y: yCap };
+    // F-01 (round 2): an ENFORCE pointAt keeps its own rect — enforce
+    // semantics are "the solve fires ONLY when the pose's own hand reaches
+    // the zone" (stickman-v2), so dragging the target down to the chest band
+    // MANUFACTURED touches the caller never staged: trioColumns' header-band
+    // rect was silently rewritten to y≈464 — the chip-stack zone — and the
+    // solve then parked the fingertip on the "you stay in" chip (870s).
+    // Non-enforce targets keep the chest clamp (the U-KIT2 fold law).
+    if (opts.pointAt && !opts.pointAt.enforce && opts.pointAt.y < yCap) opts.pointAt = { ...opts.pointAt, y: yCap };
   }
   // U-KIT2g (review FL-06 iterate): with a solved verb the FAR arm keeps
   // the same calm clamp the host path carries (U-2.7 round-2) — it never
@@ -1324,6 +1349,8 @@ export function splitNumbersScene(g: SceneCtx): void {
       ctx.fillText('who receives is solved — who runs is not', W / 2, H * 0.555);
       ctx.restore();
       registerText('vs-punch-thesis', W / 2 - plateW / 2, H * 0.40 - 34, plateW, plateH);
+      // B-01: the presenter's punch targets the thesis plate by design.
+      declareHostContact('vs-punch-thesis');
       declareOnScreenHeadline('the gap is the thesis');
       if (t < 700) microShake(t, 200);
     }
@@ -1347,7 +1374,14 @@ export function curveScene(g: SceneCtx): void {
   const pts: [number, number][] = [
     [0, 71], [1, 69], [2, 63], [3, 50], [4, 44], [5, 31],
   ];
-  const xL = W * 0.315, yT = H * 0.175, cw = W * 0.58, chh = H * 0.345; // S5/R11 + F15-followup: the plot keeps the committed axis but ends above the statement band (0.40H put the x-labels under the serif)
+  // F-02 (the statement zone vs the chart's x-label band): the shipped
+  // 0.345H plot put the label band's bottom at ~0.60H - the 0.625H
+  // statement's ascender zone grazed the grey 'titling'/'succession'
+  // labels and the stack read as one text wall. The plot compresses to
+  // 0.315H: the label band ends ~0.53H, leaving a >= 90px clear gap
+  // above the statement. Benchmark: report F-02 check (<= 0.5% ink
+  // overlap in the headline band).
+  const xL = W * 0.315, yT = H * 0.175, cw = W * 0.58, chh = H * 0.315; // S5/R11 + F15-followup: the plot keeps the committed axis but ends above the statement band (0.40H put the x-labels under the serif)
   const p = clamp01(t / 1700);
   // F-13 (THE METAPHOR GETS MASS): an area ramp under the descending
   // completion line — the collapse reads as a shape, not a thread. The
@@ -1577,6 +1611,26 @@ export function pieChartScene(g: SceneCtx): void {
     ctx.restore();
   });
 
+
+  // B-02 (every scene group carries scheduled visible changes): this
+  // scene had NO event consumer - the scheduler's accent/take/prop
+  // slots fired nothing on its long holds. The consumer reads as a
+  // gold pulse around the scene's hero object (the stateMap pattern).
+  consumeRetentionEvents(g, {
+    'accent-swap': () => impactRing(ctx, W * 0.60, H * 0.42, g.t, g.t - 200, 140, 1, PALETTE.gold),
+    'take': () => impactRing(ctx, W * 0.60, H * 0.42, g.t, g.t - 200, 90, 1, PALETTE.gold),
+    'prop': () => impactRing(ctx, W * 0.60, H * 0.42, g.t, g.t - 200, 110, 1, PALETTE.gold),
+  });
+
+  // B-02 (every scene group carries scheduled visible changes): this
+  // scene had NO event consumer - the scheduler's accent/take/prop
+  // slots fired nothing on its long holds. The consumer reads as a
+  // gold pulse around the scene's hero object (the stateMap pattern).
+  consumeRetentionEvents(g, {
+    'accent-swap': () => impactRing(ctx, W * 0.60, H * 0.42, g.t, g.t - 200, 140, 1, PALETTE.gold),
+    'take': () => impactRing(ctx, W * 0.60, H * 0.42, g.t, g.t - 200, 90, 1, PALETTE.gold),
+    'prop': () => impactRing(ctx, W * 0.60, H * 0.42, g.t, g.t - 200, 110, 1, PALETTE.gold),
+  });
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
 }
 
@@ -1722,6 +1776,26 @@ export function dotGridScene(g: SceneCtx): void {
     pointAt: { x: W * 0.30 - 4, y: H * 0.30 + H * 0.46 * 0.3, w: 110, h: 70, touch: true, hand: 'point' },
   });
 
+
+  // B-02 (every scene group carries scheduled visible changes): this
+  // scene had NO event consumer - the scheduler's accent/take/prop
+  // slots fired nothing on its long holds. The consumer reads as a
+  // gold pulse around the scene's hero object (the stateMap pattern).
+  consumeRetentionEvents(g, {
+    'accent-swap': () => impactRing(ctx, W * 0.58, H * 0.50, g.t, g.t - 200, 140, 1, PALETTE.gold),
+    'take': () => impactRing(ctx, W * 0.58, H * 0.50, g.t, g.t - 200, 90, 1, PALETTE.gold),
+    'prop': () => impactRing(ctx, W * 0.58, H * 0.50, g.t, g.t - 200, 110, 1, PALETTE.gold),
+  });
+
+  // B-02 (every scene group carries scheduled visible changes): this
+  // scene had NO event consumer - the scheduler's accent/take/prop
+  // slots fired nothing on its long holds. The consumer reads as a
+  // gold pulse around the scene's hero object (the stateMap pattern).
+  consumeRetentionEvents(g, {
+    'accent-swap': () => impactRing(ctx, W * 0.58, H * 0.50, g.t, g.t - 200, 140, 1, PALETTE.gold),
+    'take': () => impactRing(ctx, W * 0.58, H * 0.50, g.t, g.t - 200, 90, 1, PALETTE.gold),
+    'prop': () => impactRing(ctx, W * 0.58, H * 0.50, g.t, g.t - 200, 110, 1, PALETTE.gold),
+  });
   if (s.source) sourceTag(ctx, W, String(s.source), H - 60);
 }
 
@@ -2406,6 +2480,16 @@ export function balanceScaleScene(g: SceneCtx): void {
   // F-S3 final: the top sub chip is fully retired — the notes slab under
   // the pan carries the same three lines verbatim (one label per idea),
   // and at the 34px floor the chip could not shrink without clipping.
+
+  // B-02 (every scene group carries scheduled visible changes): this
+  // scene had NO event consumer - the scheduler's accent/take/prop
+  // slots fired nothing on its long holds. The consumer reads as a
+  // gold pulse around the scene's hero object (the stateMap pattern).
+  consumeRetentionEvents(g, {
+    'accent-swap': () => impactRing(ctx, W * 0.435, H * 0.28, g.t, g.t - 200, 140, 1, PALETTE.gold),
+    'take': () => impactRing(ctx, W * 0.435, H * 0.28, g.t, g.t - 200, 90, 1, PALETTE.gold),
+    'prop': () => impactRing(ctx, W * 0.435, H * 0.28, g.t, g.t - 200, 110, 1, PALETTE.gold),
+  });
   void sub;
 }
 
@@ -2508,25 +2592,13 @@ export function stateMapScene(g: SceneCtx): void {
       ctx.strokeStyle = rgba(PALETTE.gold, 0.52);
       ctx.lineWidth = 2.4;
       ctx.stroke();
-      // the four hero states at their true relative geography, numbered to
-      // match the plate row order (OR=1, MA=2, NY=3, WA=4 as shipped)
-      const dots: Array<[number, number, string]> = [
-        [0.06, 0.24, '1'], [0.84, 0.10, '2'], [0.74, 0.14, '3'], [0.08, 0.16, '4'],
-      ];
-      for (const [px, py2, n] of dots) {
-        const [ax, ay] = P(px, py2);
-        ctx.beginPath();
-        ctx.arc(ax, ay, 18, 0, Math.PI * 2);
-        ctx.fillStyle = rgba(PALETTE.gold, 0.78);
-        ctx.fill();
-        ctx.strokeStyle = rgba(PALETTE.goldDisplay, 0.8);
-        ctx.lineWidth = 2;
-        ctx.stroke();
-        setFont(ctx, 26, 800, FONT_UI);
-        ctx.fillStyle = '#20262F';
-        ctx.textAlign = 'center';
-        ctx.fillText(n, ax, ay + 9);
-      }
+      // MARKET-REVIEW FIX (THE ORPHANED NUMBERED DOTS): the four gold
+      // position dots were numbered "to match the plate row order", but the
+      // plates carry STATE CODES, not numbers — the reference existed on
+      // one side only, and on the dim silhouette the bright dots rendered
+      // as stray noise near the top plates (697s review frame). The
+      // silhouette now carries NO dots; the plate seal rings (OR/MA/NY/WA)
+      // are the one state identity on this board.
       ctx.restore();
       registerRectSafe('stateMap:us', ux, uy, uw, uh);
     }
@@ -2536,7 +2608,11 @@ export function stateMapScene(g: SceneCtx): void {
     if (deskA > 0) {
       const mwB = W * 0.058, mgapB = W * 0.008; // the mini row's pitch (F-SM iterate: all 9 in one row)
       const bx0 = x0 - 26, bx1 = x0 + 9 * (mwB + mgapB) - mgapB + 26;
-      const by0 = py + ph + 8, by1 = py + ph + 20 + 92 + 26; // hero foot → mini-row foot
+      // MARKET-REVIEW FIX (THE 3px CAPTION BREACH): the backdrop's foot sat
+      // 29px inside the caption band (top 800) and the mini plates 3px
+      // inside it — the band's law is "content bottom ≤ 796". The row lifts
+      // 10px under the hero foot and shrinks 92 → 84, so both land at ~785.
+      const by0 = py + ph + 8, by1 = py + ph + 10 + 84 + 14; // hero foot → mini-row foot
       ctx.save();
       ctx.globalAlpha = deskA;
       ctx.fillStyle = rgba('#2E3A54', 0.42); // slightly lighter than the field
@@ -2630,20 +2706,29 @@ export function stateMapScene(g: SceneCtx): void {
       // STARTED at 24px — the shrink loop only ever goes DOWN, so the floor
       // comment was aspirational and the chip shipped at 24px (≈4px on the
       // 320px feed twin). Start at the 34px floor the loop already enforces.
+      // F-11 (dead shrink loop): the loop STARTED at its own floor (34),
+      // so 'fedSize > 34' was false on entry and the chip shipped at
+      // whatever width 34px produced - the fit never ran. The fit is
+      // real now: shrink to a 30px floor against the 0.34W cap; past
+      // the floor the chip wraps to the second row (fedRow2 below).
       let fedSize = 34;
       setFont(ctx, fedSize, 600, FONT_UI);
-      while (ctx.measureText(fed).width > W * 0.34 && fedSize > 34) { // S12/R9 (creative audit): the federal chip holds the 34px floor
+      while (ctx.measureText(fed).width > W * 0.34 && fedSize > 30) {
         fedSize -= 1;
         setFont(ctx, fedSize, 600, FONT_UI);
       }
+      const fedOver = ctx.measureText(fed).width > W * 0.34;
       const capW = caption ? chipWidth(ctx, caption.toUpperCase(), { size: 34 }) : 0; // I1 fix: match the raised chip size
       // F-S8 iterate: the caption chip grew to the 34px floor, which shoved
       // the federal chip past the frame edge — it wraps to a second row
       // when the first row cannot hold it.
       const fedX = W * 0.295 + capW + 16;
       const fedW2 = ctx.measureText(fed).width + 36;
-      const fedY = fedX + fedW2 > W - 40 ? H * 0.205 + 56 : H * 0.205;
-      chip(ctx, fed, fedX + fedW2 > W - 40 ? W * 0.295 : fedX, fedY, { size: fedSize, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.4) });
+      // F-11: a width overflow now wraps to the second row too, not just
+      // an x-edge overflow - the chip can never print outside its cap.
+      const fedRow2 = fedX + fedW2 > W - 40 || fedOver;
+      const fedY = fedRow2 ? H * 0.205 + 56 : H * 0.205;
+      chip(ctx, fed, fedRow2 ? W * 0.295 : fedX, fedY, { size: fedSize, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.4) });
       ctx.restore();
     }
   }
@@ -2659,24 +2744,26 @@ export function stateMapScene(g: SceneCtx): void {
       const a2 = clamp01((t - delay2) / 320);
       if (a2 <= 0) return;
       const mx = x0 + i * (mw + mgap);
-      const my = py + ph + 20;
+      // MARKET-REVIEW FIX: mini row lifts under the hero foot (bottom ~785,
+      // clear of the 800 caption band) — see the backdrop note above.
+      const my = py + ph + 10;
       ctx.save();
       // VFX REVIEW P4 (FEED LEGIBILITY): the 34px codes measured ~5.7px on
       // the 320px feed twin — the smallest reading text in the film. The
-      // plate grows 80 → 92px and the code rides the LABEL_FLOOR register
-      // (34 → 40px) at full alpha; the row still clears the caption band.
+      // plate rides the LABEL_FLOOR register (40px) at full alpha and now
+      // clears the caption band again (84px tall, foot ~785).
       ctx.globalAlpha = a2 * 0.98;
       ctx.fillStyle = 'rgba(26,35,52,0.85)';
-      roundRect(ctx, mx, my, mw, 92, 10); // P4: 80 → 92
+      roundRect(ctx, mx, my, mw, 84, 10); // lifted: was 92 at +20 (bottom 803)
       ctx.fill();
       ctx.strokeStyle = rgba(PALETTE.down, 0.55);
       ctx.lineWidth = 1.8;
-      roundRect(ctx, mx, my, mw, 92, 12);
+      roundRect(ctx, mx, my, mw, 84, 12);
       ctx.stroke();
       setFont(ctx, 40, 800, FONT_DISPLAY); // P4: 34 → 40
       ctx.fillStyle = PALETTE.inkSoft;
       ctx.textAlign = 'center';
-      ctx.fillText(String(st.code ?? String(st.label).slice(0, 2)), mx + mw / 2, my + 52);
+      ctx.fillText(String(st.code ?? String(st.label).slice(0, 2)), mx + mw / 2, my + 48);
       ctx.restore();
     });
   }
@@ -2844,7 +2931,7 @@ export function trioColumnsScene(g: SceneCtx): void {
         // ≥ halfBody+clearance from BOTH neighbors). colX-74 centers the
         // body in the gap: ~16px clear of the previous card, 68px reach to
         // the active card's header touch.
-        ? colX - 90
+        ? colX - 130
         : x0 - 280;
       const walkFrom = g.sceneT < 1400 ? Math.max(120, x0 - 380) : undefined; // F-S5: one walk per RUN
       // R7 (Frame Audit U6 — NOVELTY BEATS): verb-swap at 30% of the group
@@ -2877,7 +2964,28 @@ export function trioColumnsScene(g: SceneCtx): void {
         // 866s-fix (reviewer round 3): the forearm crossed the card edge
         // at the wrapped states chip's line — the band rides the HEADER
         // only, higher, so the crossing stays above the chip stack.
-        pointAt: { x: colX - 6, y: topY + 8, w: 120, h: 44, touch: true, hand: 'point' as const, enforce: true },
+        // F-01 (round 2, t=870s — THE HAND ON THE CHIP GLYPHS): the shipped
+        // header rect was silently rewritten to the chest band by the
+        // steward wrapper's U-KIT2 clamp (fixed above), and the enforce
+        // solve then landed the fingertip ON the "you stay in" chip. The
+        // geometry audit: at groundY 0.705H and rig 1.45 the figure's head
+        // top sits ~70px BELOW the header band's bottom — a floor-standing
+        // touch CANNOT reach the title band, and every honest landing is
+        // the card's left-edge corridor. The touch is now a NARROW EDGE
+        // SLIVER (x colX-8..colX+8) spanning the header zone downward: the
+        // glyph-free corridor LEFT of every plate element (pills start at
+        // colX+24, the centered name at colX+32, labels at colX+28), so the
+        // fingertip lands ON the card's edge beside the header/upper band
+        // and no glyph is ever occludable by construction. The solve aims
+        // from the shoulder (non-enforce touch) and parks the tip at the
+        // highest point the reach allows (~shoulder height, in the name/
+        // label clear band); the wrist pull-back keeps the palm mass in the
+        // gutter. Benchmark: the grip never plates reading text.
+        // wraps the chest clamp to y=464 — the LABEL/CHIP gap; h=40 pins the
+        // rect's bottom at 504, above the first chip pill (510), so the
+        // solved fingertip lands in the glyph-free band between the "WHAT
+        // IT DOES" label and the chip stack, ON the card's left edge.
+        pointAt: { x: colX - 8, y: topY + 2, w: 16, h: 40, touch: true, hand: 'point' as const },
       });
     } else {
       // ROUND-2 FIX (independent panel — THE HAND OVER THE CHIP TEXT): the

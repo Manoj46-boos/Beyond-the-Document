@@ -92,8 +92,10 @@ const [aMs, bMs, outFile] = [Number(process.argv[2]), Number(process.argv[3]), p
 const frames = Math.round((bMs - aMs) / 1000 * fps);
 const ff = spawn('ffmpeg', [
   '-y', '-f', 'image2pipe', '-framerate', String(fps), '-i', '-',
-  '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
-    '-vf', 'noise=alls=6:allf=t',
+  // F-21/U-04: same encode law as the harness path - no per-frame noise
+  // filter, -tune film, VBR cap (the platform keeps the bits that matter).
+  '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-tune', 'film',
+    '-maxrate', '24M', '-bufsize', '48M', '-pix_fmt', 'yuv420p',
   '-movflags', '+faststart', outFile,
 ], { stdio: ['pipe', 'ignore', 'inherit'] });
 const t0 = Date.now();

@@ -25,6 +25,7 @@ Fixes vs tools/kaggle-render-publish.py:
 import os
 import subprocess
 import sys
+import shutil
 import time
 from pathlib import Path
 
@@ -35,8 +36,22 @@ CHUNKS = int(os.environ.get('CHUNKS', '2'))
 SKIP_TTS = os.environ.get('SKIP_TTS', '1') == '1'
 
 
+# F-18/U-06: the script's own CHUNKS/SKIP_TTS defaults are forwarded to the
+# shell pipeline explicitly (before this fix they lived only as Python
+# variables - render-full.sh silently used ITS defaults and, with SKIP_TTS
+# unset, attempted network TTS on an offline box).
+os.environ['CHUNKS'] = str(CHUNKS)
+os.environ['SKIP_TTS'] = '1' if SKIP_TTS else '0'
+DRY_RUN = '--dry-run' in sys.argv
+
+
 def sh(cmd: str, **kw) -> int:
     print(f'\n$ {cmd}\n', flush=True)
+    if DRY_RUN:
+        print('[dry-run] env forwarded: '
+              + ' '.join(f'{k}={v}' for k, v in sorted(os.environ.items())
+                         if k in ('CHUNKS', 'SKIP_TTS', 'BTD_REPO')), flush=True)
+        return 0
     return subprocess.run(cmd, shell=True, cwd=str(kw.pop('cwd', REPO))).returncode
 
 
@@ -69,6 +84,11 @@ if SKIP_TTS:
     print('  SKIP_TTS=1 — synthetic word-timing (offline, deterministic)')
 elif not (REPO / '.render-assets/tts/manifest.json').exists():
     sh('node tools/generate-tts.mjs')
+
+# F-19/U-06: fail fast with a real message instead of a cryptic failure
+# deep inside the chunk workers.
+if shutil.which('ffmpeg') is None and not DRY_RUN:
+    sys.exit('ffmpeg not found on PATH - install ffmpeg (apt-get install -y ffmpeg)')
 
 stage(f'5/6 render the film ({CHUNKS} streaming workers)')
 if sh('bash tools/render-full.sh') != 0:

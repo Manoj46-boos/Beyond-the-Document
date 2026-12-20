@@ -18,7 +18,7 @@ import { payoffLock } from './upgrade/character'; // F-04: the payoff gesture ba
 import { aimAt } from './upgrades'; // U-01 (VFX review): the eyeline grammar wired at the point choke point
 import { drawStickmanV2, talkAt } from './stickman-v2';
 import { stageStartIdx, stageMoves } from './pivots';
-import { nearestAnchor, registerText, registerRect, resolveFigureClash } from './collision';
+import { nearestAnchor, registerText, registerRect, resolveFigureClash, declareHostContact } from './collision';
 import { noteTruncation } from './theme';
 import { registerFigure } from './scale-law';
 import { fitTitleBlock } from './scenes-text';
@@ -801,6 +801,9 @@ export function twinNumbersScene(g: SceneCtx): void {
     setFont(ctx, big, 800, FONT_DISPLAY);
     const gw2 = Math.min(ctx.measureText(n.big).width + 16, big * 1.9);
     registerText(`twin:${n.big}`, x - gw2 / 2, cy - big * 0.2, gw2, big * 0.9);
+    // B-01: the presenter's touch verb targets the live numeral anchor by
+    // design (the aim derives from the registered rect) - legal contact.
+    declareHostContact(`twin:${n.big}`);
     // the label beneath — U1a: shrink-to-fit so the FULL label renders.
     // The old wrapText(...).slice(0, 2) silently dropped the third wrapped
     // line — the word "unfinished" never appeared under the 53% numeral,
@@ -866,7 +869,13 @@ export function twinNumbersScene(g: SceneCtx): void {
   // the same 500ms window (aAt=-400, bAt=30) — two impact events overlapped
   // in the film's first second. B now lands at 450ms: A seats alone, B's
   // slam + ripple arrive as their own beat (arrival stagger >= 300ms).
-  if (phase === 'intro') { ax = W * 0.44; bx = W * 0.72; aAt = -400; bAt = 450; }
+  // F-16 (the hook carries a visual conflict from frame 1): the intro
+  // lands BOTH hero numbers together (bAt now ~aAt) and a crimson
+  // conflict seam cracks the field between them (drawn after the
+  // numerals below). BEFORE: B arrived 850ms later - the first 5s
+  // showed one number and a caption. Benchmark: report F-16 / U-03
+  // (foreground the collide imagery without touching the script).
+  if (phase === 'intro') { ax = W * 0.44; bx = W * 0.72; aAt = -400; bAt = -380; }
   if (phase === 'beside') { aAt = 200; bAt = -1; }
   // MARKET-REVIEW FIX (AD-F1/SB-F1/U1 — THE HOOK'S 4 ESCALATING
   // COMPOSITIONS): the hook research benchmark — the first 30s must carry
@@ -977,6 +986,31 @@ export function twinNumbersScene(g: SceneCtx): void {
     consumeRetentionEvents(g, { 'accent-swap': () => { pulseA = true; }, 'verb-swap': () => { pulseA = true; } });
     numeral(noteA, ax, aAt, heroBig, labelBound);
     if (bAt !== -1) numeral(noteB, bx, bAt, heroBig, labelBound);
+    // F-16b: the intro conflict seam - a jagged crimson crack with an
+    // ivory core hairline, flickering on a 90ms clock (pure f(t)). It
+    // retires itself in every later phase (gated to 'intro').
+    if (phase === 'intro') {
+      const seamA = clamp01((t - 620) / 300);
+      if (seamA > 0) {
+        ctx.save();
+        ctx.globalAlpha = seamA * 0.85;
+        const mid = (ax + bx) / 2;
+        const jag = Math.sin(t / 90) * 3;
+        ctx.strokeStyle = PALETTE.down;
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(mid - 4, cy - 150 + jag);
+        ctx.lineTo(mid + 3, cy - 60 - jag);
+        ctx.lineTo(mid - 3, cy + 40 + jag);
+        ctx.lineTo(mid + 4, cy + 150 - jag);
+        ctx.stroke();
+        ctx.strokeStyle = rgba(PALETTE.white, 0.5);
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     // R27 (F-203 — THE REPRISE PAYS OFF THE JOURNEY): the cl-reprise frame
     // re-drew the opening composition unchanged — the callback carried no
     // "what changed". The reprise now seats THREE gap chips on the seam
@@ -1503,7 +1537,6 @@ export function commentPromptScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   bg(g);
   const q = String(s.question ?? '');
-  const sub = String(s.sub ?? '');
 
   // the YOUR TURN chip
   kicker(ctx, 'YOUR TURN', W * 0.115, H * 0.185, t);
@@ -1531,17 +1564,13 @@ export function commentPromptScene(g: SceneCtx): void {
   declareOnScreenHeadline(q);
   registerText('commentQ', W * 0.115, H * 0.20, W * 0.44, lines.length * qLh + 30);
 
-  // the sub — the five layers (wrapped inside the left column too)
-  if (sub) {
-    const a = clamp01((t - 500) / 450);
-    ctx.save();
-    ctx.globalAlpha = a;
-    setFont(ctx, 34, 600, FONT_UI);
-    ctx.fillStyle = PALETTE.goldInk;
-    const subLines = wrapText(ctx, sub, W * 0.40, 34, 600);
-    subLines.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, W * 0.115, H * 0.27 + lines.length * qLh + 30 + li * 42));
-    ctx.restore();
-  }
+  // MARKET-REVIEW FIX (THE COLLIDING LAYERS, 1145s): the scene's `sub`
+  // ('documents · people · governance · tax architecture · rhythm') anchored
+  // at H*0.27 + lines*qLh + 30 — the EXACT anchor the chip rail uses below —
+  // so the gold layer list printed straight through the first chip row
+  // ("a"/"r"/"t" letter stubs visible behind the pills). The chips ARE the
+  // layer list (same five layers as pills), so the redundant sub draw is
+  // retired entirely; the rail is the one layer list on the frame.
 
   // U-09 (audit upgrade 9 — FILL THE MID-FIELD) as revised by U-8b (this
   // review — THREE GROUPS, NOT FOUR): the vertical chip rail down the

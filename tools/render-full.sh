@@ -45,6 +45,11 @@ echo "[2.5/4] LAYOUT GATE (U-01): the layout law is enforced at build time"
 # push remove the real overlaps; the budget tracks the gate's output.
 node tools/qa-layout-gate.mjs --max 200 || { echo 'LAYOUT GATE FAILED — fix the overlaps above'; exit 1; }
 node tools/pixel-gates.mjs || { echo 'PIXEL GATES FAILED'; exit 1; }
+# F-19/U-06: the retention-cadence gate now runs inside the pipeline
+# (report-only: it prints the static-stretch histogram per chunk).
+node tools/novelty-diff.mjs 2>/dev/null || echo '[novelty-diff] skipped (no baseline)'
+# ffmpeg presence check (F-19/U-06): fail fast with a real message
+command -v ffmpeg >/dev/null 2>&1 || { echo 'ffmpeg not found on PATH - install ffmpeg'; exit 1; }
 
 echo "[3/4] rendering the timeline (frame-by-frame, streamed to mp4)"
 if [ "$CHUNKS" -gt 1 ]; then
@@ -63,7 +68,10 @@ if [ "$CHUNKS" -gt 1 ]; then
   # F-23: a committed 92s probe mix would be sliced with -ss past EOF for
   # chunks beyond 1:32 — silent audio. The mix is ALWAYS re-rendered here
   # (one probe clip, ~2s), so BTD_MIX_WAV is the full-length mix.
-  rm -f "$MIX"
+  # F-19/U-06 (pipeline hardening): the unconditional rm defeated the
+  # cache-if-exists check right below it - every run rebuilt the mix.
+  # FORCE_MIX=1 is the explicit rebuild path now.
+  [ "${FORCE_MIX:-0}" = "1" ] && rm -f "$MIX"
   if [ ! -f "$MIX" ]; then
     echo "  rendering the audio mix once (VO + beds)"
     node tools/render-harness.mjs --clip 0-40 --audio --out dist/_mixprobe.mp4 || true

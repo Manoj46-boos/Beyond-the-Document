@@ -207,6 +207,25 @@ function drawAt(tMs) {
   __ctx.fillRect(0, 0, 1920, 1080);
   engine.drawFrame(__ctx, tl, tMs, opts);
   __ctx.restore();
+  // B-01/B-03 (figure-on-text and text-on-text QC): order-independent
+  // evaluation at frame end - every drawn figure bbox vs every
+  // registered text rect, and registered-text vs registered-text.
+  // BTD_QC_SWEEP=1 prints one line per frame for the evidence sweep;
+  // BTD_GATE=1 makes any violation a non-zero exit (the build gate).
+  if (process.env.BTD_QC_SWEEP === '1' || GATE) {
+    const hasQc = typeof engine.figureTextOverlaps === 'function';
+    const ft = hasQc ? engine.figureTextOverlaps() : [];
+    const tt = hasQc ? engine.textTextOverlaps() : [];
+    if (process.env.BTD_QC_SWEEP === '1') {
+      console.log(`BTD_SWEEP t=${tMs} fig-text=${ft.length} text-text=${tt.length}` +
+        (ft.length ? ` :: ${ft.map(v => v.id).join(',')}` : '') +
+        (tt.length ? ` ## ${tt.map(v => v.id + (v.id2 ? '/' + v.id2 : '')).join(',')}` : ''));
+    }
+    if (GATE && (ft.length || tt.length)) {
+      console.error(`BTD_GATE overlaps at t=${tMs}: fig-text=${ft.length} text-text=${tt.length}`);
+      gateViolations += ft.length + tt.length;
+    }
+  }
   return __canvas;
 }
 
@@ -342,10 +361,13 @@ if (argv.includes('--clip')) {
     ffArgs2.push(...(slicedMix ? ['-t', String(durMs / 1000)] : ['-ss', String(a / 1000), '-t', String(durMs / 1000)]), '-i', mixWav);
   }
   ffArgs2.push(
-    '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
-    // R32 (F-1402): grain at encode — dither for the dark navy fields
-    // (banding insurance) so the codec's bits go to readability, not noise.
-    '-vf', 'noise=alls=6:allf=t',
+    // F-21/U-04 (encode for YouTube, not for disk): the per-frame noise
+    // filter burned bitrate on texture the platform transcode deletes
+    // (measured ~80 Mb/s on a 14.5s clip). The in-engine grain already
+    // carries the texture; the encode now caps VBR so the bits land on
+    // readability. Benchmark: report F-21 check (<= 30 Mb/s).
+    '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-tune', 'film',
+    '-maxrate', '24M', '-bufsize', '48M', '-pix_fmt', 'yuv420p',
     ...(mixWav ? ['-c:a', 'aac', '-b:a', '256k', '-shortest'] : []),
     // H1: the frame-directory encode path carries +faststart too
     '-movflags', '+faststart',

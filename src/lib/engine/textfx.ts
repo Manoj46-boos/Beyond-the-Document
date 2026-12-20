@@ -6,7 +6,7 @@ import { chapterAccent, drawEmblem3D } from './effects';
 
 import { clamp01, easeInOutSine, easeOutCubic, easeOutQuad, springTo } from './easing';
 import { PALETTE, FONT_UI, FONT_DISPLAY, rgba, roundRect, setFont, TYPE_FLOOR, glowBlob } from './theme';
-import { registerPill, registerFixed } from './collision';
+import { registerPill, registerFixed, GHOST_PASS } from './collision';
 import { captionDuplicatesHeadline } from './scene-context';
 // PHASE 4 (FEED THUMB-STOP): the chapter divider joins the stage system.
 import { drawStageWorld } from './stage';
@@ -72,6 +72,7 @@ export function drawCaptions(
   style: CaptionStyle
 ): void {
   if (style.mode === 'off' || !lines.length) return;
+  if (GHOST_PASS) return; // F-09: captions single-exposure — the ghost smear skips the caption layer
   let active: CaptionLine | null = null;
   for (const l of lines) {
     if (tMs >= l.start - 120 && tMs <= l.end + 260) active = l;

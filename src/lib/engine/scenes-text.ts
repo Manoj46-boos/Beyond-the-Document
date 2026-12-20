@@ -14,7 +14,7 @@ import { consumeRetentionEvents, noveltyBeats, aimAt } from './upgrades'; // R7 
 import { sourceTag, wrapText } from './charts';
 import { Stickman, POSES, blendPose } from './stickman';
 import { drawStickmanV2, talkAt } from './stickman-v2';
-import { registerText } from './collision';
+import { registerText, declareHostContact } from './collision';
 import { declareOnScreenHeadline, type SceneCtx } from './scene-context';
 import { paintBg, scenePlate } from './theme';
 
@@ -363,6 +363,11 @@ export function bigTextScene(g: SceneCtx): void {
     // measured line width instead.
     {
       registerText(`bigText:${i}`, cxLine - lw0 / 2, yOf(i) - sizeI, lw0, sizeI * 1.3);
+      // B-01 (round 2): the steward's point-at-type verb is the DESIGNED
+      // presentation contact (cleared point — the fingertip parks 56-76px
+      // clear of the glyphs, verified readable) — declare the word rects
+      // so the bbox-level figure-on-text QC exempts the designed verb.
+      declareHostContact(`bigText:${i}`);
     }
     ctx.restore();
   });
@@ -530,23 +535,54 @@ export function stampCardScene(g: SceneCtx): void {
   ctx.restore();
 
   // the sub line
-  if (sub) {
+  // MARKET-REVIEW FIX (THE LEFT-EDGE CLIP, 335s): the fitted serif band
+  // clamped only the RIGHT edge (1396), so any sub wider than ~1396px drew
+  // from off-screen LEFT mid-word. F-04 (round 2 — THE SUB BEHIND THE BODY):
+  // the single-line shrink still produced a ~1056px band whose left edge ran
+  // behind the presenter ("The 7" hidden). The sub now WRAPS to <=2 lines at
+  // a 0.42W reading band (44px with a per-line shrink floor 30), centered at
+  // 0.58W; BOTH line rects register so the collision sweep sees the block,
+  // and SUB_LEFT derives from the wrapped block's width (the narrower block
+  // pushes the steward corridor right, clear of the text).
+  const subFit = ((): { lines: string[]; fs: number; w: number } | null => {
+    if (!sub) return null;
+    let fs = 44;
+    setFont(ctx, fs, 500, FONT_UI);
+    let lines = wrapText(ctx, sub, W * 0.42, fs, 500).slice(0, 2);
+    while (fs > 30 && lines.some((l) => ctx.measureText(l).width > W * 0.42)) {
+      fs -= 2;
+      setFont(ctx, fs, 500, FONT_UI);
+      lines = wrapText(ctx, sub, W * 0.42, fs, 500).slice(0, 2);
+    }
+    const w = Math.max(...lines.map((l) => ctx.measureText(l).width));
+    return { lines, fs, w };
+  })();
+  if (sub && subFit) {
     const sa = clamp01((t - 620) / 450);
     if (sa > 0) {
       ctx.save();
       ctx.globalAlpha = sa;
-      setFont(ctx, 44, 500, FONT_UI);
       ctx.fillStyle = PALETTE.inkSoft;
       ctx.textAlign = 'center';
-      // 456s-fix (reviewer rounds 2-3): the fitted serif band clears the
-      // emblem books (~1475) but the SUB line rode a fixed 0.58W center and
-      // its tail crossed them. Clamp the center to the same 1396 bound.
-      setFont(ctx, 44, 500, FONT_UI);
-      const subW = ctx.measureText(String(sub)).width;
-      ctx.fillText(String(sub), Math.min(W * 0.58, 1396 - subW / 2), H * 0.585);
+      const pitch = subFit.fs * 1.24;
+      subFit.lines.forEach((ln, li) => {
+        const ly = H * 0.585 + li * pitch;
+        setFont(ctx, subFit.fs, 500, FONT_UI);
+        ctx.fillText(ln, W * 0.58, ly);
+        const lw = ctx.measureText(ln).width;
+        registerText('stampSub', W * 0.58 - lw / 2 - 12, ly - subFit.fs, lw + 24, subFit.fs * 1.4);
+      });
       ctx.restore();
     }
   }
+  // C3 (Frame Audit — THE WALK CORRIDOR): the approach clamps to the sub
+  // line's left edge minus a 190px body allowance, so the figure's column
+  // never crosses the reading line at any stamp width. Pure function of
+  // the measured sub — no manual tuning. Benchmark: "text never under the
+  // body" (the film's own U4 rule). Hoisted above the data chip so the
+  // chip's left-edge clamp can use the corridor (B-01 round 2).
+  const SUB_LEFT = W * 0.58 - (subFit ? subFit.w / 2 : 0);
+  const stewardMark = Math.min(cx - pw / 2 - 130, SUB_LEFT - 190);
   // the data chip
   if (dataChip) {
     const a = clamp01((t - 900) / 420);
@@ -554,14 +590,31 @@ export function stampCardScene(g: SceneCtx): void {
       ctx.save();
       ctx.globalAlpha = a;
       const label = `${dataChip.big} — ${dataChip.label}`;
-      // F25: the chip centers under the sub line (was a fixed -380 offset
-      // that landed inside the steward's walk corridor on narrow stamps).
-      const cw2 = chipWidth(ctx, label, { size: 32, padX: 22 });
-      chip(ctx, label, W * 0.58 - cw2 / 2, H * 0.66, { size: 32, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.5) });
+      // F25: the chip centers under the sub line. B-01 round 2: with the
+      // WRAPPED sub the steward corridor moved right (SUB_LEFT - 190), and
+      // a long chip label (~900px at 32px) ran its left edge back UNDER the
+      // figure's feet band (fig-text chipText:1987 @333s). The chip now
+      // shrinks (32 -> 24 floor) until its right edge clears the frame-safe
+      // 1706 line, then clamps its LEFT edge right of the steward corridor
+      // (stewardMark + 180) — the pill can never share a column with the
+      // figure, at any label length.
+      let cSize = 32;
+      let cw2 = chipWidth(ctx, label, { size: cSize, padX: 22 });
+      let cxA = Math.max(W * 0.58 - cw2 / 2, stewardMark + 280);
+      while (cSize > 24 && cxA + cw2 > 1710) {
+        cSize -= 2;
+        cw2 = chipWidth(ctx, label, { size: cSize, padX: 22 });
+        cxA = Math.max(W * 0.58 - cw2 / 2, stewardMark + 280);
+      }
+      chip(ctx, label, cxA, H * 0.66, { size: cSize, fg: PALETTE.goldInk, border: rgba(PALETTE.gold, 0.5) });
       ctx.restore();
     }
   }
   declareOnScreenHeadline(stamp);
+  // B-01 (round 2): the steward's aim verb parks the fingertip beside the
+  // plate's mid-left edge (74px clear of the plate rect, glyphs readable —
+  // verified 335s crop) — the bbox-vs-plate graze is the DESIGNED contact.
+  declareHostContact('stamp');
 
   // D10 (Frame Audit — THE NOTIONAL POINT): the steward no longer parks at
   // 0.155W pointing across ~500px of empty field. He WALKS to the plate's
@@ -573,11 +626,6 @@ export function stampCardScene(g: SceneCtx): void {
   // never crosses the reading line at any stamp width. Pure function of
   // the measured sub — no manual tuning. Benchmark: "text never under the
   // body" (the film's own U4 rule).
-  const SUB_LEFT = W * 0.58 - (sub ? ((): number => {
-    setFont(ctx, 44, 500, FONT_UI);
-    return ctx.measureText(String(sub)).width / 2;
-  })() : 0);
-  const stewardMark = Math.min(cx - pw / 2 - 130, SUB_LEFT - 190);
   stewardText(g, stewardMark, {
     scale: 1.7, // A10: the working register (was 1.45)
     groundY: H * 0.72,
@@ -1062,6 +1110,10 @@ export function scorecardScene(g: SceneCtx): void {
       const [prx, pry] = pushPt(rx, y);
       const [prx2, pry2] = pushPt(rx + lw - 16, y + rowH - 14);
       registerText(`layer:${i}`, prx, pry, prx2 - prx, pry2 - pry); // U-08 card-pad law · F-05: rides the truck + the focus push
+      // B-01 (round 2): the ledger touch grammar IS designed — the fingertip
+      // lands on the row's numeral medallion (the touch target), never on
+      // the row's words; declare the rows for the figure-on-text QC.
+      declareHostContact(`layer:${i}`);
     }
     // R5 (F26): the 75-second hold gets a content event per row — a gold
     // meter fills as the row passes/activates (0 -> 100%), giving the
